@@ -1,5 +1,7 @@
 # Codex Edition — engineering rehabilitation milestone 01
 
+> Historical local milestone. [Preserved publication and actual hosted database verification](PUBLICATION_AND_HOSTED_QA.md) supersede the publication/database blockers below.
+
 Date: 2026-11-30. Management authorization: WP-00 completion and continuous approved rehabilitation, with milestone reporting. Staging deployment and production changes remain unauthorized.
 
 ## Outcome

@@ -20,5 +20,5 @@ test('secrets and recovery files are ignored, sanitized template is allowed', ()
   for (const file of ['.env', '.env.local', 'test.dump', 'test.backup', '.codex-recovery/snapshot']) {
     assert.equal(execFileSync('git', ['check-ignore', file], { encoding: 'utf8' }).trim(), file);
   }
-  assert.equal(execFileSync('git', ['check-ignore', '--non-matching', '--verbose', '.env.codex.example'], { encoding: 'utf8' }).includes('!.env.codex.example'), true);
+  assert.equal(execFileSync('git', ['check-ignore', '--no-index', '--non-matching', '--verbose', '.env.codex.example'], { encoding: 'utf8' }).includes('!.env.codex.example'), true);
 });

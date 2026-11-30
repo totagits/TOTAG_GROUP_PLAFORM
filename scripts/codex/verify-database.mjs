@@ -7,8 +7,9 @@ import pg from 'pg';
 // It requires an EMPTY, expressly named synthetic database on loopback.
 const evidence = { status: 'blocked', checks: [], applicationTenantIsolationVerified: false };
 const save = () => {
-  fs.mkdirSync('docs/codex/evidence', { recursive: true });
-  fs.writeFileSync('docs/codex/evidence/database-verification.json', JSON.stringify(evidence, null, 2) + '\n');
+  const policyTest = process.argv.includes('--policy-report');
+  fs.mkdirSync(policyTest ? '.codex-recovery' : 'docs/codex/evidence', { recursive: true });
+  fs.writeFileSync(policyTest ? '.codex-recovery/database-policy-report.json' : 'docs/codex/evidence/database-verification.json', JSON.stringify(evidence, null, 2) + '\n');
 };
 const raw = process.env.CODEX_TEST_DATABASE_URL;
 if (process.env.CODEX_DB_TESTS !== '1' || !raw) {

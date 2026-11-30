@@ -8,7 +8,7 @@ for (const [name, url] of Object.entries({
   user: 'postgresql://production:SYNTHETIC-CANARY@127.0.0.1/totag_codex_test',
 })) {
   test(`database harness refuses ${name} before connecting`, () => {
-    const result = spawnSync(process.execPath, ['scripts/codex/verify-database.mjs'], {
+    const result = spawnSync(process.execPath, ['scripts/codex/verify-database.mjs', '--policy-report'], {
       encoding: 'utf8', windowsHide: true,
       env: { ...process.env, CODEX_DB_TESTS: '1', CODEX_TEST_DATABASE_URL: url },
     });

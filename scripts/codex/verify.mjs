@@ -6,12 +6,11 @@ const steps = [
   ['engineering', ['--test', ...list('tests/engineering', '.test.mjs')]],
   ['security-behavior', ['node_modules/tsx/dist/cli.mjs', '--test', ...list('tests/security', '.test.ts')]],
   ['frontend-build', ['node_modules/vite/bin/vite.js', 'build']],
-  ['backend-build', ['node_modules/esbuild/bin/esbuild', 'server/index.ts', '--platform=node', '--packages=external', '--bundle', '--format=esm', '--outdir=dist']],
+  ['backend-build', ['scripts/codex/build-backend.mjs']],
   ['typecheck', ['node_modules/typescript/bin/tsc', '--pretty', 'false', '--incremental', 'false']],
   ['security-static-enforcement', ['scripts/codex/scan-security.mjs', '--enforce']],
   ['database-migration-and-recovery', ['scripts/codex/verify-database.mjs']],
 ];
-// esbuild's bin entry is a JS launcher in the installed npm package.
 fs.mkdirSync('.codex-recovery/verification', { recursive: true });
 const results = [];
 for (const [name, args] of steps) {
@@ -21,6 +20,12 @@ for (const [name, args] of steps) {
   const status = name === 'database-migration-and-recovery' && run.status === 2 ? 'blocked' : run.status === 0 ? 'passed' : 'failed';
   const result = { name, status, exitCode: run.status, spawnError: run.error ? 'Process execution failed; inspect local logs' : null };
   if (name === 'typecheck') result.diagnostics = (output.match(/error TS\d+:/g) || []).length;
+  if (name === 'engineering' || name === 'security-behavior') {
+    result.tests = Object.fromEntries(['tests', 'pass', 'fail', 'skipped'].flatMap(key => {
+      const match = output.match(new RegExp(`^(?:ℹ|#)\\s+${key}\\s+(\\d+)`, 'm'));
+      return match ? [[key, Number(match[1])]] : [];
+    }));
+  }
   results.push(result);
   console.log(`${name}: ${status}${result.diagnostics === undefined ? '' : ` (${result.diagnostics} diagnostics)`}`);
 }

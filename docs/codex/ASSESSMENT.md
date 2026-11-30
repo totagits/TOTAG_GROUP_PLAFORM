@@ -1,6 +1,6 @@
 # TOTAG Enterprise Platform — Codex Edition
 
-> Historical initial assessment of baseline `4ea1b18`. Current implementation and verification status: [milestone 01](MILESTONE_01.md). Original assessment commit `ee67867` is retained.
+> Historical initial assessment of baseline `4ea1b18`. Current status: [publication and hosted verification](PUBLICATION_AND_HOSTED_QA.md), following [milestone 01](MILESTONE_01.md). Original assessment commit `ee67867` is retained.
 
 ## Initial assessment and proposed implementation strategy
 
