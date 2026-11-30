@@ -33,64 +33,6 @@ const saasStorage = getSaasStorage();
 
 // ==== AUTHENTICATION ROUTES ====
 
-// DEVELOPMENT ONLY: Reset user password
-if (process.env.NODE_ENV === 'development') {
-  router.post('/auth/dev-reset-password', async (req: Request, res: Response) => {
-    try {
-      const { email } = req.body;
-      
-      if (!email) {
-        return res.status(400).json({ 
-          success: false, 
-          error: 'Email is required' 
-        });
-      }
-
-      // Get all users to find the one with this email (since we're in memory storage)
-      const users = await saasStorage.listAllUsers();
-      const user = users.find(u => u.email === email);
-      
-      if (!user) {
-        return res.status(404).json({ 
-          success: false, 
-          error: 'User not found' 
-        });
-      }
-
-      // Generate new temporary password
-      const newTempPassword = randomBytes(8).toString('base64url').toUpperCase();
-      const hashedPassword = await hashPassword(newTempPassword);
-
-      // Update user password
-      await saasStorage.updateSaasUser(user.id, {
-        password: hashedPassword,
-        mustChangePassword: true
-      });
-
-      // Get tenant info
-      const tenant = await saasStorage.getTenantById(user.tenantId);
-
-      res.json({
-        success: true,
-        message: 'Password reset successfully (DEV MODE ONLY)',
-        loginCredentials: {
-          email: user.email,
-          temporaryPassword: newTempPassword,
-          tenant: tenant?.name,
-          loginUrl: `${process.env.REPLIT_DOMAIN || 'http://localhost:5000'}/saas/login`
-        },
-        note: 'Change this password immediately after login'
-      });
-
-    } catch (error) {
-      console.error('Dev password reset error:', error);
-      res.status(500).json({
-        success: false,
-        error: 'Failed to reset password'
-      });
-    }
-  });
-}
 
 // Portal-based registration schema
 const frontendRegistrationSchema = z.object({

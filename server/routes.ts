@@ -17,43 +17,6 @@ import {
 
 export async function registerRoutes(app: Express): Promise<Server> {
   
-  // DEVELOPMENT ONLY: Credential retrieval endpoint 
-  if (process.env.NODE_ENV === 'development') {
-    app.get('/api/dev/credentials/:email', async (req, res) => {
-      try {
-        const { email } = req.params;
-        const saasStorage = getSaasStorage();
-        
-        // Get all users to find the one with this email
-        const users = await saasStorage.listAllUsers();
-        const user = users.find(u => u.email === email);
-        
-        if (!user) {
-          return res.status(404).json({ error: 'User not found' });
-        }
-        
-        // Get tenant info
-        const tenant = await saasStorage.getTenantById(user.tenantId);
-        
-        res.json({
-          message: 'Development credentials (this endpoint only works in dev mode)',
-          email: user.email,
-          temporaryPasswordNote: 'Password was generated and hashed - use password reset function',
-          tenant: tenant?.name,
-          tenantSlug: tenant?.slug,
-          userRole: user.role,
-          mustChangePassword: user.mustChangePassword,
-          userInfo: {
-            firstName: user.firstName,
-            lastName: user.lastName,
-            phone: user.phone
-          }
-        });
-      } catch (error) {
-        res.status(500).json({ error: 'Failed to retrieve credentials' });
-      }
-    });
-  }
 
   // Mount SaaS routes
   app.use("/api/saas", saasRoutes);

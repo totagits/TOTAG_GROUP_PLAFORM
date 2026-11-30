@@ -1,5 +1,7 @@
 # Verification and recovery evidence
 
+> Historical initial-assessment evidence. Later source changes and current results are documented in [milestone 01](MILESTONE_01.md); the original unchanged-source assertions apply only to that first assessment.
+
 Project: TOTAG Enterprise Platform — Codex Edition. Baseline: `4ea1b1824480943b96187ed51d05ef8edb8845bd`. Date: 2026-11-30.
 
 ## Executed results

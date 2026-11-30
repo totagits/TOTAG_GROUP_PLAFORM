@@ -1,0 +1,6 @@
+{
+  "status": "blocked",
+  "checks": [],
+  "applicationTenantIsolationVerified": false,
+  "reason": "Set CODEX_DB_TESTS=1 and an isolated CODEX_TEST_DATABASE_URL; no database contacted."
+}

@@ -1,0 +1,475 @@
+{
+  "method": "Targeted static review only. No match values emitted. Fixture classifications are not risk acceptance.",
+  "inspectedTextFiles": 440,
+  "findings": [
+    {
+      "file": ".env.codex.example",
+      "line": 5,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "synthetic/configuration fixture: verify"
+    },
+    {
+      "file": ".github/workflows/codex-verification.yml",
+      "line": 36,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "synthetic/configuration fixture: verify"
+    },
+    {
+      "file": "tests/engineering/database-boundary.test.mjs",
+      "line": 6,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "synthetic/configuration fixture: verify"
+    },
+    {
+      "file": "tests/engineering/database-boundary.test.mjs",
+      "line": 7,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "synthetic/configuration fixture: verify"
+    },
+    {
+      "file": "tests/engineering/database-boundary.test.mjs",
+      "line": 8,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "synthetic/configuration fixture: verify"
+    },
+    {
+      "file": "tests/security/catering.test.ts",
+      "line": 7,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "synthetic/configuration fixture: verify"
+    },
+    {
+      "file": "tests/security/catering.test.ts",
+      "line": 16,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "synthetic/configuration fixture: verify"
+    },
+    {
+      "file": "tests/security/catering.test.ts",
+      "line": 39,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "synthetic/configuration fixture: verify"
+    },
+    {
+      "file": "tests/security/config.test.ts",
+      "line": 7,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "synthetic/configuration fixture: verify"
+    },
+    {
+      "file": ".coolify",
+      "line": 11,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "COOLIFY-DEPLOYMENT.md",
+      "line": 84,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "COOLIFY-DEPLOYMENT.md",
+      "line": 151,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "DEPLOYMENT.md",
+      "line": 186,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "QUICKSTART.md",
+      "line": 82,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "attached_assets/Pasted--Project-TGM-Digital-Platform-v2-Purpose-Support-core-services-offerings-1-Wholesale-Dis-1753379639637_1753379639638.txt",
+      "line": 140,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "attached_assets/Pasted--Project-TOTAG-General-Merchandise-TGM-Digital-Platform-Tech-Stack-Next-js-TypeScript-Tail-1753378399374_1753378399375.txt",
+      "line": 124,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 81,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "client/src/pages/farm/login.tsx",
+      "line": 21,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "client/src/pages/farm/login.tsx",
+      "line": 31,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "client/src/pages/saas/change-password.tsx",
+      "line": 96,
+      "rule": "credential-console-output",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "client/src/pages/tgm-enterprise-login.tsx",
+      "line": 231,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "coolify.json",
+      "line": 8,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "env.production.template",
+      "line": 8,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "scratch/apply_foolproof_catering_fetch.py",
+      "line": 16,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "scratch/check_remote_bundle.py",
+      "line": 5,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "scratch/fix_farm_login.py",
+      "line": 23,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "scratch/fix_farm_login.py",
+      "line": 33,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "scratch/update_vps_zoho_env.py",
+      "line": 22,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "server/farm-seed.ts",
+      "line": 7,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/farm-seed.ts",
+      "line": 8,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/farm-seed.ts",
+      "line": 9,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 460,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 484,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "server/merchant-seed.ts",
+      "line": 13,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/merchant-seed.ts",
+      "line": 23,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/merchant-seed.ts",
+      "line": 33,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/merchant-seed.ts",
+      "line": 43,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/routes.ts",
+      "line": 2306,
+      "rule": "credential-console-output",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "server/routes.ts",
+      "line": 2329,
+      "rule": "shared-worker-comparison",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "server/routes.ts",
+      "line": 2330,
+      "rule": "shared-worker-comparison",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "server/routes.ts",
+      "line": 2331,
+      "rule": "shared-worker-comparison",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "server/routes.ts",
+      "line": 2332,
+      "rule": "shared-worker-comparison",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "server/routes.ts",
+      "line": 2333,
+      "rule": "shared-worker-comparison",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "server/routes.ts",
+      "line": 2336,
+      "rule": "credential-console-output",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "server/routes.ts",
+      "line": 2358,
+      "rule": "credential-console-output",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "server/routes.ts",
+      "line": 2395,
+      "rule": "credential-console-output",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 530,
+      "rule": "credential-console-output",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 532,
+      "rule": "credential-console-output",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 535,
+      "rule": "credential-console-output",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 652,
+      "rule": "credential-console-output",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "server/saasSeed.ts",
+      "line": 78,
+      "rule": "credential-console-output",
+      "severity": "high",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/saasSeed.ts",
+      "line": 105,
+      "rule": "credential-console-output",
+      "severity": "high",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/saasSeed.ts",
+      "line": 125,
+      "rule": "credential-console-output",
+      "severity": "high",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/saasSeed.ts",
+      "line": 128,
+      "rule": "credential-console-output",
+      "severity": "high",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/seed.ts",
+      "line": 26,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/seed.ts",
+      "line": 32,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/seed.ts",
+      "line": 38,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/tgm-seed.ts",
+      "line": 14,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/tgm-seed.ts",
+      "line": 23,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/tgm-seed.ts",
+      "line": 32,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/tgm-seed.ts",
+      "line": 41,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/tgm-seed.ts",
+      "line": 50,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/tgm-seed.ts",
+      "line": 59,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/tgm-seed.ts",
+      "line": 68,
+      "rule": "literal-password",
+      "severity": "review",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "server/tgm-seed.ts",
+      "line": 318,
+      "rule": "credential-console-output",
+      "severity": "high",
+      "classification": "legacy seed: disabled entrypoint must be confirmed; source cleanup still required"
+    },
+    {
+      "file": "setup-vps.sh",
+      "line": 55,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    },
+    {
+      "file": "setup-vps.sh",
+      "line": 67,
+      "rule": "credential-bearing-postgres-url",
+      "severity": "high",
+      "classification": "unresolved: inspect"
+    }
+  ]
+}

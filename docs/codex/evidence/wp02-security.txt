@@ -1,0 +1,37 @@
+
+> totag-enterprise-platform-codex@1.0.0 test:security
+> tsx --test tests/security/*.test.ts
+
+Γ£ö registered active catering staff can authenticate with individually hashed password (225.6894ms)
+Γ£ö unknown identities do not receive fallback access (0.7121ms)
+Γ£ö wrong passwords and disabled users fail (228.7988ms)
+Γ£ö plaintext credential records are rejected (0.5303ms)
+Γ£ö invalid credentials are rejected before lookup (1.0223ms)
+Γ£ö database failures propagate; they never become successful authentication (0.3232ms)
+Γ£ö browser login uses only the same-origin API and valid server identity (1.6856ms)
+Γ£ö browser unauthorized response never becomes authenticated (0.1337ms)
+Γ£ö browser unavailable response never becomes authenticated (0.0868ms)
+Γ£ö browser staticHTML response never becomes authenticated (0.1616ms)
+Γ£ö browser malformedIdentity response never becomes authenticated (0.543ms)
+Γ£ö offline browser login fails instead of generating local credentials (0.2064ms)
+Γ£ö missing NODE_ENV fails closed (3.6382ms)
+Γ£ö missing DATABASE_URL fails closed (0.4228ms)
+Γ£ö missing JWT_SECRET fails closed (0.3158ms)
+Γ£ö non PostgreSQL URL is rejected (0.4617ms)
+Γ£ö missing database name is rejected (0.3645ms)
+Γ£ö short signing key is rejected (0.2884ms)
+Γ£ö placeholder key is rejected (0.214ms)
+Γ£ö invalid environment is rejected (0.2225ms)
+Γ£ö invalid port is rejected (0.3542ms)
+Γ£ö invalid host is rejected (0.322ms)
+Γ£ö valid configuration is immutable and defaults to loopback (0.3664ms)
+Γ£ö configuration failure never includes credentials (0.2914ms)
+Γ£ö historical demonstration seeds are always disabled (0.1554ms)
+Γä╣ tests 25
+Γä╣ suites 0
+Γä╣ pass 25
+Γä╣ fail 0
+Γä╣ cancelled 0
+Γä╣ skipped 0
+Γä╣ todo 0
+Γä╣ duration_ms 1086.5259

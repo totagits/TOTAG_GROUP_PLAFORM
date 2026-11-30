@@ -1,3 +1,4 @@
+import { rejectLegacySeed } from "./core/seedPolicy";
 import { storage } from "./storage";
 import bcrypt from "bcrypt";
 
@@ -14,6 +15,7 @@ const defaultStaff = [
 ];
 
 export async function seedCateringStaff() {
+  rejectLegacySeed();
   console.log("Seeding catering staff accounts...");
   for (const staff of defaultStaff) {
     try {

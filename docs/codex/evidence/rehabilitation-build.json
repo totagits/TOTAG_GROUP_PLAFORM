@@ -1,0 +1,11 @@
+{
+  "status": "passed",
+  "frontendAssets": [
+    {
+      "file": "index-CAdS4PIp.js",
+      "bytes": 3920318,
+      "gzipBytes": 802212
+    }
+  ],
+  "serverBytes": 496505
+}

@@ -1,7 +1,9 @@
+import { rejectLegacySeed } from "./core/seedPolicy";
 import { db } from "./db";
 import { users, tgmWholesaleOrders, tgmRetailSales, tgmInventory, tgmSuppliers, tgmDeliveries } from "@shared/schema";
 
 async function seedTGMData() {
+  rejectLegacySeed();
   console.log("🌱 Seeding TGM Enterprise data...");
 
   try {

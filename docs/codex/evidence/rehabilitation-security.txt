@@ -1,0 +1,41 @@
+
+> totag-enterprise-platform-codex@1.0.0 test:security
+> tsx --test tests/security/*.test.ts
+
+Γ£ö registered active catering staff can authenticate with individually hashed password (250.9958ms)
+Γ£ö unknown identities do not receive fallback access (0.5941ms)
+Γ£ö wrong passwords and disabled users fail (232.5217ms)
+Γ£ö plaintext credential records are rejected (0.5385ms)
+Γ£ö invalid credentials are rejected before lookup (1.3415ms)
+Γ£ö database failures propagate; they never become successful authentication (0.5968ms)
+Γ£ö browser login uses only the same-origin API and valid server identity (3.8115ms)
+Γ£ö browser unauthorized response never becomes authenticated (0.4001ms)
+Γ£ö browser unavailable response never becomes authenticated (0.2623ms)
+Γ£ö browser staticHTML response never becomes authenticated (0.4481ms)
+Γ£ö browser malformedIdentity response never becomes authenticated (0.3389ms)
+Γ£ö offline browser login fails instead of generating local credentials (0.1803ms)
+Γ£ö missing NODE_ENV fails closed (4.6372ms)
+Γ£ö missing DATABASE_URL fails closed (0.5359ms)
+Γ£ö missing JWT_SECRET fails closed (0.4274ms)
+Γ£ö non PostgreSQL URL is rejected (0.5662ms)
+Γ£ö malformed database URL is rejected (0.5079ms)
+Γ£ö missing database name is rejected (0.3214ms)
+Γ£ö short signing key is rejected (0.3257ms)
+Γ£ö placeholder key is rejected (0.2918ms)
+Γ£ö invalid environment is rejected (0.346ms)
+Γ£ö invalid port is rejected (0.5458ms)
+Γ£ö invalid host is rejected (0.2729ms)
+Γ£ö valid configuration is immutable and defaults to loopback (0.4144ms)
+Γ£ö configuration failure never includes credentials (0.36ms)
+Γ£ö historical demonstration seeds are always disabled (0.1597ms)
+Γ£ö unimplemented MTN and Orange adapters cannot report successful payment (1.1697ms)
+Γ£ö arbitrary references cannot be marked verified by an unavailable adapter (0.2562ms)
+Γ£ö unavailable providers are not advertised as supported payment integrations (0.1632ms)
+Γä╣ tests 29
+Γä╣ suites 0
+Γä╣ pass 29
+Γä╣ fail 0
+Γä╣ cancelled 0
+Γä╣ skipped 0
+Γä╣ todo 0
+Γä╣ duration_ms 1227.679
