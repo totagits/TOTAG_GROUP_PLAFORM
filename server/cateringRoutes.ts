@@ -1,3 +1,5 @@
+import { createCateringAuthenticator, type CateringAuthenticatedRequest as CateringAuthRequest } from "./core/cateringAuth";
+import { issueCateringAccessToken } from "./core/accessTokens";
 import { authenticateStaff } from "./core/staffAuthentication";
 import { getRuntimeConfig } from "./core/config";
 
@@ -74,7 +76,6 @@ ensureCateringInvoicesTable();
 import { Router, Request, Response } from "express";
 import { storage } from "./storage";
 import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
 import { insertCateringRequestSchema, insertCateringEventSchema, insertCateringTaskSchema, insertCateringIncidentSchema } from "@shared/schema";
 import { EmailService } from "./emailService";
 
@@ -318,10 +319,9 @@ function buildQuotationEmailHtml(quotation: any, requestData?: any): string {
 
 const router = Router();
 const JWT_SECRET = getRuntimeConfig().JWT_SECRET;
+const authenticateCateringStaff = createCateringAuthenticator(JWT_SECRET);
 
-interface CateringAuthRequest extends Request {
-  staffUser?: { id: number; role: string; username: string; firstName: string; lastName: string };
-}
+
 
 function requireCateringRole(...roles: string[]) {
   return (req: CateringAuthRequest, res: Response, next: Function) => {
@@ -332,22 +332,7 @@ function requireCateringRole(...roles: string[]) {
   };
 }
 
-function authenticateCateringStaff(req: CateringAuthRequest, res: Response, next: Function) {
-  const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith("Bearer ")) {
-    return res.status(401).json({ success: false, error: "Access token required" });
-  }
-  try {
-    const decoded = jwt.verify(authHeader.substring(7), JWT_SECRET) as any;
-    if (decoded.type !== "catering_staff") {
-      return res.status(403).json({ success: false, error: "Invalid token type" });
-    }
-    req.staffUser = { id: decoded.staffId, role: decoded.role, username: decoded.username, firstName: decoded.firstName, lastName: decoded.lastName };
-    next();
-  } catch {
-    return res.status(401).json({ success: false, error: "Invalid or expired token" });
-  }
-}
+
 
 // ===== PUBLIC: Submit catering service request =====
 router.post("/requests", async (req: Request, res: Response) => {
@@ -478,10 +463,9 @@ router.post("/auth/login", async (req: Request, res: Response) => {
   try {
     const staff = await authenticateStaff(req.body, name => storage.getCateringStaffByUsername(name));
     if (!staff) return res.status(401).json({ success: false, error: "Invalid credentials" });
-    const token = jwt.sign(
-      { type: "catering_staff", staffId: staff.id, role: staff.role, username: staff.username, firstName: staff.firstName, lastName: staff.lastName },
-      JWT_SECRET,
-      { expiresIn: "7d" }
+    const token = issueCateringAccessToken(
+      { staffId: staff.id, role: staff.role, username: staff.username, firstName: staff.firstName, lastName: staff.lastName },
+      JWT_SECRET, getRuntimeConfig().ACCESS_TOKEN_TTL_SECONDS
     );
     res.json({
       success: true,

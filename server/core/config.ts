@@ -10,6 +10,7 @@ const schema = z.object({
     } catch { return false; }
   }),
   JWT_SECRET: z.string().min(32).refine(value => !/^(dev-secret|totag-enterprise|change-me|replace-me)/i.test(value)),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
   HOST: z.enum(['127.0.0.1', '0.0.0.0']).default('127.0.0.1'),
   PUBLIC_BASE_URL: z.string().url().optional(),

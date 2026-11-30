@@ -21,6 +21,8 @@ for (const [name, change] of Object.entries({
   'invalid environment': { NODE_ENV: 'staging' },
   'invalid port': { PORT: '65536' },
   'invalid host': { HOST: 'example.invalid' },
+  'token lifetime too short': { ACCESS_TOKEN_TTL_SECONDS: '59' },
+  'token lifetime too long': { ACCESS_TOKEN_TTL_SECONDS: '3601' },
 })) {
   test(`${name} is rejected`, () => assert.throws(() => loadRuntimeConfig({ ...valid(), ...change })));
 }
@@ -28,6 +30,7 @@ test('valid configuration is immutable and defaults to loopback', () => {
   const config = loadRuntimeConfig(valid());
   assert.equal(config.HOST, '127.0.0.1');
   assert.equal(config.PORT, 5000);
+  assert.equal(config.ACCESS_TOKEN_TTL_SECONDS, 900);
   assert.ok(Object.isFrozen(config));
 });
 test('configuration failure never includes credentials', () => {

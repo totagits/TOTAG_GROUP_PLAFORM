@@ -1,4 +1,6 @@
 import { getRuntimeConfig } from "./core/config";
+import { issueSaasAccessToken, verifySaasAccessToken } from './core/accessTokens';
+import { readBearerToken } from './core/bearer';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
 import { Request, Response, NextFunction } from 'express';
@@ -6,7 +8,7 @@ import { SaasUser, Tenant } from '@shared/schema';
 
 const JWT_SECRET = getRuntimeConfig().JWT_SECRET;
 
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
+const ACCESS_TOKEN_TTL_SECONDS = getRuntimeConfig().ACCESS_TOKEN_TTL_SECONDS;
 
 export interface AuthenticatedRequest extends Request {
   user?: SaasUser;
@@ -43,26 +45,14 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
  * Generate JWT token with user and tenant info
  */
 export function generateToken(payload: JWTPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { 
-    expiresIn: JWT_EXPIRES_IN,
-    issuer: 'totag-it-services',
-    audience: 'totag-enterprise-clients'
-  });
+  return issueSaasAccessToken(payload, JWT_SECRET, ACCESS_TOKEN_TTL_SECONDS);
 }
 
 /**
  * Verify and decode JWT token
  */
 export function verifyToken(token: string): JWTPayload | null {
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET, {
-      issuer: 'totag-it-services',
-      audience: 'totag-enterprise-clients'
-    }) as JWTPayload;
-    return decoded;
-  } catch (error) {
-    return null;
-  }
+  return verifySaasAccessToken(token, JWT_SECRET);
 }
 
 /**
@@ -70,13 +60,7 @@ export function verifyToken(token: string): JWTPayload | null {
  */
 export function extractToken(req: Request): string | null {
   const authHeader = req.headers.authorization;
-  if (!authHeader) return null;
-  
-  if (authHeader.startsWith('Bearer ')) {
-    return authHeader.substring(7);
-  }
-  
-  return null;
+  return readBearerToken(authHeader);
 }
 
 /**
