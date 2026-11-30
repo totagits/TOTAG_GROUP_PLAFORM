@@ -1,0 +1,78 @@
+{
+  "source": "9f44009d98c19a761acc7b42590b064ee2ec043a",
+  "postgres": 16,
+  "enterpriseTables": 83,
+  "accounts": 6,
+  "checks": [
+    "bootstrap restricted migrator and application roles",
+    "nonempty unjournaled database refused",
+    "uninitialized database is not ready",
+    "empty PostgreSQL16 initializes all83 enterprise tables",
+    "repeat migrations do not change data",
+    "failed migration rolls back DDL and journal atomically",
+    "migration checksum drift is rejected",
+    "concurrent migration lock refuses second writer",
+    "runtime cannot create tables or alter audit/journal",
+    "six random credential accounts provisioned privately",
+    "provisioning refuses overwrite and repeats without credential reset",
+    "wrong credentials and SQL-like username denied",
+    "anonymous health endpoints200 and application gate redirect",
+    "real login produces host-only Secure HttpOnly SameSite cookie",
+    "cookie and independent JWT jointly required",
+    "production realm and expired tokens rejected",
+    "exact origin CORS and CSRF isolation",
+    "persistent synthetic task and separation of approval duties",
+    "auditor read-only and employee row visibility",
+    "legacy writes, payment, email and provider webhooks blocked",
+    "static website gated and CSP prevents backend egress",
+    "Basic gate and independent JWT work together through a real forwarding proxy",
+    "role changes and account disable take effect without reissuing JWT",
+    "credential rotation revokes existing session",
+    "login throttle remains bounded behind proxy",
+    "logout revokes session server-side",
+    "migration checksum failure and missing-isolation startup both exit nonzero without secret logs",
+    "database outage returns readiness503 while liveness stays200"
+  ],
+  "passed": 28,
+  "scope": "isolated Docker review candidate; actual Coolify network and deployment not inspected",
+  "imageChecks": [
+    "Docker build",
+    "actual staging Compose config accepted",
+    "Compose-generated identity labels bound to original UUID",
+    "read-only bind denies writes even as container root",
+    "existing bcrypt hash preserved at runtime",
+    "missing permit keeps listener closed",
+    "nonroot default runtime",
+    "default entrypoint health200",
+    "same-proxy-bridge synthetic production stand-in blocked by namespace policy",
+    "repeat policy apply and restart recovery",
+    "invalid environment exits nonzero",
+    "stopped PostgreSQL readiness503/liveness200"
+  ],
+  "verification": {
+    "workflowRunId": 46532810179,
+    "jobId": 142250873552,
+    "url": "https://github.com/totagits/TOTAG_GROUP_PLAFORM/actions/runs/46532810179",
+    "conclusion": "success",
+    "nodeConfigTests": {
+      "passed": 30,
+      "failed": 0
+    },
+    "pythonIdentityTests": {
+      "passed": 10,
+      "failed": 0
+    }
+  },
+  "changeScope": {
+    "branch": "codex/enterprise-platform",
+    "composeFile": "docker-compose.codex-staging.yml",
+    "applicationUuid": "jdgcokfvxgxdzfowwwelspet",
+    "existingDockerfileChanged": false,
+    "existingDatabaseCredentialsChanged": false,
+    "liveDatabaseChanged": false,
+    "browserConnectionAttempted": false,
+    "liveDeploymentPerformed": false,
+    "productionOrDeepSeekChanged": false
+  },
+  "manualDeploymentRequired": true
+}
