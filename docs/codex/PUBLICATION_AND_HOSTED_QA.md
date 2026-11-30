@@ -1,5 +1,7 @@
 # Preserved publication and hosted PostgreSQL verification
 
+Current rehabilitation updates: [token contracts](TOKEN_CONTRACT_MILESTONE.md) and [corporate credential storage](CREDENTIAL_STORAGE_MILESTONE.md). The publication history and earlier run measurements below remain historical evidence.
+
 Date: 2026-11-30. This supersedes milestone 01's publication/database blockers.
 
 ## Publication verified

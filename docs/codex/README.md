@@ -1,0 +1,15 @@
+# TOTAG Enterprise Platform — Codex Edition
+
+The independent branch is published at https://github.com/totagits/TOTAG_GROUP_PLAFORM/tree/codex/enterprise-platform. Original assessment `ee67867`, source milestone `2f8eb82`, all subsequent commits and retained recovery bundles are preserved. All remote updates use the official GitHub connector on this branch without force. The obsolete developer service is not used.
+
+| Source milestone | Executed security / engineering tests | Builds | PostgreSQL evidence | Remaining release gates |
+|---|---|---|---|---|
+| c2d3f8e — hosted verification fixes | 29 / 6 passed | Frontend/backend passed | Migration, numeric/rollback, dump/restore passed | 284 TypeScript diagnostics; static findings |
+| 5e9f9eb — scoped access-token contracts | 67 / 6 passed | Frontend/backend passed | Migration/recovery passed | 283 TypeScript diagnostics; static findings |
+| e2eb854 — corporate password persistence | 75 / 7 passed | Frontend/backend passed | Actual corporate create/login, disabled/plaintext rejection, migration and recovery passed | 283 TypeScript diagnostics; static findings |
+
+Reports: [publication](PUBLICATION_AND_HOSTED_QA.md), [token foundation](TOKEN_CONTRACT_MILESTONE.md), [credential storage](CREDENTIAL_STORAGE_MILESTONE.md). Decisions: ADR-0001 and ADR-0002. Governing requirements: MASTER_SPECIFICATION.md. Each report links actual immutable source commits and hosted runs; authored but unexecuted work is distinguished from passing tests.
+
+The platform is not release-ready. Remaining work includes worker identity/backdoors, authorization and private-route coverage, tenant-aware repositories and delegated access, durable sessions/MFA/recovery, controlled migration reconciliation, permanent audit, verified payment adapters and TypeScript/dependency debt. These gates remain enforced rather than hidden behind baseline exceptions.
+
+Production, production databases, DNS, hosting configuration and existing deployments are outside the authorized write scope. DeepSeek Harness source/uncommitted work is preserved independently. No staging deployment has been performed. Institutional operational data is not merged into the central platform.

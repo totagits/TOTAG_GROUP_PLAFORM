@@ -1,6 +1,10 @@
 import fs from 'node:fs';
 import { spawnSync, execFileSync } from 'node:child_process';
 
+// Capture input provenance before tests/builds update tracked evidence reports.
+const sourceCommitAtRun = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+const sourceWorkingTreeDirtyAtRun = Boolean(execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim());
+
 const list = (dir, extension) => fs.readdirSync(dir).filter(file => file.endsWith(extension)).map(file => `${dir}/${file}`);
 const steps = [
   ['engineering', ['--test', ...list('tests/engineering', '.test.mjs')]],
@@ -30,8 +34,9 @@ for (const [name, args] of steps) {
   console.log(`${name}: ${status}${result.diagnostics === undefined ? '' : ` (${result.diagnostics} diagnostics)`}`);
 }
 const report = {
-  sourceCommitAtRun: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-  sourceWorkingTreeDirtyAtRun: Boolean(execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim()),
+  sourceCommitAtRun,
+  sourceWorkingTreeDirtyAtRun,
+  workingTreeDirtyAfterChecks: Boolean(execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim()),
   node: process.version, results,
   totals: Object.fromEntries(['passed', 'failed', 'blocked', 'skipped', 'not-executed'].map(status => [status, results.filter(result => result.status === status).length])),
 };

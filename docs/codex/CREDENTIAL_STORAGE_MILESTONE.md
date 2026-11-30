@@ -18,7 +18,11 @@ Local security suite: 75 passed, zero failed/skipped. Engineering suite: seven p
 
 Added hosted PostgreSQL integration using the actual DatabaseStorage createUser and validateLogin methods. It creates only a generated synthetic account, checks hashed persistence, correct/wrong/missing identity behavior, disabled-account denial and deliberate legacy-plaintext rejection, then removes only its generated row. It imports no app startup, catering router, provider initialization or legacy seeds. The baseline users migration and current users model were independently compared before authoring the test.
 
-The main database harness runs this check after migration and before backup/restore. Reports contain check outcomes, never passwords, hashes or database URLs. Actual hosted results must be captured before marking database execution passed for this source slice.
+The main database harness runs this check after migration and before backup/restore. Reports contain check outcomes, never passwords, hashes or database URLs.
+
+Hosted run https://github.com/totagits/TOTAG_GROUP_PLAFORM/actions/runs/46415172761 checked source `e2eb854edad250cf12662643b8751d8518f46625` on Node v24.22.3 and PostgreSQL 16. All 75 security tests, seven engineering tests, both builds, actual corporate credential persistence/login checks, migration and backup/restore passed. TypeScript (283 diagnostics) and static enforcement failed as expected from the open register. No failed gate was waived. Actual JSON is retained in `evidence/hosted-credentials-46415172761.json`.
+
+Earlier runner reports captured the dirty-tree flag after generated evidence changed, so that flag included derived report changes. The runner now captures source commit/dirty state before verification and records post-check dirty state separately. Historical reports retain their original values; no retrospective green-status rewriting is performed.
 
 Also hardened both test-database guards against URL query/fragment overrides; a new negative test rejects a loopback-looking connection string with a remote host override before contact. Synthetic test database flags, username/database name and loopback restrictions remain mandatory.
 
