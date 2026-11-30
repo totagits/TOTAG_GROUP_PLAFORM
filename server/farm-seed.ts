@@ -1,3 +1,4 @@
+import { rejectLegacySeed } from "./core/seedPolicy";
 import { db } from "./db";
 import { users } from "@shared/schema";
 import { eq } from "drizzle-orm";
@@ -9,6 +10,7 @@ const FARM_USERS = [
 ];
 
 export async function seedFarmUsers() {
+  rejectLegacySeed();
   console.log("Seeding farm demo users...");
   for (const u of FARM_USERS) {
     const [existing] = await db.select().from(users).where(eq(users.username, u.username));

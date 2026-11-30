@@ -1,0 +1,25 @@
+
+> totag-enterprise-platform-codex@1.0.0 test:security
+> tsx --test tests/security/*.test.ts
+
+Γ£ö missing NODE_ENV fails closed (2.9517ms)
+Γ£ö missing DATABASE_URL fails closed (0.4416ms)
+Γ£ö missing JWT_SECRET fails closed (0.2727ms)
+Γ£ö non PostgreSQL URL is rejected (0.3878ms)
+Γ£ö missing database name is rejected (0.4422ms)
+Γ£ö short signing key is rejected (0.2459ms)
+Γ£ö placeholder key is rejected (0.1709ms)
+Γ£ö invalid environment is rejected (0.2084ms)
+Γ£ö invalid port is rejected (0.2739ms)
+Γ£ö invalid host is rejected (0.2357ms)
+Γ£ö valid configuration is immutable and defaults to loopback (0.2964ms)
+Γ£ö configuration failure never includes credentials (0.2435ms)
+Γ£ö historical demonstration seeds are always disabled (0.1103ms)
+Γä╣ tests 13
+Γä╣ suites 0
+Γä╣ pass 13
+Γä╣ fail 0
+Γä╣ cancelled 0
+Γä╣ skipped 0
+Γä╣ todo 0
+Γä╣ duration_ms 327.4243

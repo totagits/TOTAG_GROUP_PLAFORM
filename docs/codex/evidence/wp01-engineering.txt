@@ -1,0 +1,18 @@
+
+> totag-enterprise-platform-codex@1.0.0 test:engineering
+> node --test tests/engineering/*.test.mjs
+
+Γ£ö database harness refuses remote before connecting (166.8297ms)
+Γ£ö database harness refuses database before connecting (158.5062ms)
+Γ£ö database harness refuses user before connecting (152.2539ms)
+Γ£ö dependency declarations match lockfile root exactly (2.3674ms)
+Γ£ö Node 24 is declared and typechecker is pinned (0.6912ms)
+Γ£ö secrets and recovery files are ignored, sanitized template is allowed (312.1511ms)
+Γä╣ tests 6
+Γä╣ suites 0
+Γä╣ pass 6
+Γä╣ fail 0
+Γä╣ cancelled 0
+Γä╣ skipped 0
+Γä╣ todo 0
+Γä╣ duration_ms 581.6149

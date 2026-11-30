@@ -1,4 +1,5 @@
 #!/usr/bin/env tsx
+import { rejectLegacySeed } from "./core/seedPolicy";
 
 /**
  * SaaS Platform Seeding Script
@@ -15,6 +16,7 @@ import bcrypt from 'bcrypt';
  * Seed demo tenant and users
  */
 async function seedDemoTenantAndUsers() {
+  rejectLegacySeed();
   console.log('📋 Seeding demo tenant and users...');
   
   const tenantId = 'demo-tenant-001';
@@ -107,6 +109,7 @@ async function seedDemoTenantAndUsers() {
 }
 
 async function runSeeding() {
+  rejectLegacySeed();
   console.log('🚀 Starting TOTAG SaaS Platform seeding...\n');
   
   try {

@@ -1,3 +1,4 @@
+import { getRuntimeConfig } from "./core/config";
 try {
   await import("dotenv/config");
 } catch (e) {}
@@ -127,21 +128,11 @@ app.use(express.urlencoded({ extended: false, limit: '10mb' }));
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
-  let capturedJsonResponse: Record<string, any> | undefined = undefined;
-
-  const originalResJson = res.json;
-  res.json = function (bodyJson, ...args) {
-    capturedJsonResponse = bodyJson;
-    return originalResJson.apply(res, [bodyJson, ...args]);
-  };
-
   res.on("finish", () => {
     const duration = Date.now() - start;
     if (path.startsWith("/api")) {
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
-      if (capturedJsonResponse) {
-        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
-      }
+
 
       if (logLine.length > 80) {
         logLine = logLine.slice(0, 79) + "…";
@@ -155,22 +146,6 @@ app.use((req, res, next) => {
 });
 
 (async () => {
-  // Import seed function
-  const { seedMerchantUsers } = await import("./merchant-seed");
-  const { seedCateringStaff } = await import("./catering-seed");
-  const { seedFarmUsers } = await import("./farm-seed");
-  
-  // Seed merchant users and demo accounts in background (non-blocking)
-  (async () => {
-    try {
-      await seedMerchantUsers();
-      await seedCateringStaff();
-      await seedFarmUsers();
-    } catch (err) {
-      console.warn('⚠️ Startup seeding background note:', err);
-    }
-  })();
-
   const server = await registerRoutes(app);
 
 
@@ -191,10 +166,10 @@ app.use((req, res, next) => {
   // ALWAYS serve the app on port 5000
   // this serves both the API and the client.
   // It is the only port that is not firewalled.
-  const port = process.env.PORT ? parseInt(process.env.PORT, 10) : 5000;
+  const { PORT: port, HOST: host } = getRuntimeConfig();
   server.listen({
     port,
-    host: "0.0.0.0",
+    host,
     reusePort: true,
   }, () => {
     log(`serving on port ${port}`);

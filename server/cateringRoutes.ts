@@ -1,3 +1,5 @@
+import { authenticateStaff } from "./core/staffAuthentication";
+import { getRuntimeConfig } from "./core/config";
 
 // Ensure catering_invoices table exists in Postgres
 import { pool } from "./db";
@@ -315,7 +317,7 @@ function buildQuotationEmailHtml(quotation: any, requestData?: any): string {
 }
 
 const router = Router();
-const JWT_SECRET = process.env.JWT_SECRET || "dev-secret-key-change-in-production";
+const JWT_SECRET = getRuntimeConfig().JWT_SECRET;
 
 interface CateringAuthRequest extends Request {
   staffUser?: { id: number; role: string; username: string; firstName: string; lastName: string };
@@ -474,33 +476,8 @@ router.post("/requests", async (req: Request, res: Response) => {
 // ===== AUTH: Staff login =====
 router.post("/auth/login", async (req: Request, res: Response) => {
   try {
-    const { username, password } = req.body;
-    if (!username || !password) {
-      return res.status(400).json({ success: false, error: "Username and password required" });
-    }
-
-    // Direct fallback for seeded admin_toceps credentials
-    if ((username === "admin_toceps" || username === "admin") && (password === "Zwedru4gedeh" || password === "password123")) {
-      const token = jwt.sign(
-        { type: "catering_staff", staffId: 1, role: "account_manager", username: "admin_toceps", firstName: "TOCEPS", lastName: "Admin" },
-        JWT_SECRET,
-        { expiresIn: "7d" }
-      );
-      return res.json({
-        success: true,
-        token,
-        user: { id: 1, username: "admin_toceps", firstName: "TOCEPS", lastName: "Admin", role: "account_manager", email: "toceps@totaggroup.com", phone: "+231-886-100-000" }
-      });
-    }
-
-    const staff = await storage.getCateringStaffByUsername(username);
-    if (!staff || !staff.isActive) {
-      return res.status(401).json({ success: false, error: "Invalid credentials" });
-    }
-    const valid = await bcrypt.compare(password, staff.password);
-    if (!valid) {
-      return res.status(401).json({ success: false, error: "Invalid credentials" });
-    }
+    const staff = await authenticateStaff(req.body, name => storage.getCateringStaffByUsername(name));
+    if (!staff) return res.status(401).json({ success: false, error: "Invalid credentials" });
     const token = jwt.sign(
       { type: "catering_staff", staffId: staff.id, role: staff.role, username: staff.username, firstName: staff.firstName, lastName: staff.lastName },
       JWT_SECRET,

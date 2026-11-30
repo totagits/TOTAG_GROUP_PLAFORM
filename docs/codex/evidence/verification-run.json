@@ -1,0 +1,57 @@
+{
+  "sourceCommitAtRun": "ee67867744b608577d3b7fd7e678447857f0610b",
+  "sourceWorkingTreeDirtyAtRun": true,
+  "node": "v24.7.0",
+  "results": [
+    {
+      "name": "engineering",
+      "status": "passed",
+      "exitCode": 0,
+      "spawnError": null
+    },
+    {
+      "name": "security-behavior",
+      "status": "passed",
+      "exitCode": 0,
+      "spawnError": null
+    },
+    {
+      "name": "frontend-build",
+      "status": "passed",
+      "exitCode": 0,
+      "spawnError": null
+    },
+    {
+      "name": "backend-build",
+      "status": "passed",
+      "exitCode": 0,
+      "spawnError": null
+    },
+    {
+      "name": "typecheck",
+      "status": "failed",
+      "exitCode": 2,
+      "spawnError": null,
+      "diagnostics": 284
+    },
+    {
+      "name": "security-static-enforcement",
+      "status": "failed",
+      "exitCode": 1,
+      "spawnError": null
+    },
+    {
+      "name": "database-migration-and-recovery",
+      "status": "blocked",
+      "exitCode": 2,
+      "spawnError": null
+    }
+  ],
+  "totals": {
+    "passed": 4,
+    "failed": 2,
+    "blocked": 1,
+    "skipped": 0,
+    "not-executed": 0
+  }
+}

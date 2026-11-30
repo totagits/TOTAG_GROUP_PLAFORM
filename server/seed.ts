@@ -1,3 +1,4 @@
+import { rejectLegacySeed } from "./core/seedPolicy";
 import { db } from "./db";
 import { 
   users, 
@@ -12,6 +13,7 @@ import {
 } from "@shared/schema";
 
 export async function seedDatabase() {
+  rejectLegacySeed();
   try {
     console.log("🌱 Starting database seed...");
 

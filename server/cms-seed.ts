@@ -1,8 +1,10 @@
+import { rejectLegacySeed } from "./core/seedPolicy";
 // Content Management System Seed Data
 import { db } from "./db";
 import { carouselSlides, websiteContent, products } from "@shared/schema";
 
 async function seedCMSData() {
+  rejectLegacySeed();
   console.log("Seeding CMS data...");
 
   // Seed initial carousel slides

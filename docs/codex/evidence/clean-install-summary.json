@@ -1,0 +1,16 @@
+{
+  "status": "passed",
+  "command": "npm ci --offline --no-audit --no-fund",
+  "freshDirectory": "../codex-clean-install",
+  "cache": "independent workspace copy",
+  "lifecycleScriptsEnabled": true,
+  "installedPackages": 741,
+  "dependencyVersionChanges": [],
+  "bcryptNative": "passed",
+  "esbuildNative": "passed",
+  "cleanSecurityTests": 29,
+  "cleanBuild": "passed",
+  "onlineRegistryReachability": "not restored",
+  "packageManifestSha256": "7db27cdbb6437c64dd506dd58b3d37a9b56f6640550f00ccc4a99a8f0a3e6da3",
+  "lockfileSha256": "f83aa43155702bdf4563ba0af7b8e2aaae4cd2e76838a903deec1315cff04e0a"
+}

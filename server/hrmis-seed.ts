@@ -1,6 +1,8 @@
+import { rejectLegacySeed } from "./core/seedPolicy";
 import { storage } from "./storage";
 
 export async function seedHRMISData() {
+  rejectLegacySeed();
   console.log("Seeding HRMIS data...");
 
   try {

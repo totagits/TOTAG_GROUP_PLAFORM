@@ -1,9 +1,10 @@
+import { getRuntimeConfig } from "./core/config";
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
 import { Request, Response, NextFunction } from 'express';
 import { SaasUser, Tenant } from '@shared/schema';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'totag-enterprise-jwt-secret-key-2026-production';
+const JWT_SECRET = getRuntimeConfig().JWT_SECRET;
 
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 

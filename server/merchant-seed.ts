@@ -1,8 +1,10 @@
+import { rejectLegacySeed } from "./core/seedPolicy";
 import { db } from "./db";
 import { users } from "@shared/schema";
 import { eq } from "drizzle-orm";
 
 export async function seedMerchantUsers() {
+  rejectLegacySeed();
   console.log("Seeding merchant users...");
 
   const demoUsers = [

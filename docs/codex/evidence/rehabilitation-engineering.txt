@@ -1,0 +1,14 @@
+Γ£ö database harness refuses remote before connecting (184.8875ms)
+Γ£ö database harness refuses database before connecting (182.9909ms)
+Γ£ö database harness refuses user before connecting (173.7877ms)
+Γ£ö dependency declarations match lockfile root exactly (1.7689ms)
+Γ£ö Node 24 is declared and typechecker is pinned (0.6896ms)
+Γ£ö secrets and recovery files are ignored, sanitized template is allowed (318.6302ms)
+Γä╣ tests 6
+Γä╣ suites 0
+Γä╣ pass 6
+Γä╣ fail 0
+Γä╣ cancelled 0
+Γä╣ skipped 0
+Γä╣ todo 0
+Γä╣ duration_ms 642.3512
