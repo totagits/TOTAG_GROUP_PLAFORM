@@ -23,6 +23,7 @@ try {
     || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
     || url.pathname !== '/totag_codex_test'
     || url.username !== 'codex_test'
+    || url.search || url.hash
     || !url.password) throw new Error();
 } catch {
   evidence.reason = 'Refused database target: requires loopback, codex_test user and totag_codex_test database.';
@@ -61,6 +62,8 @@ try {
   const count = await source.query('SELECT count(*)::int AS total FROM _codex_recovery_probe');
   if (count.rows[0].total !== 1) throw new Error('Rollback probe failed');
   evidence.checks.push({ check: 'PostgreSQL exact numeric and transaction rollback probes (not application accounting)', status: 'passed' });
+  run(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'scripts/codex/verify-auth-database.ts']);
+  evidence.checks.push({ check: 'Actual corporate credential persistence, hashed login, disabled account and legacy plaintext rejection', status: 'passed' });
   fs.mkdirSync('.codex-recovery', { recursive: true });
   const archive = `.codex-recovery/${restoreName}.dump`;
   run('pg_dump', [...cliArgs, '--dbname', 'totag_codex_test', '--format=custom', '--file', archive]);

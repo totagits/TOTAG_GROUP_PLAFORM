@@ -6,6 +6,7 @@ for (const [name, url] of Object.entries({
   remote: 'postgresql://codex_test:SYNTHETIC-CANARY@production.invalid/totag_codex_test',
   database: 'postgresql://codex_test:SYNTHETIC-CANARY@127.0.0.1/production',
   user: 'postgresql://production:SYNTHETIC-CANARY@127.0.0.1/totag_codex_test',
+  parameterOverride: 'postgresql://codex_test:SYNTHETIC-CANARY@127.0.0.1/totag_codex_test?host=production.invalid',
 })) {
   test(`database harness refuses ${name} before connecting`, () => {
     const result = spawnSync(process.execPath, ['scripts/codex/verify-database.mjs', '--policy-report'], {

@@ -40,7 +40,7 @@ jobs:
         run: |
           node --input-type=module - <<'NODE'
           import fs from 'node:fs';
-          for (const name of ['verification-run.json', 'database-verification.json']) {
+          for (const name of ['verification-run.json', 'database-verification.json', 'corporate-credentials-database.json']) {
             const file = `docs/codex/evidence/${name}`;
             if (fs.existsSync(file)) {
               console.log(`CODEX_EVIDENCE ${name}`);

@@ -1,4 +1,5 @@
-import { 
+import { hashPassword, verifyPassword } from './core/passwords';
+import {
   users, 
   contactInquiries, 
   services,
@@ -357,17 +358,17 @@ export class DatabaseStorage implements IStorage {
     const user = await this.getUserByUsername(username);
     if (!user || !user.isActive) return null;
     
-    // Simple password validation (in production, use proper hashing)
-    if (user.password === password) {
+    if (await verifyPassword(password, user.password)) {
       return user;
     }
     return null;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
+    const password = await hashPassword(insertUser.password);
     const [user] = await db
       .insert(users)
-      .values(insertUser)
+      .values({ ...insertUser, password })
       .returning();
     return user;
   }

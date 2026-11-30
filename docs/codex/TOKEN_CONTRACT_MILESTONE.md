@@ -16,7 +16,7 @@ Security behavior tests: **67 passed, zero failed/skipped**; previous published 
 
 Negative tests include wrong issuer/audience/purpose/subject/key/algorithm, unsigned and tampered tokens, missing tenant/permissions/admin claims, missing expiry/issued-at, expiration, future activation/issuance, excess lifetime, malformed/oversized input, cross-domain substitution, invalid identities/configuration and legacy catering tokens. Middleware rejection tests confirm next is not called on rejected credentials.
 
-Hosted full verification must be read from its actual run before reporting Linux/database outcomes for this new source slice. The previous source's successful PostgreSQL migration/restore evidence remains in `PUBLICATION_AND_HOSTED_QA.md` and `evidence/hosted-verification-46409029657.json`.
+Hosted run https://github.com/totagits/TOTAG_GROUP_PLAFORM/actions/runs/46413228362 verified source `5e9f9ebfeefe3aeef12a8d80038778b0aed6449b`: 67 security tests, six engineering tests, both Linux builds and PostgreSQL migration/recovery passed. TypeScript (283 diagnostics) and static security enforcement still failed. Actual JSON is in `evidence/hosted-token-contracts-46413228362.json`.
 
 ## Remaining gates
 

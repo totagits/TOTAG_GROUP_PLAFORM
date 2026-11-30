@@ -1,0 +1,94 @@
+{
+  "runId": 46413228362,
+  "jobId": 141829250807,
+  "verification": {
+    "sourceCommitAtRun": "5e9f9ebfeefe3aeef12a8d80038778b0aed6449b",
+    "sourceWorkingTreeDirtyAtRun": true,
+    "node": "v24.22.3",
+    "results": [
+      {
+        "name": "engineering",
+        "status": "passed",
+        "exitCode": 0,
+        "spawnError": null,
+        "tests": {
+          "tests": 6,
+          "pass": 6,
+          "fail": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "name": "security-behavior",
+        "status": "passed",
+        "exitCode": 0,
+        "spawnError": null,
+        "tests": {
+          "tests": 67,
+          "pass": 67,
+          "fail": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "name": "frontend-build",
+        "status": "passed",
+        "exitCode": 0,
+        "spawnError": null
+      },
+      {
+        "name": "backend-build",
+        "status": "passed",
+        "exitCode": 0,
+        "spawnError": null
+      },
+      {
+        "name": "typecheck",
+        "status": "failed",
+        "exitCode": 2,
+        "spawnError": null,
+        "diagnostics": 283
+      },
+      {
+        "name": "security-static-enforcement",
+        "status": "failed",
+        "exitCode": 1,
+        "spawnError": null
+      },
+      {
+        "name": "database-migration-and-recovery",
+        "status": "passed",
+        "exitCode": 0,
+        "spawnError": null
+      }
+    ],
+    "totals": {
+      "passed": 5,
+      "failed": 2,
+      "blocked": 0,
+      "skipped": 0,
+      "not-executed": 0
+    }
+  },
+  "database": {
+    "status": "passed",
+    "checks": [
+      {
+        "check": "baseline migration on empty PostgreSQL",
+        "status": "passed",
+        "tables": 51,
+        "sha256": "72d112e1eece43dd247ea143bd242153291b2c141c9bcd46f9e206428cde7687"
+      },
+      {
+        "check": "PostgreSQL exact numeric and transaction rollback probes (not application accounting)",
+        "status": "passed"
+      },
+      {
+        "check": "pg_dump/pg_restore into separate generated database",
+        "status": "passed",
+        "archiveSha256": "c306a23aa834c484774d04c011a845a413664c8cecca2612fea5475f4f426f21"
+      }
+    ],
+    "applicationTenantIsolationVerified": false
+  }
+}

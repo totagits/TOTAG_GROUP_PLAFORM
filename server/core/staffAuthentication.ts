@@ -1,4 +1,4 @@
-import bcrypt from 'bcrypt';
+import { verifyPassword } from './passwords';
 import { z } from 'zod';
 
 const credentials = z.object({
@@ -13,8 +13,6 @@ export async function authenticateStaff<T extends { password: string; isActive: 
   const parsed = credentials.safeParse(input);
   if (!parsed.success) return null;
   const staff = await findByUsername(parsed.data.username);
-  if (!staff?.isActive || !/^\$2[aby]\$\d{2}\$/.test(staff.password)) return null;
-  try {
-    return await bcrypt.compare(parsed.data.password, staff.password) ? staff : null;
-  } catch { return null; }
+  if (!staff?.isActive) return null;
+  return await verifyPassword(parsed.data.password, staff.password) ? staff : null;
 }

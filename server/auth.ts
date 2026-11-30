@@ -2,7 +2,7 @@ import { getRuntimeConfig } from "./core/config";
 import { issueSaasAccessToken, verifySaasAccessToken } from './core/accessTokens';
 import { readBearerToken } from './core/bearer';
 import jwt from 'jsonwebtoken';
-import bcrypt from 'bcrypt';
+import { hashPassword as hashCredential, verifyPassword as verifyCredential } from './core/passwords';
 import { Request, Response, NextFunction } from 'express';
 import { SaasUser, Tenant } from '@shared/schema';
 
@@ -30,15 +30,14 @@ export interface JWTPayload {
  * Hash password with bcrypt
  */
 export async function hashPassword(password: string): Promise<string> {
-  const saltRounds = 12;
-  return bcrypt.hash(password, saltRounds);
+  return hashCredential(password);
 }
 
 /**
  * Verify password against hash
  */
 export async function verifyPassword(password: string, hash: string): Promise<boolean> {
-  return bcrypt.compare(password, hash);
+  return verifyCredential(password, hash);
 }
 
 /**
