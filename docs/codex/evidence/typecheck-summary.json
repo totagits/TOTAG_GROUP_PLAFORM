@@ -1,0 +1,1770 @@
+{
+  "dependencyProvenance": "Independent copy of existing local node_modules, not clean installation",
+  "diagnosticCount": 294,
+  "diagnostics": [
+    {
+      "file": "client/src/App.tsx",
+      "line": 160,
+      "column": 19,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/components/cms/ContentManagementSystem.tsx",
+      "line": 143,
+      "column": 80,
+      "code": "TS2554"
+    },
+    {
+      "file": "client/src/components/cms/ContentManagementSystem.tsx",
+      "line": 155,
+      "column": 91,
+      "code": "TS2554"
+    },
+    {
+      "file": "client/src/components/cms/ContentManagementSystem.tsx",
+      "line": 167,
+      "column": 54,
+      "code": "TS2559"
+    },
+    {
+      "file": "client/src/components/cms/ContentManagementSystem.tsx",
+      "line": 179,
+      "column": 81,
+      "code": "TS2554"
+    },
+    {
+      "file": "client/src/components/cms/ContentManagementSystem.tsx",
+      "line": 191,
+      "column": 90,
+      "code": "TS2554"
+    },
+    {
+      "file": "client/src/components/cms/ContentManagementSystem.tsx",
+      "line": 203,
+      "column": 54,
+      "code": "TS2559"
+    },
+    {
+      "file": "client/src/components/cms/ContentManagementSystem.tsx",
+      "line": 215,
+      "column": 93,
+      "code": "TS2554"
+    },
+    {
+      "file": "client/src/components/contact-form.tsx",
+      "line": 63,
+      "column": 9,
+      "code": "TS2353"
+    },
+    {
+      "file": "client/src/components/farm-map-module.tsx",
+      "line": 17,
+      "column": 3,
+      "code": "TS2724"
+    },
+    {
+      "file": "client/src/components/hrmis/ModernHRMISSuite.tsx",
+      "line": 128,
+      "column": 34,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/components/hrmis/ModernHRMISSuite.tsx",
+      "line": 188,
+      "column": 48,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/components/hrmis/ModernHRMISSuite.tsx",
+      "line": 279,
+      "column": 62,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/components/hrmis/ModernHRMISSuite.tsx",
+      "line": 280,
+      "column": 76,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/components/hrmis/ModernHRMISSuite.tsx",
+      "line": 284,
+      "column": 72,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/components/hrmis/ModernHRMISSuite.tsx",
+      "line": 296,
+      "column": 39,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/components/hrmis/ModernHRMISSuite.tsx",
+      "line": 298,
+      "column": 28,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/components/hrmis/ModernHRMISSuite.tsx",
+      "line": 302,
+      "column": 36,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/components/hrmis/ModernHRMISSuite.tsx",
+      "line": 395,
+      "column": 50,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/components/hrmis/ModernHRMISSuite.tsx",
+      "line": 453,
+      "column": 24,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/components/planting-module.tsx",
+      "line": 1465,
+      "column": 63,
+      "code": "TS2367"
+    },
+    {
+      "file": "client/src/components/services-section.tsx",
+      "line": 9,
+      "column": 3,
+      "code": "TS2741"
+    },
+    {
+      "file": "client/src/components/services-section.tsx",
+      "line": 19,
+      "column": 3,
+      "code": "TS2741"
+    },
+    {
+      "file": "client/src/components/services-section.tsx",
+      "line": 29,
+      "column": 3,
+      "code": "TS2741"
+    },
+    {
+      "file": "client/src/components/services-section.tsx",
+      "line": 39,
+      "column": 3,
+      "code": "TS2741"
+    },
+    {
+      "file": "client/src/components/services-section.tsx",
+      "line": 49,
+      "column": 3,
+      "code": "TS2741"
+    },
+    {
+      "file": "client/src/components/services-section.tsx",
+      "line": 59,
+      "column": 3,
+      "code": "TS2741"
+    },
+    {
+      "file": "client/src/components/services-section.tsx",
+      "line": 69,
+      "column": 3,
+      "code": "TS2741"
+    },
+    {
+      "file": "client/src/components/services-section.tsx",
+      "line": 79,
+      "column": 3,
+      "code": "TS2741"
+    },
+    {
+      "file": "client/src/components/services-section.tsx",
+      "line": 89,
+      "column": 3,
+      "code": "TS2741"
+    },
+    {
+      "file": "client/src/components/timesheet-module.tsx",
+      "line": 259,
+      "column": 23,
+      "code": "TS2802"
+    },
+    {
+      "file": "client/src/pages/admin-dashboard.tsx",
+      "line": 261,
+      "column": 48,
+      "code": "TS2559"
+    },
+    {
+      "file": "client/src/pages/cargo.tsx",
+      "line": 1460,
+      "column": 174,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/cargo.tsx",
+      "line": 1508,
+      "column": 34,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/cargo.tsx",
+      "line": 1511,
+      "column": 37,
+      "code": "TS2551"
+    },
+    {
+      "file": "client/src/pages/cargo.tsx",
+      "line": 1512,
+      "column": 37,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/cargo.tsx",
+      "line": 1533,
+      "column": 36,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/cargo.tsx",
+      "line": 1536,
+      "column": 39,
+      "code": "TS2551"
+    },
+    {
+      "file": "client/src/pages/cargo.tsx",
+      "line": 1537,
+      "column": 39,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/cargo.tsx",
+      "line": 4211,
+      "column": 92,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/cargo.tsx",
+      "line": 4215,
+      "column": 106,
+      "code": "TS2551"
+    },
+    {
+      "file": "client/src/pages/cargo.tsx",
+      "line": 4219,
+      "column": 76,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 86,
+      "column": 48,
+      "code": "TS2345"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 1816,
+      "column": 25,
+      "code": "TS2552"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 1817,
+      "column": 25,
+      "code": "TS2552"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 1819,
+      "column": 25,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 1821,
+      "column": 25,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 1859,
+      "column": 31,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 1860,
+      "column": 31,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 1862,
+      "column": 31,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 1864,
+      "column": 31,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 1891,
+      "column": 27,
+      "code": "TS2552"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 1892,
+      "column": 27,
+      "code": "TS2552"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 1894,
+      "column": 27,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 1896,
+      "column": 27,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 1959,
+      "column": 29,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 1960,
+      "column": 29,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 1962,
+      "column": 29,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 1964,
+      "column": 29,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/pages/catering/ops/dashboard.tsx",
+      "line": 2153,
+      "column": 56,
+      "code": "TS2552"
+    },
+    {
+      "file": "client/src/pages/customer-dashboard.tsx",
+      "line": 238,
+      "column": 44,
+      "code": "TS2345"
+    },
+    {
+      "file": "client/src/pages/customer-dashboard.tsx",
+      "line": 307,
+      "column": 44,
+      "code": "TS2345"
+    },
+    {
+      "file": "client/src/pages/customer-dashboard.tsx",
+      "line": 371,
+      "column": 44,
+      "code": "TS2345"
+    },
+    {
+      "file": "client/src/pages/email-management.tsx",
+      "line": 66,
+      "column": 48,
+      "code": "TS2559"
+    },
+    {
+      "file": "client/src/pages/email-management.tsx",
+      "line": 97,
+      "column": 69,
+      "code": "TS2554"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 343,
+      "column": 25,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 344,
+      "column": 25,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 354,
+      "column": 96,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 363,
+      "column": 15,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 363,
+      "column": 49,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 431,
+      "column": 7,
+      "code": "TS2345"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 433,
+      "column": 19,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 434,
+      "column": 20,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 445,
+      "column": 15,
+      "code": "TS2345"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 447,
+      "column": 27,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 448,
+      "column": 38,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 448,
+      "column": 69,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 468,
+      "column": 7,
+      "code": "TS2345"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 470,
+      "column": 19,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 493,
+      "column": 7,
+      "code": "TS2345"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 495,
+      "column": 19,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 602,
+      "column": 18,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 602,
+      "column": 47,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 638,
+      "column": 64,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 639,
+      "column": 54,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 639,
+      "column": 88,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 650,
+      "column": 53,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 650,
+      "column": 83,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 650,
+      "column": 111,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 652,
+      "column": 44,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 654,
+      "column": 29,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 887,
+      "column": 18,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 899,
+      "column": 48,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 899,
+      "column": 71,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 900,
+      "column": 98,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 901,
+      "column": 57,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 902,
+      "column": 96,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 903,
+      "column": 57,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 903,
+      "column": 87,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 904,
+      "column": 57,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 904,
+      "column": 94,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 905,
+      "column": 58,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 905,
+      "column": 113,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 905,
+      "column": 120,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 905,
+      "column": 140,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 906,
+      "column": 18,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 906,
+      "column": 25,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 907,
+      "column": 94,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 907,
+      "column": 101,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 912,
+      "column": 16,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 922,
+      "column": 20,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 922,
+      "column": 27,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 925,
+      "column": 30,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 925,
+      "column": 37,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 932,
+      "column": 55,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 932,
+      "column": 62,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 932,
+      "column": 82,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 936,
+      "column": 52,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 936,
+      "column": 59,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 936,
+      "column": 79,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 936,
+      "column": 134,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 942,
+      "column": 17,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 948,
+      "column": 48,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 1063,
+      "column": 22,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 1070,
+      "column": 51,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 1074,
+      "column": 58,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/field/worker-portal.tsx",
+      "line": 1107,
+      "column": 83,
+      "code": "TS18047"
+    },
+    {
+      "file": "client/src/pages/general-merchandise.tsx",
+      "line": 290,
+      "column": 66,
+      "code": "TS2554"
+    },
+    {
+      "file": "client/src/pages/general-merchandise.tsx",
+      "line": 652,
+      "column": 29,
+      "code": "TS2345"
+    },
+    {
+      "file": "client/src/pages/it-services/cloud-infrastructure.tsx",
+      "line": 413,
+      "column": 59,
+      "code": "TS2345"
+    },
+    {
+      "file": "client/src/pages/it-services/cloud-infrastructure.tsx",
+      "line": 803,
+      "column": 36,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/it-services/cloud-infrastructure.tsx",
+      "line": 806,
+      "column": 36,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/it-services/cloud-infrastructure.tsx",
+      "line": 806,
+      "column": 63,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/it-services/cloud-infrastructure.tsx",
+      "line": 806,
+      "column": 92,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/it-services/cloud-infrastructure.tsx",
+      "line": 819,
+      "column": 40,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/it-services/cloud-infrastructure.tsx",
+      "line": 828,
+      "column": 40,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/it-services/cloud-infrastructure.tsx",
+      "line": 840,
+      "column": 38,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/it-services/cloud-infrastructure.tsx",
+      "line": 840,
+      "column": 56,
+      "code": "TS7006"
+    },
+    {
+      "file": "client/src/pages/it-services/cloud-infrastructure.tsx",
+      "line": 840,
+      "column": 62,
+      "code": "TS7006"
+    },
+    {
+      "file": "client/src/pages/it-services/cloud-infrastructure.tsx",
+      "line": 855,
+      "column": 38,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/it-services/cloud-infrastructure.tsx",
+      "line": 855,
+      "column": 51,
+      "code": "TS7006"
+    },
+    {
+      "file": "client/src/pages/it-services/cloud-infrastructure.tsx",
+      "line": 855,
+      "column": 59,
+      "code": "TS7006"
+    },
+    {
+      "file": "client/src/pages/it-services/cloud-infrastructure.tsx",
+      "line": 871,
+      "column": 53,
+      "code": "TS2339"
+    },
+    {
+      "file": "client/src/pages/it-services/cloud-infrastructure.tsx",
+      "line": 873,
+      "column": 74,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/petroleum.tsx",
+      "line": 251,
+      "column": 18,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/pages/petroleum.tsx",
+      "line": 255,
+      "column": 25,
+      "code": "TS2304"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-budgeting.tsx",
+      "line": 106,
+      "column": 25,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-compliance.tsx",
+      "line": 317,
+      "column": 98,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-reporting.tsx",
+      "line": 323,
+      "column": 26,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-reporting.tsx",
+      "line": 327,
+      "column": 26,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-reporting.tsx",
+      "line": 331,
+      "column": 26,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-reporting.tsx",
+      "line": 335,
+      "column": 26,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-reporting.tsx",
+      "line": 346,
+      "column": 26,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-reporting.tsx",
+      "line": 350,
+      "column": 26,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-reporting.tsx",
+      "line": 354,
+      "column": 26,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-reporting.tsx",
+      "line": 358,
+      "column": 26,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-reporting.tsx",
+      "line": 369,
+      "column": 26,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-reporting.tsx",
+      "line": 373,
+      "column": 26,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-reporting.tsx",
+      "line": 377,
+      "column": 26,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-reporting.tsx",
+      "line": 381,
+      "column": 26,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-reporting.tsx",
+      "line": 392,
+      "column": 26,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-reporting.tsx",
+      "line": 396,
+      "column": 26,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-reporting.tsx",
+      "line": 400,
+      "column": 26,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/saas/modules/fims-reporting.tsx",
+      "line": 404,
+      "column": 26,
+      "code": "TS2322"
+    },
+    {
+      "file": "client/src/pages/solar.tsx",
+      "line": 2100,
+      "column": 100,
+      "code": "TS2345"
+    },
+    {
+      "file": "client/src/pages/solar.tsx",
+      "line": 2395,
+      "column": 27,
+      "code": "TS2353"
+    },
+    {
+      "file": "client/src/pages/solar.tsx",
+      "line": 3284,
+      "column": 28,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/auth.ts",
+      "line": 45,
+      "column": 14,
+      "code": "TS2769"
+    },
+    {
+      "file": "server/cateringRoutes.ts",
+      "line": 457,
+      "column": 40,
+      "code": "TS2345"
+    },
+    {
+      "file": "server/cateringRoutes.ts",
+      "line": 681,
+      "column": 34,
+      "code": "TS2345"
+    },
+    {
+      "file": "server/cateringRoutes.ts",
+      "line": 689,
+      "column": 34,
+      "code": "TS2345"
+    },
+    {
+      "file": "server/cateringRoutes.ts",
+      "line": 1104,
+      "column": 7,
+      "code": "TS2353"
+    },
+    {
+      "file": "server/cateringRoutes.ts",
+      "line": 1104,
+      "column": 7,
+      "code": "TS18004"
+    },
+    {
+      "file": "server/cateringRoutes.ts",
+      "line": 1351,
+      "column": 25,
+      "code": "TS2304"
+    },
+    {
+      "file": "server/cateringRoutes.ts",
+      "line": 1370,
+      "column": 7,
+      "code": "TS2353"
+    },
+    {
+      "file": "server/cateringRoutes.ts",
+      "line": 1399,
+      "column": 7,
+      "code": "TS2353"
+    },
+    {
+      "file": "server/emailService.ts",
+      "line": 79,
+      "column": 9,
+      "code": "TS2322"
+    },
+    {
+      "file": "server/emailService.ts",
+      "line": 182,
+      "column": 13,
+      "code": "TS18046"
+    },
+    {
+      "file": "server/emailService.ts",
+      "line": 226,
+      "column": 13,
+      "code": "TS18046"
+    },
+    {
+      "file": "server/emailService.ts",
+      "line": 255,
+      "column": 57,
+      "code": "TS18046"
+    },
+    {
+      "file": "server/emailService.ts",
+      "line": 255,
+      "column": 83,
+      "code": "TS18046"
+    },
+    {
+      "file": "server/hrmis-seed.ts",
+      "line": 108,
+      "column": 38,
+      "code": "TS2345"
+    },
+    {
+      "file": "server/index.ts",
+      "line": 2,
+      "column": 3,
+      "code": "TS1378"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 434,
+      "column": 7,
+      "code": "TS2353"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 469,
+      "column": 7,
+      "code": "TS2353"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 493,
+      "column": 7,
+      "code": "TS2353"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 517,
+      "column": 7,
+      "code": "TS2353"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 566,
+      "column": 7,
+      "code": "TS2353"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 580,
+      "column": 11,
+      "code": "TS2322"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 595,
+      "column": 26,
+      "code": "TS2802"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 602,
+      "column": 26,
+      "code": "TS2802"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 638,
+      "column": 11,
+      "code": "TS2322"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 653,
+      "column": 24,
+      "code": "TS2802"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 702,
+      "column": 11,
+      "code": "TS2322"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 734,
+      "column": 11,
+      "code": "TS2322"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 774,
+      "column": 11,
+      "code": "TS2322"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 797,
+      "column": 38,
+      "code": "TS2802"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 812,
+      "column": 38,
+      "code": "TS2802"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 831,
+      "column": 11,
+      "code": "TS2322"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 874,
+      "column": 11,
+      "code": "TS2322"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 910,
+      "column": 7,
+      "code": "TS2353"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 910,
+      "column": 23,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 938,
+      "column": 7,
+      "code": "TS2353"
+    },
+    {
+      "file": "server/memSaasStorage.ts",
+      "line": 949,
+      "column": 11,
+      "code": "TS2322"
+    },
+    {
+      "file": "server/routes.ts",
+      "line": 141,
+      "column": 36,
+      "code": "TS2345"
+    },
+    {
+      "file": "server/routes.ts",
+      "line": 342,
+      "column": 36,
+      "code": "TS2345"
+    },
+    {
+      "file": "server/routes.ts",
+      "line": 352,
+      "column": 36,
+      "code": "TS2345"
+    },
+    {
+      "file": "server/routes.ts",
+      "line": 2344,
+      "column": 23,
+      "code": "TS2802"
+    },
+    {
+      "file": "server/routes.ts",
+      "line": 2388,
+      "column": 30,
+      "code": "TS2802"
+    },
+    {
+      "file": "server/saasModuleSeed.ts",
+      "line": 389,
+      "column": 56,
+      "code": "TS2345"
+    },
+    {
+      "file": "server/saasModuleSeed.ts",
+      "line": 434,
+      "column": 28,
+      "code": "TS2345"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 128,
+      "column": 44,
+      "code": "TS2554"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 285,
+      "column": 11,
+      "code": "TS2353"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 306,
+      "column": 11,
+      "code": "TS2353"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 1950,
+      "column": 43,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 1966,
+      "column": 42,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 1982,
+      "column": 42,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 1998,
+      "column": 45,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2014,
+      "column": 44,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2031,
+      "column": 43,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2046,
+      "column": 51,
+      "code": "TS2551"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2048,
+      "column": 42,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2064,
+      "column": 43,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2079,
+      "column": 51,
+      "code": "TS2551"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2081,
+      "column": 42,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2098,
+      "column": 44,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2114,
+      "column": 43,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2130,
+      "column": 43,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2146,
+      "column": 42,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2162,
+      "column": 41,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2179,
+      "column": 44,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2194,
+      "column": 44,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2211,
+      "column": 47,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2227,
+      "column": 40,
+      "code": "TS2551"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2244,
+      "column": 41,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2260,
+      "column": 40,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2276,
+      "column": 41,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2291,
+      "column": 40,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2309,
+      "column": 41,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2325,
+      "column": 40,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2342,
+      "column": 48,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2357,
+      "column": 51,
+      "code": "TS2551"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2359,
+      "column": 47,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2375,
+      "column": 47,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2393,
+      "column": 42,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2408,
+      "column": 51,
+      "code": "TS2551"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2410,
+      "column": 41,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2426,
+      "column": 41,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2444,
+      "column": 41,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2459,
+      "column": 51,
+      "code": "TS2551"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2461,
+      "column": 40,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2477,
+      "column": 40,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2495,
+      "column": 40,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2511,
+      "column": 39,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2527,
+      "column": 39,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2545,
+      "column": 45,
+      "code": "TS2551"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2561,
+      "column": 46,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2577,
+      "column": 45,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2594,
+      "column": 46,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2611,
+      "column": 45,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2627,
+      "column": 41,
+      "code": "TS2551"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2642,
+      "column": 51,
+      "code": "TS2551"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2661,
+      "column": 42,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2676,
+      "column": 51,
+      "code": "TS2551"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2678,
+      "column": 41,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2695,
+      "column": 45,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2710,
+      "column": 51,
+      "code": "TS2551"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2712,
+      "column": 44,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2729,
+      "column": 41,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2744,
+      "column": 51,
+      "code": "TS2551"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2746,
+      "column": 40,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2763,
+      "column": 41,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2778,
+      "column": 51,
+      "code": "TS2551"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2780,
+      "column": 39,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasRoutes.ts",
+      "line": 2797,
+      "column": 38,
+      "code": "TS2551"
+    },
+    {
+      "file": "server/saasStorage.ts",
+      "line": 255,
+      "column": 13,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasStorage.ts",
+      "line": 305,
+      "column": 21,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasStorage.ts",
+      "line": 309,
+      "column": 21,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasStorage.ts",
+      "line": 334,
+      "column": 21,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasStorage.ts",
+      "line": 338,
+      "column": 21,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/saasStorage.ts",
+      "line": 414,
+      "column": 11,
+      "code": "TS2461"
+    },
+    {
+      "file": "server/saasStorageFactory.ts",
+      "line": 84,
+      "column": 42,
+      "code": "TS2683"
+    },
+    {
+      "file": "server/saasStorageFactory.ts",
+      "line": 134,
+      "column": 10,
+      "code": "TS2484"
+    },
+    {
+      "file": "server/seed.ts",
+      "line": 336,
+      "column": 35,
+      "code": "TS2769"
+    },
+    {
+      "file": "server/seed.ts",
+      "line": 363,
+      "column": 40,
+      "code": "TS2769"
+    },
+    {
+      "file": "server/seed.ts",
+      "line": 384,
+      "column": 39,
+      "code": "TS2769"
+    },
+    {
+      "file": "server/storage.ts",
+      "line": 1014,
+      "column": 15,
+      "code": "TS2769"
+    },
+    {
+      "file": "server/storage.ts",
+      "line": 1046,
+      "column": 7,
+      "code": "TS2353"
+    },
+    {
+      "file": "server/storage.ts",
+      "line": 1153,
+      "column": 11,
+      "code": "TS2461"
+    },
+    {
+      "file": "server/storage.ts",
+      "line": 1345,
+      "column": 63,
+      "code": "TS2339"
+    },
+    {
+      "file": "server/storage.ts",
+      "line": 1356,
+      "column": 26,
+      "code": "TS2304"
+    },
+    {
+      "file": "server/storage.ts",
+      "line": 1359,
+      "column": 26,
+      "code": "TS2304"
+    },
+    {
+      "file": "shared/schema.ts",
+      "line": 21,
+      "column": 14,
+      "code": "TS7022"
+    },
+    {
+      "file": "shared/schema.ts",
+      "line": 66,
+      "column": 47,
+      "code": "TS7024"
+    }
+  ]
+}

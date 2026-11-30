@@ -1,0 +1,11 @@
+Γ£ö BASELINE DEFECT: arbitrary transaction is reported verified without provider confirmation (1011.6102ms)
+Γ£ö BASELINE DEFECT: synthetic MTN initiation returns success without a provider call (2002.0152ms)
+Γ£ö assessment boundary: tracked baseline application sources remain byte-for-byte unchanged (143.5068ms)
+Γä╣ tests 3
+Γä╣ suites 0
+Γä╣ pass 3
+Γä╣ fail 0
+Γä╣ cancelled 0
+Γä╣ skipped 0
+Γä╣ todo 0
+Γä╣ duration_ms 3293.9148

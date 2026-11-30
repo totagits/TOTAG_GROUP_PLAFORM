@@ -1,0 +1,11 @@
+{
+  "dependencyProvenance": "Independent copy of existing local node_modules, not clean installation",
+  "bundles": [
+    {
+      "file": "index-wSz8-GMj.js",
+      "bytes": 3921022,
+      "gzipBytes": 802154
+    }
+  ],
+  "serverBytes": 520695
+}
