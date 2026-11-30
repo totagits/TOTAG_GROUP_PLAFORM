@@ -13,3 +13,6 @@ Reports: [publication](PUBLICATION_AND_HOSTED_QA.md), [token foundation](TOKEN_C
 The platform is not release-ready. Remaining work includes worker identity/backdoors, authorization and private-route coverage, tenant-aware repositories and delegated access, durable sessions/MFA/recovery, controlled migration reconciliation, permanent audit, verified payment adapters and TypeScript/dependency debt. These gates remain enforced rather than hidden behind baseline exceptions.
 
 Production, production databases, DNS, hosting configuration and existing deployments are outside the authorized write scope. DeepSeek Harness source/uncommitted work is preserved independently. No staging deployment has been performed. Institutional operational data is not merged into the central platform.
+
+
+Restricted staging candidate: [readiness milestone](STAGING_READINESS_MILESTONE.md) and [exact Coolify procedure](STAGING_DEPLOYMENT.md). Source a7a6452 passed23 staging configuration tests,28 integration checks and6 image smoke checks. The separately retained full-repository gates still fail (282 TypeScript diagnostics and static findings). This candidate deliberately quarantines unreviewed ERP and external integration endpoints; production and DeepSeek remain untouched.

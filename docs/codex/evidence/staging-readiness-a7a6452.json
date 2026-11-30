@@ -1,0 +1,58 @@
+{
+  "source": "a7a645264272408cdd14c75c4f9245a65cce4ba8",
+  "postgres": 16,
+  "enterpriseTables": 83,
+  "accounts": 6,
+  "checks": [
+    "bootstrap restricted migrator and application roles",
+    "nonempty unjournaled database refused",
+    "uninitialized database is not ready",
+    "empty PostgreSQL16 initializes all83 enterprise tables",
+    "repeat migrations do not change data",
+    "failed migration rolls back DDL and journal atomically",
+    "migration checksum drift is rejected",
+    "concurrent migration lock refuses second writer",
+    "runtime cannot create tables or alter audit/journal",
+    "six random credential accounts provisioned privately",
+    "provisioning refuses overwrite and repeats without credential reset",
+    "wrong credentials and SQL-like username denied",
+    "anonymous health endpoints200 and application gate redirect",
+    "real login produces host-only Secure HttpOnly SameSite cookie",
+    "cookie and independent JWT jointly required",
+    "production realm and expired tokens rejected",
+    "exact origin CORS and CSRF isolation",
+    "persistent synthetic task and separation of approval duties",
+    "auditor read-only and employee row visibility",
+    "legacy writes, payment, email and provider webhooks blocked",
+    "static website gated and CSP prevents backend egress",
+    "Basic proxy rejects ***; cookie gate plus JWT works directly",
+    "role changes and account disable take effect without reissuing JWT",
+    "credential rotation revokes existing session",
+    "login throttle remains bounded behind proxy",
+    "logout revokes session server-side",
+    "migration and startup commands exit nonzero on checksum failure without secret logs",
+    "database outage returns readiness503 while liveness stays200"
+  ],
+  "passed": 28,
+  "scope": "isolated Docker review candidate; actual Coolify network and deployment not inspected",
+  "imageChecks": [
+    "Docker build",
+    "nonroot default runtime",
+    "default entrypoint health200",
+    "isolated synthetic production stand-in unreachable",
+    "invalid environment exits nonzero",
+    "stopped PostgreSQL readiness503/liveness200"
+  ],
+  "configurationTests": {
+    "passed": 23,
+    "failed": 0
+  },
+  "workflow": {
+    "runId": 46453303812,
+    "jobId": 141969372378,
+    "url": "https://github.com/totagits/TOTAG_GROUP_PLAFORM/actions/runs/46453303812",
+    "conclusion": "success"
+  },
+  "actualCoolifyDeploymentVerified": false,
+  "actualSharedServerNetworkVerified": false
+}
