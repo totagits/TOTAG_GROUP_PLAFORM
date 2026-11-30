@@ -37,6 +37,28 @@ Artifact: `codex-hosted-verification`, ID `15372562185`, retained on the run abo
 
 ## Immediate corrections
 
-Use git check-ignore --no-index when inspecting rules for the tracked sanitized environment template. Use esbuild's supported JavaScript API for backend verification on Windows and Linux. Emit sanitized verification/database JSON to the job log after all checks, retaining nonzero outcomes for TypeScript/security failures. Re-run hosted verification after publishing these corrections; do not mark their Linux results passed before execution.
+Commit `c2d3f8e451d2baa46265af3d69ef5a051cc26fe0` uses git check-ignore --no-index for the tracked template, esbuild's supported JavaScript API for backend verification, and separate ignored reports for database-target policy unit tests. It removes the completed publisher workflow and emits sanitized verification/database JSON to the job log. All checks retain their real nonzero outcomes.
+
+## Verified hosted rerun after corrections
+
+Run: https://github.com/totagits/TOTAG_GROUP_PLAFORM/actions/runs/46409029657
+
+Source: `c2d3f8e451d2baa46265af3d69ef5a051cc26fe0`; Node `v24.22.3`; isolated PostgreSQL 16. Online clean installation succeeded.
+
+| Gate | Executed result |
+|---|---|
+| Engineering checks | Passed: 6 tests, zero failures/skips |
+| Security behavior checks | Passed: 29 tests, zero failures/skips |
+| Frontend build | Passed |
+| Backend build | Passed on Linux after portability correction |
+| Baseline SQL migration | Passed: 51 tables created in an empty synthetic database |
+| Exact numeric and rollback probes | Passed; PostgreSQL mechanics, not application accounting acceptance |
+| Database backup and restore | Passed; generated independent restoration database and verified synthetic contents |
+| TypeScript | Failed: 284 diagnostics remain |
+| Static security enforcement | Failed: unresolved review leads remain |
+
+The integrated runner reports five passed gates, two failed gates and zero blocked/skipped/not-executed gates. The database report explicitly states application tenant isolation is not yet verified. CI remains failed and release-blocking; there is no waiver or green-status claim. Full executed JSON is preserved in `evidence/hosted-verification-46409029657.json` and the linked run.
+
+The Windows host limitations remain local; authenticated connector publication and hosted Linux/PostgreSQL execution are now demonstrated. No further authentication intervention is needed for this working route.
 
 The approved rehabilitation continues. Source configuration, identity, worker authentication, tenant enforcement, session security, payment verification, schema reconciliation and TypeScript debt still require completion. No staging deployment, production database, DNS, hosting configuration or existing deployment has been modified.
