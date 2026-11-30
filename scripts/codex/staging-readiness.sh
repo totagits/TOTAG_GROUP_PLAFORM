@@ -7,18 +7,24 @@ network=coolify
 permitdir="$RUNNER_TEMP/codex-staging-isolation"
 other=codex-readiness-other
 envfile="$RUNNER_TEMP/codex-staging.env"
+composefile="$RUNNER_TEMP/codex-compose-test.json"
 cleanup() {
+ if test -n "${app_container:-}"; then docker rm -f "$app_container" >/dev/null 2>&1 || true; fi
  docker rm -f codex-readiness-app codex-readiness-db codex-production-standin codex-migration-rehearsal >/dev/null 2>&1 || true
  docker network rm totag-codex-staging-data "$network" "$other" >/dev/null 2>&1 || true
- rm -f "$envfile"
+ rm -f "$envfile" "$composefile"
 }
 trap cleanup EXIT
 node --input-type=module - "$envfile" <<'NODE'
 import fs from 'node:fs';
 import {randomBytes} from 'node:crypto';
+import bcrypt from 'bcrypt';
 const secret=()=>randomBytes(48).toString('hex');
 const app=secret(),migrator=secret(),root=secret();
 const env={NODE_ENV:'production',APP_ENV:'codex-staging',PORT:'3000',HOST:'0.0.0.0',PUBLIC_BASE_URL:'https://totag-codex-staging.totaggroup.com',ACCESS_TOKEN_TTL_SECONDS:'900',JWT_SECRET:secret(),STAGING_DATABASE_HOST:'codex-readiness-db',STAGING_MIGRATION_MODE:'verify',DATABASE_URL:'postgresql://codex_staging_app:'+app+'@codex-readiness-db:5432/totag_codex_staging',MIGRATION_DATABASE_URL:'postgresql://codex_staging_migrator:'+migrator+'@codex-readiness-db:5432/totag_codex_staging',POSTGRES_PASSWORD:root,POSTGRES_USER:'postgres',POSTGRES_DB:'totag_codex_staging',CODEX_STAGING_BOOTSTRAP_URL:'postgresql://postgres:'+root+'@codex-readiness-db:5432/totag_codex_staging'};
+env.CODEX_STAGING_COOLIFY_APPLICATION_ID='42';
+// Single quotes preserve the existing hash's dollar signs in a Compose env file.
+env.CODEX_STAGING_BASIC_AUTH_USERS="'review:"+bcrypt.hashSync(secret(),10)+"'";
 fs.writeFileSync(process.argv[2],Object.entries(env).map(([k,v])=>k+'='+v).join('\n')+'\n',{mode:0o600});
 NODE
 docker build --tag "$image" .
@@ -50,40 +56,72 @@ if(!line)throw Error('Missing deployment evidence');
 const report=JSON.parse(line.slice(line.indexOf('STAGING_EVIDENCE ')+17));
 fs.writeFileSync('staging-readiness-evidence.json',JSON.stringify(report,null,2)+'\n');
 NODE
-# Default image entrypoint, readiness, process user, no automatic DDL.
+# Start the actual staging Compose definition using disposable external networks.
+# Only its image tag and host test directory differ; no additional Compose service.
 mkdir -p "$permitdir"
 chmod 755 "$permitdir"
-docker run -d --name codex-readiness-app --network "$network" --env-file "$envfile" --mount "type=bind,src=$permitdir,dst=/app/isolation,readonly" "$image" >/dev/null
+docker network create --internal --label totag.codex.scope=staging totag-codex-staging-data >/dev/null
+node --input-type=module - "$composefile" "$image" "$permitdir" <<'NODE'
+import fs from 'node:fs';
+fs.writeFileSync(process.argv[2],JSON.stringify({services:{'codex-app':{
+ image:process.argv[3],volumes:[{type:'bind',source:process.argv[4],target:'/app/isolation',read_only:true,bind:{create_host_path:false}}]
+}}}));
+NODE
+compose=(docker compose --env-file "$envfile" -f docker-compose.codex-staging.yml -f "$composefile")
+"${compose[@]}" config --quiet
+"${compose[@]}" up --detach --no-build --pull never codex-app
+app_container="$("${compose[@]}" ps --all --quiet codex-app)"
+test -n "$app_container"
+# No isolation permit means no listener, even with the database network attached.
+docker exec "$app_container" node --input-type=module -e "try{await fetch('http://127.0.0.1:3000/health/ready');process.exit(1)}catch{console.log('Missing permit keeps listener closed')}"
+# Inspect only this test container; do not print rendered labels or environment.
+node --input-type=module - "$app_container" "$envfile" <<'NODE'
+import fs from 'node:fs';import assert from 'node:assert/strict';import{execFileSync}from'node:child_process';
+const app=JSON.parse(execFileSync('docker',['inspect',process.argv[2]],{encoding:'utf8'}))[0];
+const labels=app.Config.Labels,uuid='jdgcokfvxgxdzfowwwelspet';
+assert.equal(labels['com.docker.compose.project'],uuid);assert.equal(labels['com.docker.compose.service'],'codex-app');
+assert.equal(labels['totag.codex.application'],uuid);assert.equal(labels['coolify.applicationUuid'],uuid);
+const encoded=fs.readFileSync(process.argv[3],'utf8').split('\n').find(l=>l.startsWith('CODEX_STAGING_BASIC_AUTH_USERS=')).split('=').slice(1).join('=');
+const expected=encoded.slice(1,-1);
+if(labels['traefik.http.middlewares.codex-'+uuid+'-basic.basicauth.users']!==expected)throw Error('Basic-auth hash altered; values withheld');
+assert.equal(app.Mounts.find(m=>m.Destination==='/app/isolation').RW,false);
+assert.equal(app.Config.User,'node');assert.deepEqual(app.HostConfig.CapDrop,['ALL']);
+assert.ok(!Object.values(app.NetworkSettings.Ports||{}).some(Boolean));
+console.log('Compose-generated identity, Basic hash, nonroot and read-only mount verified');
+NODE
+if docker exec --user 0 "$app_container" sh -c 'touch /app/isolation/readwrite-probe' 2>/dev/null; then
+ echo 'Read-only bind enforcement failed'; exit 1
+fi
 sudo -E python3 scripts/codex/isolate-staging.py --ci --apply --permit-directory "$permitdir" --wait-seconds 15
 for i in {1..20}; do
- if docker exec codex-readiness-app curl --fail --silent http://127.0.0.1:3000/health/ready >/dev/null; then break; fi
+ if docker exec "$app_container" curl --fail --silent http://127.0.0.1:3000/health/ready >/dev/null; then break; fi
  sleep 1
 done
-docker exec codex-readiness-app curl --fail --silent http://127.0.0.1:3000/health/ready
-docker exec codex-readiness-app node --input-type=module -e "if(process.getuid()===0)process.exit(1); console.log('Nonroot runtime verified')"
+docker exec "$app_container" curl --fail --silent http://127.0.0.1:3000/health/ready
+docker exec "$app_container" node --input-type=module -e "if(process.getuid()===0)process.exit(1); console.log('Nonroot runtime verified')"
 # Synthetic production stand-in on the SAME proxy bridge; never probe production.
 docker run -d --name codex-production-standin --network "$network" --entrypoint node "$image" -e "require('net').createServer(s=>s.end()).listen(5432,'0.0.0.0')" >/dev/null
 standin_ip="$(docker inspect codex-production-standin --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
-docker exec codex-readiness-app node --input-type=module -e "import net from 'node:net'; const s=net.connect(5432,process.argv[1]);s.setTimeout(2000);s.on('connect',()=>{console.error('Isolation failed');s.destroy();process.exit(1)});s.on('error',()=>process.exit(0));s.on('timeout',()=>{s.destroy();process.exit(0)});" "$standin_ip"
+docker exec "$app_container" node --input-type=module -e "import net from 'node:net'; const s=net.connect(5432,process.argv[1]);s.setTimeout(2000);s.on('connect',()=>{console.error('Isolation failed');s.destroy();process.exit(1)});s.on('error',()=>process.exit(0));s.on('timeout',()=>{s.destroy();process.exit(0)});" "$standin_ip"
 # Repeated policy application and container restart/recovery must preserve isolation.
 sudo -E python3 scripts/codex/isolate-staging.py --ci --apply --permit-directory "$permitdir"
-docker restart codex-readiness-app >/dev/null
+docker restart "$app_container" >/dev/null
 sudo -E python3 scripts/codex/isolate-staging.py --ci --apply --permit-directory "$permitdir" --wait-seconds 15
 for i in {1..20}; do
- if docker exec codex-readiness-app curl --fail --silent http://127.0.0.1:3000/health/ready >/dev/null; then break; fi
+ if docker exec "$app_container" curl --fail --silent http://127.0.0.1:3000/health/ready >/dev/null; then break; fi
  sleep 1
 done
-docker exec codex-readiness-app curl --fail --silent http://127.0.0.1:3000/health/ready
+docker exec "$app_container" curl --fail --silent http://127.0.0.1:3000/health/ready
 # Wrong database/role configuration must fail before opening a port.
 if docker run --rm --network "$network" --env-file "$envfile" -e APP_ENV=production "$image"; then
  echo 'Unsafe environment unexpectedly started'; exit 1
 fi
 docker stop codex-readiness-db >/dev/null
-docker exec codex-readiness-app node --input-type=module -e "const r=await fetch('http://127.0.0.1:3000/health/ready');if(r.status!==503)process.exit(1);const l=await fetch('http://127.0.0.1:3000/health/live');if(l.status!==200)process.exit(1);console.log('Live process detects stopped database')"
+docker exec "$app_container" node --input-type=module -e "const r=await fetch('http://127.0.0.1:3000/health/ready');if(r.status!==503)process.exit(1);const l=await fetch('http://127.0.0.1:3000/health/live');if(l.status!==200)process.exit(1);console.log('Live process detects stopped database')"
 node --input-type=module - <<'NODE'
 import fs from 'node:fs';
 const p='staging-readiness-evidence.json',r=JSON.parse(fs.readFileSync(p,'utf8'));
-r.imageChecks=['Docker build','nonroot default runtime','default entrypoint health200','same-proxy-bridge synthetic production stand-in blocked by namespace policy','repeat policy apply and restart recovery','invalid environment exits nonzero','stopped PostgreSQL readiness503/liveness200'];
+r.imageChecks=['Docker build','actual staging Compose config accepted','Compose-generated identity labels bound to original UUID','read-only bind denies writes even as container root','existing bcrypt hash preserved at runtime','missing permit keeps listener closed','nonroot default runtime','default entrypoint health200','same-proxy-bridge synthetic production stand-in blocked by namespace policy','repeat policy apply and restart recovery','invalid environment exits nonzero','stopped PostgreSQL readiness503/liveness200'];
 r.source=process.env.CODEX_SOURCE_SHA;
 fs.writeFileSync(p,JSON.stringify(r,null,2)+'\n');
 console.log('STAGING_FINAL_EVIDENCE '+JSON.stringify(r));

@@ -1,4 +1,4 @@
-> Historical first-rehearsal procedure. The current consolidated procedure is [Autonomous staging operations](AUTONOMOUS_STAGING_OPERATIONS.md). It keeps Basic Authentication enabled, uses a separate JWT header, and migrates through the local restricted maintenance channel, so the app does not need a migrator secret. Follow the current procedure for the live staging resource.
+> Historical first-rehearsal procedure. Follow [the current Coolify4.7.10 Compose procedure](CODEX_COMPOSE_DEPLOYMENT.md) instead. The old Custom Docker options mount is unsupported; do not repeat database or credential setup.
 
 # Codex staging candidate
 

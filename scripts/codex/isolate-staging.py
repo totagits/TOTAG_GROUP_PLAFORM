@@ -22,6 +22,7 @@ DATABASE = 'siseonjcvhosevcj6zn89gze'
 NETWORK = 'totag-codex-staging-data'
 ORIGIN = 'https://totag-codex-staging.totaggroup.com'
 PERMIT_DIRECTORY = Path('/opt/totag-codex-staging/isolation')
+COMPOSE_SERVICE = 'codex-app'
 
 
 def run(*args, check=True):
@@ -40,21 +41,56 @@ def env_of(resource):
     return dict(s.split('=', 1) for s in resource['Config']['Env'] if '=' in s)
 
 
+def application_identity(app, application):
+    """Compose names are not identities: bind project, service and resource labels.
+
+    Keep legacy Dockerfile-name selection only for containers without Compose
+    metadata. A mislabeled Compose container must never fall back to that path.
+    """
+    labels = app['Config'].get('Labels') or {}
+    if any(k.startswith('com.docker.compose.') for k in labels):
+        expected = {
+            'com.docker.compose.project': APP,
+            'com.docker.compose.service': COMPOSE_SERVICE,
+            'totag.codex.application': APP,
+            'totag.codex.environment': 'codex-staging',
+            'totag.codex.scope': 'staging',
+            'coolify.applicationUuid': APP,
+            'coolify.managed': 'true',
+            'coolify.type': 'application',
+        }
+        return all(labels.get(k) == v for k, v in expected.items())
+    return bool(re.fullmatch(re.escape(application) + r'(?:-[A-Za-z0-9_-]+)?', app['Name'].lstrip('/')))
+
+
 def app_resource(application, wait):
     deadline = time.monotonic() + wait
     while True:
-        names = run('docker', 'ps', '--format', '{{.Names}}').stdout.splitlines()
-        matching = [n for n in names if re.fullmatch(re.escape(application) + r'(?:-[A-Za-z0-9_-]+)?', n)]
+        rows = run('docker', 'ps', '--no-trunc', '--format', '{{.ID}} {{.Names}}').stdout.splitlines()
+        candidates = {row.split(' ', 1)[0] for row in rows if ' ' in row
+                      and re.fullmatch(re.escape(application) + r'(?:-[A-Za-z0-9_-]+)?', row.split(' ', 1)[1])}
+        # Inspect only containers claiming this exact application UUID.
+        claimed = run('docker', 'ps', '--no-trunc', '-q', '--filter', 'label=totag.codex.application=' + APP).stdout.splitlines()
+        candidates.update(claimed)
+        matching = []
+        for identifier in sorted(candidates):
+            app = inspect(identifier)
+            if not application_identity(app, application):
+                raise RuntimeError('Staging application identity labels mismatch')
+            if app['State']['Running']:
+                matching.append(app)
         if len(matching) > 1:
             raise RuntimeError('Multiple staging app containers; select after rollout settles')
         if matching:
-            return inspect(matching[0])
+            return matching[0]
         if time.monotonic() >= deadline:
             raise RuntimeError('No running Codex staging container')
         time.sleep(0.5)
 
 
 def validate(app, db, args):
+    if not application_identity(app, args.application):
+        raise RuntimeError('Application identity mismatch')
     env = env_of(app)
     if env.get('APP_ENV') != 'codex-staging' or env.get('PUBLIC_BASE_URL') != ORIGIN:
         raise RuntimeError('Application identity mismatch')
@@ -68,7 +104,7 @@ def validate(app, db, args):
     for resource in (app, db):
         if resource['HostConfig']['Privileged'] or resource['HostConfig']['NetworkMode'] == 'host':
             raise RuntimeError('Privileged or host networking refused')
-        if any(v for v in resource['NetworkSettings'].get('Ports', {}).values()):
+        if any(v for v in (resource['NetworkSettings'].get('Ports') or {}).values()):
             raise RuntimeError('Published host ports refused')
     if app['Config'].get('Labels', {}).get('totag.codex.isolation-required') != '1':
         raise RuntimeError('Verified isolation-aware image required')

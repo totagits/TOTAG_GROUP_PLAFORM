@@ -1,0 +1,75 @@
+# Existing Coolify Application; Raw Compose mode. No database/proxy is created here.
+name: jdgcokfvxgxdzfowwwelspet
+
+services:
+  codex-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+    user: node
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    expose:
+      - "3000"
+    environment:
+      NODE_ENV: ${NODE_ENV:?Keep the existing production Node mode}
+      APP_ENV: ${APP_ENV:?Keep codex-staging}
+      PORT: ${PORT:?Keep port 3000}
+      HOST: ${HOST:?Keep 0.0.0.0}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?Keep the existing staging HTTPS URL}
+      ACCESS_TOKEN_TTL_SECONDS: ${ACCESS_TOKEN_TTL_SECONDS:?Keep the existing token lifetime}
+      DATABASE_URL: ${DATABASE_URL:?Reuse the existing restricted staging application DSN}
+      JWT_SECRET: ${JWT_SECRET:?Reuse the existing independent staging JWT secret}
+      STAGING_DATABASE_HOST: ${STAGING_DATABASE_HOST:?Keep the existing private database hostname}
+      STAGING_MIGRATION_MODE: ${STAGING_MIGRATION_MODE:?Keep verify; do not rerun database setup}
+    volumes:
+      - type: bind
+        source: /opt/totag-codex-staging/isolation
+        target: /app/isolation
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - codex-data
+      - coolify-proxy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:3000/health/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    labels:
+      - totag.codex.application=jdgcokfvxgxdzfowwwelspet
+      - totag.codex.environment=codex-staging
+      - totag.codex.scope=staging
+      - coolify.managed=true
+      - coolify.applicationUuid=jdgcokfvxgxdzfowwwelspet
+      - coolify.type=application
+      - traefik.enable=true
+      - traefik.docker.network=coolify
+      - traefik.http.services.codex-jdgcokfvxgxdzfowwwelspet.loadbalancer.server.port=3000
+      - traefik.http.routers.http-0-jdgcokfvxgxdzfowwwelspet.entrypoints=http
+      - traefik.http.routers.http-0-jdgcokfvxgxdzfowwwelspet.rule=Host(`totag-codex-staging.totaggroup.com`)
+      - traefik.http.routers.http-0-jdgcokfvxgxdzfowwwelspet.service=codex-jdgcokfvxgxdzfowwwelspet
+      - traefik.http.routers.http-0-jdgcokfvxgxdzfowwwelspet.middlewares=codex-jdgcokfvxgxdzfowwwelspet-https
+      - traefik.http.middlewares.codex-jdgcokfvxgxdzfowwwelspet-https.redirectscheme.scheme=https
+      - traefik.http.routers.https-0-jdgcokfvxgxdzfowwwelspet.entrypoints=https
+      - traefik.http.routers.https-0-jdgcokfvxgxdzfowwwelspet.rule=Host(`totag-codex-staging.totaggroup.com`)
+      - traefik.http.routers.https-0-jdgcokfvxgxdzfowwwelspet.service=codex-jdgcokfvxgxdzfowwwelspet
+      - traefik.http.routers.https-0-jdgcokfvxgxdzfowwwelspet.tls=true
+      - traefik.http.routers.https-0-jdgcokfvxgxdzfowwwelspet.tls.certresolver=letsencrypt
+      - traefik.http.routers.https-0-jdgcokfvxgxdzfowwwelspet.middlewares=codex-jdgcokfvxgxdzfowwwelspet-basic
+      - traefik.http.middlewares.codex-jdgcokfvxgxdzfowwwelspet-basic.basicauth.users=${CODEX_STAGING_BASIC_AUTH_USERS:?Reuse the existing staging htpasswd username and bcrypt hash; never plaintext}
+      - traefik.http.middlewares.codex-jdgcokfvxgxdzfowwwelspet-basic.basicauth.removeheader=true
+
+networks:
+  codex-data:
+    external: true
+    name: totag-codex-staging-data
+  coolify-proxy:
+    external: true
+    name: coolify

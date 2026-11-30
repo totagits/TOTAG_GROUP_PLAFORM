@@ -17,7 +17,9 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: Validate environment contracts
-        run: node --test tests/staging/config.test.mjs tests/staging/isolation.test.mjs
+        run: node --test tests/staging/config.test.mjs tests/staging/isolation.test.mjs tests/staging/compose.test.mjs
+      - name: Validate Compose container identity rejection
+        run: python3 -m unittest discover -s tests/staging -p test_compose_identity.py -v
       - name: Build and exercise isolated staging image and PostgreSQL16
         env:
           CODEX_SOURCE_SHA: ${{ github.sha }}

@@ -132,7 +132,8 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
   await check('Basic gate and independent JWT work together through a real forwarding proxy',async()=>{
    proxy=http.createServer((req,res)=>{
     if(!/^Basic /.test(req.headers.authorization||'')){res.writeHead(401,{'WWW-Authenticate':'Basic realm="test"'});return res.end()}
-    const upstream=http.request(base+req.url,{method:req.method,headers:req.headers},reply=>{res.writeHead(reply.statusCode,reply.headers);reply.pipe(res)});
+    const forwardedHeaders={...req.headers};delete forwardedHeaders.authorization;
+    const upstream=http.request(base+req.url,{method:req.method,headers:forwardedHeaders},reply=>{res.writeHead(reply.statusCode,reply.headers);reply.pipe(res)});
     upstream.on('error',()=>{res.writeHead(503);res.end()});req.pipe(upstream);
    }).listen(0,'127.0.0.1');await new Promise(r=>proxy.once('listening',r));
    const url='http://127.0.0.1:'+proxy.address().port;
