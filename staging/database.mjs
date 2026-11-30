@@ -3,7 +3,12 @@ import{createHash}from'node:crypto';
 import{readdir,readFile}from'node:fs/promises';
 import{fileURLToPath}from'node:url';
 export const migrationsDirectory=fileURLToPath(new URL('./migrations/',import.meta.url));
-export const poolFor=connectionString=>new pg.Pool({connectionString,max:5,connectionTimeoutMillis:4000,query_timeout:20000,idleTimeoutMillis:10000});
+export const poolFor=connectionString=>{
+ const pool=new pg.Pool({connectionString,max:5,connectionTimeoutMillis:4000,query_timeout:4000,idleTimeoutMillis:10000});
+ // PostgreSQL shutdown emits errors on idle clients; readiness reports503 while liveness survives.
+ pool.on('error',()=>console.error(JSON.stringify({event:'staging_database_connection_lost'})));
+ return pool;
+};
 export async function files(directory=migrationsDirectory){return Promise.all((await readdir(directory)).filter(n=>/^\d{4}_[a-z_]+\.sql$/.test(n)).sort().map(async name=>{const sql=await readFile(directory+'/'+name,'utf8');return{name,sql,checksum:createHash('sha256').update(sql).digest('hex')}}))}
 export async function identity(client,expectedRole){
  const{rows:[r]}=await client.query("SELECT current_database() AS db,current_user AS username,current_setting('server_version_num')::int AS version,rolsuper,rolcreatedb,rolcreaterole,rolbypassrls FROM pg_roles WHERE rolname=current_user");

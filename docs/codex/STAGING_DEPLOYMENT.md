@@ -104,3 +104,9 @@ Use exact verified container IDs. It inspects NetworkSettings only, never enviro
 The same branch retains the existing full-repository verification job. Its unresolved legacy TypeScript/security failures are not waived by a restricted staging pass. Actual Coolify environment values, live TLS/proxy behavior, database bootstrap and host network rules require the infrastructure session and have not been asserted from repository tests.
 
 Local-host interruption: source drafts and the pre-staging recovery bundle remain in the original isolated checkout. Hosted publication advances from0c9990e without rewriting history. Do not reset or overwrite those unpublished local drafts when reconnecting; preserve their diff and reconcile with the remote branch before editing.
+
+## Recovery and rollback
+
+Do not roll back this candidate to the old legacy Docker startup: it imports provider initialization and unreviewed APIs. If first-deployment verification fails, stop **only** the Codex staging app, retain its database/volume and sanitized deployment logs, correct the branch, and redeploy. SQL migration failure is transactional; no schema reset is needed. There is no destructive down-migration. After a successful rehearsal, retain a private staging-only database backup before future migrations.
+
+The first hosted readiness run (46452955307, source0818bb3) passed25 integration checks but exposed an unhandled PostgreSQL idle-pool error when the database container was stopped. That run correctly failed the final image smoke test. The correction handles idle connection loss without disclosing database errors and keeps liveness up while readiness returns503. Do not use that earlier source as the staging release candidate.

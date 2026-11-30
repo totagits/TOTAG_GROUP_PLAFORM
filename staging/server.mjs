@@ -55,7 +55,7 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
  app.use('/api/staging',(req,res,next)=>{
   try{const m=/^Bearer ([A-Za-z0-9_.-]+)$/i.exec(req.headers.authorization||'');if(!m||m[1].length>8192)throw Error();
    const p=jwt.verify(m[1],c.secret,{algorithms:['HS256'],issuer:c.origin+'/staging',audience:'totag-codex-staging-api'});
-   if(p.sub!==req.account.id||p.sid!==req.account.token_hash||p.token_use!=='staging_access'||!Number.isInteger(p.iat)||!Number.isInteger(p.exp)||p.exp-p.iat>c.ttl)throw Error();next();
+   if(p.sub!==req.account.id||p.sid!==req.account.token_hash||p.token_use!=='staging_access'||!Number.isInteger(p.iat)||!Number.isInteger(p.exp)||p.exp-p.iat>c.ttl||p.iat>Math.floor(Date.now()/1000)+5)throw Error();next();
   }catch{res.status(401).json({error:'Staging bearer token required'})}
  });
  const areaFor={finance_reviewer:'finance',hr_manager:'hr',catering_manager:'catering'};

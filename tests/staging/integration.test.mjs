@@ -74,6 +74,11 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
   const base='http://127.0.0.1:'+server.address().port;
   const request=(p,{cookie,token,origin=c.origin,method='GET',body,headers={}}={})=>fetch(base+p,{method,redirect:'manual',headers:{...(origin?{Origin:origin}:{}),...(cookie?{Cookie:cookie}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{}),...headers},body:body?JSON.stringify(body):undefined});
   const sessions={};
+  await check('wrong credentials and SQL-like username denied',async()=>{
+   const a=accounts[0];
+   assert.equal((await request('/staging/login',{method:'POST',body:{username:a.username,password:'invalid'}})).status,401);
+   assert.equal((await request('/staging/login',{method:'POST',body:{username:"' OR 1=1 --",password:'invalid'}})).status,401);
+  });
   await check('anonymous health endpoints200 and application gate redirect',async()=>{
    assert.equal((await request('/health/live',{origin:null})).status,200);assert.equal((await request('/health/ready',{origin:null})).status,200);
    const r=await request('/');assert.equal(r.status,303);assert.equal(r.headers.get('location'),'/staging/login');
@@ -132,6 +137,15 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
    await root.query("UPDATE codex_staging.accounts SET role='auditor' WHERE id=$1",[employee.user.id]);
    assert.equal((await request('/api/staging/tasks',{...employee,method:'POST',body:{title:'refused',area:'general'}})).status,403);
    await root.query('UPDATE codex_staging.accounts SET active=false WHERE id=$1',[employee.user.id]);assert.equal((await request('/api/staging/tasks',employee)).status,401);
+  });
+  await check('credential rotation revokes existing session',async()=>{
+   const a=sessions.hr_manager;await root.query('UPDATE codex_staging.accounts SET password_hash=$1 WHERE id=$2',[await bcrypt.hash(randomBytes(32).toString('hex'),12),a.user.id]);
+   assert.equal((await request('/api/staging/tasks',a)).status,401);
+  });
+  await check('login throttle remains bounded behind proxy',async()=>{
+   const a=accounts[0];let status;
+   for(let i=0;i<4;i++)status=(await request('/staging/login',{method:'POST',body:{username:a.username,password:'invalid'}})).status;
+   assert.equal(status,429);
   });
   await check('logout revokes session server-side',async()=>{assert.equal((await request('/staging/logout',{...admin,method:'POST'})).status,303);assert.equal((await request('/api/staging/tasks',admin)).status,401)});
   await check('migration and startup commands exit nonzero on checksum failure without secret logs',async()=>{
