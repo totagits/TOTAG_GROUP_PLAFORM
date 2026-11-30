@@ -39,7 +39,10 @@ test('actual Compose parser preserves restricted app, exact readonly bind and ex
  assert.ok(!('CODEX_STAGING_BASIC_AUTH_USERS' in s.environment));assert.ok(!('MIGRATION_DATABASE_URL' in s.environment));
  assert.equal(s.volumes.length,1);assert.equal(s.volumes[0].type,'bind');
  assert.equal(s.volumes[0].source,'/opt/totag-codex-staging/isolation');assert.equal(s.volumes[0].target,'/app/isolation');
- assert.equal(s.volumes[0].read_only,true);assert.equal(s.volumes[0].bind.create_host_path,false);
+ assert.equal(s.volumes[0].read_only,true);
+ // Compose v2 omits false defaults from JSON; v5 emits them explicitly.
+ assert.notEqual(s.volumes[0].bind?.create_host_path,true);
+ assert.match(readFileSync(file,'utf8'),/create_host_path:\s*false/);
  assert.equal(r.data.networks['codex-data'].external,true);assert.equal(r.data.networks['codex-data'].name,'totag-codex-staging-data');
  assert.equal(r.data.networks['coolify-proxy'].external,true);assert.equal(r.data.networks['coolify-proxy'].name,'coolify');
  assert.equal(s.labels['totag.codex.application'],uuid);assert.equal(s.labels['coolify.applicationUuid'],uuid);assert.ok(!s.build.args || Object.keys(s.build.args).length===0);
