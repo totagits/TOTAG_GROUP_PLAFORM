@@ -1,0 +1,79 @@
+{
+  "source": "3b673ffda14c3e107e4e017118e439ebccdc07bc",
+  "workflow": {
+    "runId": 46465101317,
+    "jobId": 142011519385,
+    "conclusion": "success",
+    "url": "https://github.com/totagits/TOTAG_GROUP_PLAFORM/actions/runs/46465101317"
+  },
+  "unitTests": {
+    "passed": 24,
+    "failed": 0
+  },
+  "postgres": 16,
+  "enterpriseTables": 83,
+  "accounts": 6,
+  "checks": [
+    "bootstrap restricted migrator and application roles",
+    "nonempty unjournaled database refused",
+    "uninitialized database is not ready",
+    "empty PostgreSQL16 initializes all83 enterprise tables",
+    "repeat migrations do not change data",
+    "failed migration rolls back DDL and journal atomically",
+    "migration checksum drift is rejected",
+    "concurrent migration lock refuses second writer",
+    "runtime cannot create tables or alter audit/journal",
+    "six random credential accounts provisioned privately",
+    "provisioning refuses overwrite and repeats without credential reset",
+    "wrong credentials and SQL-like username denied",
+    "anonymous health endpoints200 and application gate redirect",
+    "real login produces host-only Secure HttpOnly SameSite cookie",
+    "cookie and independent JWT jointly required",
+    "production realm and expired tokens rejected",
+    "exact origin CORS and CSRF isolation",
+    "persistent synthetic task and separation of approval duties",
+    "auditor read-only and employee row visibility",
+    "legacy writes, payment, email and provider webhooks blocked",
+    "static website gated and CSP prevents backend egress",
+    "Basic gate and independent JWT work together through a real forwarding proxy",
+    "role changes and account disable take effect without reissuing JWT",
+    "credential rotation revokes existing session",
+    "login throttle remains bounded behind proxy",
+    "logout revokes session server-side",
+    "migration checksum failure and missing-isolation startup both exit nonzero without secret logs",
+    "database outage returns readiness503 while liveness stays200"
+  ],
+  "passed": 28,
+  "scope": "isolated Docker review candidate; actual Coolify network and deployment not inspected",
+  "imageChecks": [
+    "Docker build",
+    "nonroot default runtime",
+    "default entrypoint health200",
+    "same-proxy-bridge synthetic production stand-in blocked by namespace policy",
+    "repeat policy apply and restart recovery",
+    "invalid environment exits nonzero",
+    "stopped PostgreSQL readiness503/liveness200"
+  ],
+  "actualStaging": {
+    "databaseVersion": "16.16",
+    "migrationJournalRows": 2,
+    "publicTables": 83,
+    "repeatedMaintenanceMigration": "success",
+    "privateBackupCreated": true,
+    "applicationRoleCanUpdateAudit": false,
+    "databaseNetworks": [
+      "totag-codex-staging-data"
+    ],
+    "databaseNetworkInternal": true,
+    "databasePublishedPorts": false,
+    "configuredRuntimeChecks": "All pass except DATABASE_URL still uses database owner",
+    "applicationStarted": false,
+    "applicationNamespacePolicyApplied": false,
+    "temporaryBasicAuthentication": "retained",
+    "credentialsPrinted": false,
+    "remainingEssentialHandoff": "Existing codex_staging_app DSN entered into Coolify DATABASE_URL",
+    "productionModified": false,
+    "deepSeekModified": false,
+    "applicationRoleHasDatabaseCreatePrivilege": false
+  }
+}

@@ -1,3 +1,5 @@
+> Historical first-rehearsal procedure. The current consolidated procedure is [Autonomous staging operations](AUTONOMOUS_STAGING_OPERATIONS.md). It keeps Basic Authentication enabled, uses a separate JWT header, and migrates through the local restricted maintenance channel, so the app does not need a migrator secret. Follow the current procedure for the live staging resource.
+
 # Codex staging candidate
 
 Scope: independent branch `codex/enterprise-platform`, domain **https://totag-codex-staging.totaggroup.com**. Production and DeepSeek are outside this procedure.

@@ -16,3 +16,5 @@ Production, production databases, DNS, hosting configuration and existing deploy
 
 
 Restricted staging candidate: [readiness milestone](STAGING_READINESS_MILESTONE.md) and [exact Coolify procedure](STAGING_DEPLOYMENT.md). Source a7a6452 passed23 staging configuration tests,28 integration checks and6 image smoke checks. The separately retained full-repository gates still fail (282 TypeScript diagnostics and static findings). This candidate deliberately quarantines unreviewed ERP and external integration endpoints; production and DeepSeek remain untouched.
+
+Current staging operations: [autonomous procedure](AUTONOMOUS_STAGING_OPERATIONS.md) and [actual infrastructure evidence](STAGING_INFRASTRUCTURE_MILESTONE.md). The staging database has been initialized and privately isolated. The remaining credential handoff is the existing application-role DSN; no new infrastructure token or manual engineering commands are requested from management.
