@@ -17,7 +17,7 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
  app.use((req,res,next)=>{
   res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Strict-Transport-Security':'max-age=31536000','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'none'; frame-ancestors 'none'"});
   if(req.headers.origin&&req.headers.origin!==c.origin)return res.status(403).json({error:'Origin denied'});
-  if(req.headers.origin===c.origin)res.set({'Access-Control-Allow-Origin':c.origin,'Access-Control-Allow-Credentials':'true','Vary':'Origin','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'});
+  if(req.headers.origin===c.origin)res.set({'Access-Control-Allow-Origin':c.origin,'Access-Control-Allow-Credentials':'true','Vary':'Origin','Access-Control-Allow-Headers':'Authorization, Content-Type, X-Codex-Access-Token','Access-Control-Allow-Methods':'GET, POST, OPTIONS'});
   if(req.method==='OPTIONS')return res.sendStatus(204);
   if(!['GET','HEAD'].includes(req.method)&&req.headers.origin!==c.origin)return res.status(403).json({error:'Exact staging Origin required'});
   next();
@@ -53,8 +53,11 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
  app.get('/staging',(_req,res)=>res.type('html').send(page('Synthetic review workspace','<p>This candidate supports deployment and role-workflow review. Full enterprise modules remain under rehabilitation. Payments, email and external integrations are disabled.</p><nav><a href="/">Inspect website</a><form method="post" action="/staging/logout"><button>Sign out</button></form></nav><p id="identity"></p><form id="task-form"><h2>Create a review task</h2><label>Title<input id="title" required maxlength="160"></label><label>Area<select id="area"><option>general</option><option>finance</option><option>hr</option><option>catering</option></select></label><button>Create synthetic task</button></form><p id="message" role="status"></p><section id="tasks"></section><script src="/staging-assets/workspace.js" defer></script>')));
  app.get('/api/staging/session',(req,res)=>res.json({token:jwt.sign({token_use:'staging_access',sid:req.account.token_hash},c.secret,{algorithm:'HS256',subject:req.account.id,issuer:c.origin+'/staging',audience:'totag-codex-staging-api',expiresIn:c.ttl}),user:{id:req.account.id,username:req.account.username,role:req.account.role}}));
  app.use('/api/staging',(req,res,next)=>{
-  try{const m=/^Bearer ([A-Za-z0-9_.-]+)$/i.exec(req.headers.authorization||'');if(!m||m[1].length>8192)throw Error();
-   const p=jwt.verify(m[1],c.secret,{algorithms:['HS256'],issuer:c.origin+'/staging',audience:'totag-codex-staging-api'});
+  try{const m=/^Bearer ([A-Za-z0-9_.-]+)$/i.exec(req.headers.authorization||'');
+   const custom=req.headers['x-codex-access-token'];
+   if(custom&&m)throw Error();
+   const token=custom||m?.[1];if(typeof token!=='string'||!token||token.length>8192||!/^[A-Za-z0-9_.-]+$/.test(token))throw Error();
+   const p=jwt.verify(token,c.secret,{algorithms:['HS256'],issuer:c.origin+'/staging',audience:'totag-codex-staging-api'});
    if(p.sub!==req.account.id||p.sid!==req.account.token_hash||p.token_use!=='staging_access'||!Number.isInteger(p.iat)||!Number.isInteger(p.exp)||p.exp-p.iat>c.ttl||p.iat>Math.floor(Date.now()/1000)+5)throw Error();next();
   }catch{res.status(401).json({error:'Staging bearer token required'})}
  });

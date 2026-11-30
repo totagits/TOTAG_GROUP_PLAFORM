@@ -31,7 +31,7 @@ export async function migrate(connectionString,directory){
   await client.query('BEGIN');transaction=true;
   const{rows:[existing]}=await client.query("SELECT to_regclass('codex_staging.schema_migrations') AS journal");
   if(!existing.journal){
-   const{rows:[contents]}=await client.query("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema')");
+   const{rows:[contents]}=await client.query("SELECT count(*)::int AS n FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema' AND c.relkind IN ('r','p','v','m','S','f')");
    if(contents.n)throw new Error('Refusing unjournaled nonempty database');
    await client.query('CREATE SCHEMA codex_staging; CREATE TABLE codex_staging.schema_migrations(name text PRIMARY KEY,checksum text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now())');
   }

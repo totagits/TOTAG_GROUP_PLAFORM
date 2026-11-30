@@ -7,8 +7,9 @@ RUN npm run build:staging && npm prune --omit=dev --no-audit --no-fund
 
 FROM node:24-alpine AS runner
 WORKDIR /app
+LABEL totag.codex.isolation-required="1"
 ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0
-RUN apk add --no-cache curl && mkdir -p /app/run && chown node:node /app/run && chmod 700 /app/run
+RUN apk add --no-cache curl && mkdir -p /app/run /app/isolation && chown node:node /app/run && chmod 700 /app/run
 COPY --from=builder --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/dist/public ./dist/public
 COPY --from=builder --chown=node:node /app/staging ./staging

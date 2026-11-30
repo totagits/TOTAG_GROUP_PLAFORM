@@ -72,7 +72,7 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
   const accounts=JSON.parse(await readFile(credentialsFile,'utf8')).accounts;
   const app=await createApp(c,pool);server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
   const base='http://127.0.0.1:'+server.address().port;
-  const request=(p,{cookie,token,origin=c.origin,method='GET',body,headers={}}={})=>fetch(base+p,{method,redirect:'manual',headers:{...(origin?{Origin:origin}:{}),...(cookie?{Cookie:cookie}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{}),...headers},body:body?JSON.stringify(body):undefined});
+  const request=(p,{cookie,token,origin=c.origin,method='GET',body,headers={}}={})=>fetch(base+p,{method,redirect:'manual',headers:{...(origin?{Origin:origin}:{}),...(cookie?{Cookie:cookie}:{}),...(token?{'X-Codex-Access-Token':token}:{}),...(body?{'Content-Type':'application/json'}:{}),...headers},body:body?JSON.stringify(body):undefined});
   const sessions={};
   await check('wrong credentials and SQL-like username denied',async()=>{
    const a=accounts[0];
@@ -129,9 +129,17 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
    assert.ok(r.headers.get('content-security-policy').includes("connect-src 'self'"));assert.ok(r.headers.get('content-security-policy').includes("form-action 'self'"));assert.equal(r.headers.get('cache-control'),'no-store');
    const ui=await request('/staging',admin);assert.ok((await ui.text()).includes('Synthetic review workspace'));
   });
-  await check('Basic proxy rejects Bearer header; cookie gate plus JWT works directly',async()=>{
-   proxy=http.createServer((req,res)=>{if(!/^Basic /.test(req.headers.authorization||'')){res.writeHead(401,{'WWW-Authenticate':'Basic realm="test"'});return res.end()}res.writeHead(204);res.end()}).listen(0,'127.0.0.1');await new Promise(r=>proxy.once('listening',r));
-   const url='http://127.0.0.1:'+proxy.address().port;assert.equal((await fetch(url,{headers:{Authorization:'Bearer '+admin.token}})).status,401);assert.equal((await fetch(url,{headers:{Authorization:'Basic '+Buffer.from('synthetic:synthetic').toString('base64')}})).status,204);assert.equal((await request('/api/staging/tasks',admin)).status,200);
+  await check('Basic gate and independent JWT work together through a real forwarding proxy',async()=>{
+   proxy=http.createServer((req,res)=>{
+    if(!/^Basic /.test(req.headers.authorization||'')){res.writeHead(401,{'WWW-Authenticate':'Basic realm="test"'});return res.end()}
+    const upstream=http.request(base+req.url,{method:req.method,headers:req.headers},reply=>{res.writeHead(reply.statusCode,reply.headers);reply.pipe(res)});
+    upstream.on('error',()=>{res.writeHead(503);res.end()});req.pipe(upstream);
+   }).listen(0,'127.0.0.1');await new Promise(r=>proxy.once('listening',r));
+   const url='http://127.0.0.1:'+proxy.address().port;
+   assert.equal((await fetch(url+'/api/staging/tasks',{headers:{Authorization:'Bearer '+admin.token}})).status,401);
+   const through=await fetch(url+'/api/staging/tasks',{headers:{Authorization:'Basic '+Buffer.from('synthetic:synthetic').toString('base64'),'X-Codex-Access-Token':admin.token,Cookie:admin.cookie,Origin:c.origin}});
+   assert.equal(through.status,200);assert.ok(Array.isArray(await through.json()));
+   assert.equal((await request('/api/staging/tasks',{...admin,headers:{Authorization:'Bearer '+admin.token}})).status,401);
   });
   await check('role changes and account disable take effect without reissuing JWT',async()=>{
    await root.query("UPDATE codex_staging.accounts SET role='auditor' WHERE id=$1",[employee.user.id]);
@@ -148,12 +156,12 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
    assert.equal(status,429);
   });
   await check('logout revokes session server-side',async()=>{assert.equal((await request('/staging/logout',{...admin,method:'POST'})).status,303);assert.equal((await request('/api/staging/tasks',admin)).status,401)});
-  await check('migration and startup commands exit nonzero on checksum failure without secret logs',async()=>{
+  await check('migration checksum failure and missing-isolation startup both exit nonzero without secret logs',async()=>{
    const old=(await root.query('SELECT name,checksum FROM codex_staging.schema_migrations ORDER BY name LIMIT 1')).rows[0];
    await root.query("UPDATE codex_staging.schema_migrations SET checksum='invalid' WHERE name=$1",[old.name]);
    try{
     for(const args of [['staging/admin.mjs','migrate'],['staging/entry.mjs']]){
-     const r=spawnSync(process.execPath,args,{env:{...process.env,STAGING_MIGRATION_MODE:'apply'},encoding:'utf8',timeout:15000});
+     const r=spawnSync(process.execPath,args,{env:{...process.env,STAGING_MIGRATION_MODE:'apply',STAGING_ISOLATION_WAIT_SECONDS:'0'},encoding:'utf8',timeout:15000});
      assert.equal(r.status,1);const log=r.stdout+r.stderr;
      assert.ok(log.includes('failed'));assert.ok(!log.includes(c.secret));assert.ok(!log.includes(new URL(c.migrationDatabase).password));
     }
