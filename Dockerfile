@@ -1,38 +1,18 @@
-# Multi-stage build for TOTAG Group Platform
 FROM node:24-alpine AS builder
 WORKDIR /app
-
-# Copy package management files
 COPY package*.json ./
-
-# Install all dependencies (including devDependencies required for vite build)
-RUN npm ci
-
-# Copy source code
+RUN npm ci --no-audit --no-fund
 COPY . .
+RUN npm run build:staging && npm prune --omit=dev --no-audit --no-fund
 
-# Build the frontend assets
-RUN npm run build
-
-# Production image
 FROM node:24-alpine AS runner
 WORKDIR /app
-
-ENV NODE_ENV=production
-ENV PORT=3000
-ENV HOST=0.0.0.0
-
-# Reuse dependencies installed in the matching Alpine build stage.
-# Avoid a second npm install, which fails in the Coolify runtime stage.
+ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0
+RUN apk add --no-cache curl && mkdir -p /app/run && chown node:node /app/run && chmod 700 /app/run
 COPY --from=builder --chown=node:node /app/node_modules ./node_modules
-
-# Copy compiled frontend and backend server files
-COPY --from=builder --chown=node:node /app/dist ./dist
-COPY --from=builder --chown=node:node /app/server ./server
-
+COPY --from=builder --chown=node:node /app/dist/public ./dist/public
+COPY --from=builder --chown=node:node /app/staging ./staging
 USER node
-
 EXPOSE 3000
-
-# Launch server entrypoint
-CMD ["node", "dist/index.js"]
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 CMD curl --fail --silent http://127.0.0.1:3000/health/ready || exit 1
+CMD ["node","staging/entry.mjs"]

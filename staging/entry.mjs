@@ -1,0 +1,11 @@
+import{config}from'./config.mjs';
+import{poolFor,ready,migrate}from'./database.mjs';
+import{createApp}from'./server.mjs';
+try{
+ const c=config();
+ if(c.mode==='apply')console.log(JSON.stringify({event:'staging_migration_complete',...await migrate(c.migrationDatabase)}));
+ const pool=poolFor(c.database);await ready(pool);const app=await createApp(c,pool);
+ const server=app.listen(c.port,c.host,()=>console.log(JSON.stringify({event:'staging_started',port:c.port,integrations:'disabled'})));
+ const stop=()=>server.close(()=>pool.end().then(()=>process.exit(0)));
+ process.on('SIGTERM',stop);process.on('SIGINT',stop);
+}catch(e){console.error(JSON.stringify({event:'staging_startup_failed',reason:/^Invalid staging configuration:/.test(e.message)?e.message:'Database migration, readiness or application initialization failed',sqlstate:/^[A-Z0-9]{5}$/.test(e.code||'')?e.code:undefined}));process.exit(1)}

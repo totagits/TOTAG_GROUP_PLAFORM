@@ -13,7 +13,9 @@
     "test:security": "tsx --test tests/security/*.test.ts",
     "test:engineering": "node --test tests/engineering/*.test.mjs",
     "scan:security": "node scripts/codex/scan-security.mjs",
-    "verify": "node scripts/codex/verify.mjs"
+    "verify": "node scripts/codex/verify.mjs",
+    "build:staging": "vite build",
+    "test:staging": "node --test tests/staging/*.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

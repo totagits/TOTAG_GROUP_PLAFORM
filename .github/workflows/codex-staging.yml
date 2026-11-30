@@ -6,8 +6,9 @@ on:
 permissions:
   contents: read
 jobs:
-  schema:
+  staging-readiness:
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -15,12 +16,14 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: npx drizzle-kit generate --dialect postgresql --schema ./shared/schema.ts --out ./staging-generated
-      - name: Retain generated schema for review
-        run: |
-          node --input-type=module - <<'NODE'
-          import fs from 'node:fs';
-          const name=fs.readdirSync('staging-generated').find(n=>n.endsWith('.sql'));
-          const sql=fs.readFileSync('staging-generated/'+name,'utf8');
-          for(let i=0;i<sql.length;i+=10000)console.log('STAGING_SCHEMA '+JSON.stringify({part:i/10000,sql:sql.slice(i,i+10000)}));
-          NODE
+      - name: Validate environment contracts
+        run: node --test tests/staging/config.test.mjs
+      - name: Build and exercise isolated staging image and PostgreSQL16
+        env:
+          CODEX_SOURCE_SHA: ${{ github.sha }}
+        run: bash scripts/codex/staging-readiness.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: codex-staging-readiness
+          path: staging-readiness-evidence.json

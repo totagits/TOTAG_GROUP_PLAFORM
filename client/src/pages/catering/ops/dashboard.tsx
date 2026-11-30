@@ -1,3 +1,4 @@
+import { getApiUrl } from '@/lib/config';
 import { useState, useEffect } from "react";
 import { CATERING_SERVICES, SERVICE_LINE_ITEMS, PARTICIPANT_RANGES, URGENCY_LEVELS, EVENT_TYPES, getPricingCountFromGuestCount, getUrgencySurcharge } from "@/lib/cateringConfig";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -71,42 +72,9 @@ function getAuthHeaders() {
 }
 
 async function ensureValidCateringToken(): Promise<string | null> {
-  let token = localStorage.getItem("catering_token");
-  if (!token || token === "demo_token_static") {
-    try {
-      const loginUrl = getCateringApiUrl("/api/catering/auth/login");
-      const res = await fetch(loginUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: "admin_toceps", password: "Zwedru4gedeh" }),
-      });
-      const data = await res.json();
-      if (data.success && data.token) {
-        token = data.token;
-        localStorage.setItem("catering_token", token);
-        localStorage.setItem("catering_user", JSON.stringify(data.user));
-      }
-    } catch (e) {
-      console.warn("Auto-token fetch failed:", e);
-    }
-  }
-  return token;
+ return localStorage.getItem('catering_token');
 }
-
-function getCateringApiUrl(endpoint: string): string {
-  if (endpoint.startsWith("http://") || endpoint.startsWith("https://")) {
-    return endpoint;
-  }
-  const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
-  if (typeof window !== "undefined") {
-    const host = window.location.hostname;
-    if (host === "localhost" || host === "127.0.0.1") {
-      return cleanEndpoint;
-    }
-    return `https://srv1902704.hstgr.cloud${cleanEndpoint}`;
-  }
-  return `https://srv1902704.hstgr.cloud${cleanEndpoint}`;
-}
+function getCateringApiUrl(endpoint: string): string { return getApiUrl(endpoint); }
 
 async function cateringFetch(url: string, options?: RequestInit) {
   const fullUrl = getCateringApiUrl(url);

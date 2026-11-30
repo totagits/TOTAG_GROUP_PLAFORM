@@ -1,25 +1,10 @@
-// Environment configuration for API endpoints
-export function getApiBaseUrl(): string {
-  if (typeof window !== "undefined") {
-    const host = window.location.hostname;
-    if (host.includes("github.io") || host === "totaggroup.com" || host.includes("totaggroup") || host === "totag.network" || host.includes("totag")) {
-      return "https://srv1902704.hstgr.cloud";
-    }
-  }
-  return import.meta.env.VITE_API_BASE_URL || "https://srv1902704.hstgr.cloud";
-}
-
+// Browser APIs use the current origin, including the independent staging host.
+export function getApiBaseUrl(): string { return typeof window === 'undefined' ? '' : window.location.origin; }
 export function getApiUrl(endpoint: string): string {
-  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  if (endpoint.startsWith("http://") || endpoint.startsWith("https://")) {
-    return endpoint;
-  }
-  const base = getApiBaseUrl();
-  return `${base}${cleanEndpoint}`;
+ const base=getApiBaseUrl();
+ if(!base){if(/^https?:/i.test(endpoint))throw new Error('Browser origin required');return endpoint.startsWith('/')?endpoint:'/'+endpoint;}
+ const url=new URL(endpoint.startsWith('/')||/^https?:/i.test(endpoint)?endpoint:'/'+endpoint,base);
+ if(url.origin!==base)throw new Error('Cross-origin API requests are disabled');
+ return url.href;
 }
-
-export const config = {
-  apiBaseUrl: getApiBaseUrl(),
-  isDevelopment: import.meta.env.DEV,
-  isProduction: import.meta.env.PROD,
-};
+export const config={apiBaseUrl:getApiBaseUrl(),isDevelopment:import.meta.env.DEV,isProduction:import.meta.env.PROD};

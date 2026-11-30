@@ -29,7 +29,6 @@ export async function apiRequest(
   const fullUrl = getApiUrl(url);
   const method = options?.method || 'GET';
   
-  console.log(`API Request: ${method} ${fullUrl}`, options?.body ? { body: options.body } : {});
   
   try {
     const res = await fetch(fullUrl, {
