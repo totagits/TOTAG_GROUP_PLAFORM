@@ -62,7 +62,9 @@ NODE
 # The disposable hosted runner's /opt is writable for tool installation; mirror
 # the trusted administrator-owned VPS ancestors before exercising the controller.
 sudo install -d -o root -g root -m 0755 /opt /opt/totag-codex-staging "$permitdir"
-docker network create --internal --label totag.codex.scope=staging totag-codex-staging-data >/dev/null
+# Explicit fixture subnet permits deterministic reassignment of the exact old IP.
+# This creates only the disposable CI network; no deployed network is changed.
+docker network create --internal --subnet 172.29.197.0/24 --label totag.codex.scope=staging totag-codex-staging-data >/dev/null
 node --input-type=module - "$composefile" "$image" "$permitdir" <<'NODE'
 import fs from 'node:fs';
 fs.writeFileSync(process.argv[2],JSON.stringify({services:{'codex-app':{

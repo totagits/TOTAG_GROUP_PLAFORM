@@ -27,7 +27,11 @@ checks = []
 def run(*args, check=True, input=None):
     result = subprocess.run(args, input=input, capture_output=True, text=True, timeout=100)
     if check and result.returncode:
-        raise RuntimeError('CI command failed: ' + args[0])
+        # Lifecycle commands contain only synthetic resource names and private env-file paths,
+        # never secret argument values. Do not print docker inspect stdout/environment.
+        if args[0] == 'docker':
+            print('CI_DOCKER_LIFECYCLE_ERROR ' + result.stderr.strip()[-2000:], flush=True)
+        raise RuntimeError('CI command failed: ' + ' '.join(args[:2]))
     return result
 
 
