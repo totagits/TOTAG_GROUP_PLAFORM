@@ -59,7 +59,9 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
   const anonymous=await browser.newContext({ignoreHTTPSErrors:true});assert.equal((await anonymous.request.get('https://127.0.0.1:'+port+'/')).status(),401);await anonymous.close();
   const viewports=[{name:'desktop',width:1440,height:900},{name:'tablet',width:820,height:1180},{name:'mobile',width:390,height:844}];
   const subsidiaries=[['TOTAG Cargo Handling','/cargo'],['TOTAG FARM','/farm'],['TOTAG Petroleum Services','/petroleum'],['TOTAG General Construction','/construction'],['TOTAG General Merchandise','/general-merchandise'],['TOTAG IT Services & SaaS','/it-services'],['TOTAG Catering & Event Planning Services (TOCEPS)','/catering'],['TOTAG Stationery Supplies','/stationery'],['TOTAG Solar Smart Power','/solar']];
+  const renderErrors=new WeakMap();
   async function hit(locator){
+   assert.deepEqual(renderErrors.get(locator.page())||[],[],'Navigation must not encounter an uncaught application render error');
    await locator.scrollIntoViewIfNeeded();
    assert.ok(await locator.isVisible());
    assert.ok(await locator.evaluate(el=>{const b=el.getBoundingClientRect();if(b.left<0||b.top<0||b.right>innerWidth+1||b.bottom>innerHeight+1)return false;return [[.25,.5],[.5,.5],[.75,.5]].every(([x,y])=>{const top=document.elementFromPoint(b.left+b.width*x,b.top+b.height*y);return top===el||el.contains(top)})}),'Navigation control is obstructed or outside viewport');
@@ -77,7 +79,7 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
    const account=accounts.find(a=>a.role===role);
    const context=await browser.newContext({ignoreHTTPSErrors:true,httpCredentials:{username:'review',password:gate},viewport:viewports[0],reducedMotion:'reduce'});
    try{
-    const page=await context.newPage();await page.goto(origin+'/staging/login');await page.locator('[name=username]').fill(account.username);await page.locator('[name=password]').fill(account.password);
+    const page=await context.newPage();const errors=[];renderErrors.set(page,errors);page.on('pageerror',error=>errors.push(error.message));await page.goto(origin+'/staging/login');await page.locator('[name=username]').fill(account.username);await page.locator('[name=password]').fill(account.password);
     await Promise.all([page.waitForURL(origin+'/staging'),page.getByRole('button',{name:'Sign in',exact:true}).click()]);
     await page.waitForFunction(role=>document.querySelector('#identity').textContent.includes(role),role);
     const permission=await page.evaluate(async({role,submitted})=>{
@@ -121,6 +123,7 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
     await page.goto(origin+'/#/admin-login');await page.waitForURL(origin+'/staging');
     await page.goto(origin+'/farm/login');await page.waitForURL(origin+'/staging');
     record(role+': native and SPA legacy sign-in links reuse review session');
+    assert.deepEqual(errors,[],'All corporate and subsidiary pages must render without uncaught JavaScript errors');
    }finally{await context.close()}
   }
   assert.equal(logins,6,'Navigation must not require duplicate application authentication');

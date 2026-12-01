@@ -45,6 +45,7 @@ export default function PetroleumPage() {
   const [quantityLiters, setQuantityLiters] = useState(10000);
   const [deliveryType, setDeliveryType] = useState("tanker_dispatch");
   const [deliveryLocation, setDeliveryLocation] = useState("Monrovia Industrial Zone");
+  const [calculatedQuote, setCalculatedQuote] = useState<number | null>(null);
 
   // Bulk Order Form
   const [orderForm, setOrderForm] = useState({
@@ -73,6 +74,7 @@ export default function PetroleumPage() {
   const handleCalculateFuelCost = (e: React.FormEvent) => {
     e.preventDefault();
     const total = calculateEstimate();
+    setCalculatedQuote(total);
     toast({
       title: "Bulk Fuel Quote Calculated",
       description: `Estimated total fuel cost: $${total.toLocaleString()} USD for ${quantityLiters.toLocaleString()} Liters of ${fuelType}.`
