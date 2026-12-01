@@ -20,6 +20,8 @@ jobs:
         run: node --test tests/staging/config.test.mjs tests/staging/isolation.test.mjs tests/staging/compose.test.mjs
       - name: Validate Compose container identity rejection
         run: python3 -m unittest discover -s tests/staging -p 'test_*.py' -v
+      - name: Reproduce service umask and actual UID1000 permit access
+        run: sudo -E python3 -m unittest discover -s tests/staging -p test_permit_writer.py -v
       - name: Real Nginx and Chromium native form regression
         run: |
           sudo apt-get update -qq
@@ -35,4 +37,6 @@ jobs:
         if: always()
         with:
           name: codex-staging-readiness
-          path: staging-readiness-evidence.json
+          path: |
+            staging-readiness-evidence.json
+            staging-recovery-evidence.json

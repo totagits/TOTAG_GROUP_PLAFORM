@@ -59,31 +59,70 @@ class RecoveryTests(unittest.TestCase):
             command.assert_not_called()
             switch.assert_not_called()
 
-    def test_isolation_then_readiness_then_reidentify_then_switch(self):
+    def pipeline(self, targets=None, probe_error=None):
+        import contextlib
         events = []
-        with patch.object(recovery, 'target', side_effect=lambda: (events.append('identity') or self.app, '172.30.0.5')), \
-             patch.object(recovery, 'secure_path'), \
-             patch.object(recovery, 'run', side_effect=lambda *args: events.append('ready' if args[0] == 'docker' else 'isolate') or '{"status":"ready"}'), \
-             patch.object(recovery, 'switch', side_effect=lambda content: events.append('switch') or True):
-            self.assertTrue(recovery.recover(True)['ready'])
-        self.assertEqual(events, ['identity', 'isolate', 'ready', 'identity', 'switch'])
+        stack = contextlib.ExitStack()
+        stack.enter_context(patch.object(recovery, 'target', side_effect=targets or (lambda: (events.append('identity') or self.app, '172.30.0.5'))))
+        stack.enter_context(patch.object(recovery, 'secure_path'))
+        stack.enter_context(patch.object(recovery, 'permit_for', return_value={'generation': 'a' * 64}))
+        def command(*args):
+            if args[0] == 'docker':
+                events.append('ready')
+                return json.dumps({'generation': 'a' * 64})
+            events.append('isolate')
+            return json.dumps({'applied': True, 'container': self.app['Id'], 'generation': 'a' * 64})
+        stack.enter_context(patch.object(recovery, 'run', side_effect=command))
+        stack.enter_context(patch.object(recovery, 'start_relay', side_effect=lambda *args: events.append('relay') or 'a' * 32))
+        stack.enter_context(patch.object(recovery, 'probe_relay', side_effect=probe_error or (lambda *args: events.append('probe'))))
+        stack.enter_context(patch.object(recovery, 'switch', side_effect=lambda *args: events.append('switch') or True))
+        stack.enter_context(patch.object(recovery, 'verify_nginx_route', side_effect=lambda *args: events.append('config')))
+        stack.enter_context(patch.object(recovery, 'cleanup_relays', side_effect=lambda *args: events.append('cleanup')))
+        stack.enter_context(patch.object(recovery.time, 'sleep'))
+        return stack, events
+
+    def test_isolation_readiness_reidentify_then_postroute_probe_and_identity(self):
+        stack, events = self.pipeline()
+        with stack:
+            self.assertTrue(recovery.recover(True, 'www-data')['ready'])
+        self.assertEqual(events, ['identity', 'isolate', 'ready', 'identity', 'relay', 'probe', 'switch', 'config', 'probe', 'identity', 'cleanup'])
 
     def test_unready_never_publishes_address(self):
-        with patch.object(recovery, 'target', return_value=(self.app, '172.30.0.5')), \
-             patch.object(recovery, 'secure_path'), patch.object(recovery, 'run', return_value='{}'), \
-             patch.object(recovery.time, 'sleep'), patch.object(recovery, 'switch') as switch:
+        stack, events = self.pipeline()
+        with stack, patch.object(recovery, 'run', return_value='{}'):
             with self.assertRaises(RuntimeError):
-                recovery.recover(True)
-            switch.assert_not_called()
+                recovery.recover(True, 'www-data')
+        self.assertNotIn('switch', events)
 
     def test_replaced_container_never_publishes_address(self):
         replacement = {**self.app, 'Id': 'c' * 64}
-        with patch.object(recovery, 'target', side_effect=[(self.app, '172.30.0.5'), (replacement, '172.30.0.5')]), \
-             patch.object(recovery, 'secure_path'), patch.object(recovery, 'run', return_value='{"status":"ready"}'), \
-             patch.object(recovery, 'switch') as switch:
+        stack, events = self.pipeline(targets=[(self.app, '172.30.0.5'), (replacement, '172.30.0.5')])
+        with stack:
             with self.assertRaises(RuntimeError):
-                recovery.recover(True)
-            switch.assert_not_called()
+                recovery.recover(True, 'www-data')
+        self.assertNotIn('switch', events)
+
+    def test_restart_after_route_cannot_report_success(self):
+        replacement = {**self.app, 'RestartCount': 2}
+        stack, events = self.pipeline(targets=[(self.app, '172.30.0.5'), (self.app, '172.30.0.5'), (replacement, '172.30.0.5')])
+        with stack:
+            with self.assertRaises(RuntimeError):
+                recovery.recover(True, 'www-data')
+        self.assertNotIn('cleanup', events)
+
+    def test_wrong_isolation_generation_cannot_report_success(self):
+        stack, events = self.pipeline()
+        with stack, patch.object(recovery, 'run', return_value=json.dumps({'applied': True, 'container': self.app['Id'], 'generation': 'wrong'})):
+            with self.assertRaises(RuntimeError):
+                recovery.recover(True, 'www-data')
+        self.assertNotIn('switch', events)
+
+    def test_unhealthy_relay_never_routes(self):
+        stack, events = self.pipeline(probe_error=RuntimeError('unhealthy'))
+        with stack:
+            with self.assertRaises(RuntimeError):
+                recovery.recover(True, 'www-data')
+        self.assertNotIn('switch', events)
 
     def test_nginx_syntax_failure_restores_previous_include(self):
         upstream = Mock()

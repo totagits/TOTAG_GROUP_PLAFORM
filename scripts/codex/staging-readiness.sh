@@ -4,11 +4,12 @@ set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = "true"
 image=codex-staging-readiness:ci
 network=coolify
-permitdir="$RUNNER_TEMP/codex-staging-isolation"
+permitdir=/opt/totag-codex-staging/isolation
 other=codex-readiness-other
 envfile="$RUNNER_TEMP/codex-staging.env"
 composefile="$RUNNER_TEMP/codex-compose-test.json"
 cleanup() {
+ if test -f "$composefile"; then docker compose --env-file "$envfile" -f docker-compose.codex-staging.yml -f "$composefile" rm --stop --force codex-app >/dev/null 2>&1 || true; fi
  if test -n "${app_container:-}"; then docker rm -f "$app_container" >/dev/null 2>&1 || true; fi
  docker rm -f codex-readiness-app codex-readiness-db codex-production-standin codex-migration-rehearsal >/dev/null 2>&1 || true
  docker network rm totag-codex-staging-data "$network" "$other" >/dev/null 2>&1 || true
@@ -58,8 +59,7 @@ fs.writeFileSync('staging-readiness-evidence.json',JSON.stringify(report,null,2)
 NODE
 # Start the actual staging Compose definition using disposable external networks.
 # Only its image tag and host test directory differ; no additional Compose service.
-mkdir -p "$permitdir"
-chmod 755 "$permitdir"
+sudo install -d -o root -g root -m 0755 /opt/totag-codex-staging "$permitdir"
 docker network create --internal --label totag.codex.scope=staging totag-codex-staging-data >/dev/null
 node --input-type=module - "$composefile" "$image" "$permitdir" <<'NODE'
 import fs from 'node:fs';
@@ -101,15 +101,9 @@ docker exec "$app_container" node --input-type=module -e "if(process.getuid()===
 docker run -d --name codex-production-standin --network "$network" --entrypoint node "$image" -e "require('net').createServer(s=>s.end()).listen(5432,'0.0.0.0')" >/dev/null
 standin_ip="$(docker inspect codex-production-standin --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
 docker exec "$app_container" node --input-type=module -e "import net from 'node:net'; const s=net.connect(5432,process.argv[1]);s.setTimeout(2000);s.on('connect',()=>{console.error('Isolation failed');s.destroy();process.exit(1)});s.on('error',()=>process.exit(0));s.on('timeout',()=>{s.destroy();process.exit(0)});" "$standin_ip"
-# Repeated policy application and container restart/recovery must preserve isolation.
-sudo -E python3 scripts/codex/isolate-staging.py --ci --apply --permit-directory "$permitdir"
-docker restart "$app_container" >/dev/null
-sudo -E python3 scripts/codex/isolate-staging.py --ci --apply --permit-directory "$permitdir" --wait-seconds 15
-for i in {1..20}; do
- if docker exec "$app_container" curl --fail --silent http://127.0.0.1:3000/health/ready >/dev/null; then break; fi
- sleep 1
-done
-docker exec "$app_container" curl --fail --silent http://127.0.0.1:3000/health/ready
+# Real host Nginx/systemd timer, namespace relay, replacement and UID1000 regressions.
+sudo -E python3 tests/staging/recovery-host.py --image "$image" --env-file "$envfile" --compose-file "$composefile"
+app_container="$("${compose[@]}" ps --all --quiet codex-app)"
 # Wrong database/role configuration must fail before opening a port.
 if docker run --rm --network "$network" --env-file "$envfile" -e APP_ENV=production "$image"; then
  echo 'Unsafe environment unexpectedly started'; exit 1
@@ -121,6 +115,7 @@ import fs from 'node:fs';
 const p='staging-readiness-evidence.json',r=JSON.parse(fs.readFileSync(p,'utf8'));
 r.imageChecks=['Docker build','actual staging Compose config accepted','Compose-generated identity labels bound to original UUID','read-only bind denies writes even as container root','host Nginx exclusively owns the Basic gate','missing permit keeps listener closed','nonroot default runtime','default entrypoint health200','same-proxy-bridge synthetic production stand-in blocked by namespace policy','repeat policy apply and restart recovery','invalid environment exits nonzero','stopped PostgreSQL readiness503/liveness200'];
 r.source=process.env.CODEX_SOURCE_SHA;
+r.recovery=JSON.parse(fs.readFileSync('staging-recovery-evidence.json','utf8'));
 fs.writeFileSync(p,JSON.stringify(r,null,2)+'\n');
 console.log('STAGING_FINAL_EVIDENCE '+JSON.stringify(r));
 NODE

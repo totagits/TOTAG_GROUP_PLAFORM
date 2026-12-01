@@ -17,3 +17,5 @@ test-results/
 .codex-recovery/
 
 __pycache__/
+/staging-readiness-evidence.json
+/staging-recovery-evidence.json

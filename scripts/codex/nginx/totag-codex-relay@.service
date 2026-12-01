@@ -1,0 +1,16 @@
+[Unit]
+Description=Namespace-pinned TOTAG Codex staging relay %i
+After=docker.service
+
+[Service]
+Type=simple
+User=root
+UMask=0077
+ExecStart=/usr/bin/python3 /opt/totag-codex-staging/source/scripts/codex/staging-relay.py --instance %i
+Restart=no
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/totag-codex-staging/nginx
+# Script binds the private0660 Unix socket, enters the pinned namespace,
+# then permanently drops to UID/GID1000 before accepting any request.

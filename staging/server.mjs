@@ -10,7 +10,7 @@ const hash=v=>createHash('sha256').update(v).digest('hex');
 const cookieName='__Host-totag-codex-session';
 const cookieOptions={httpOnly:true,secure:true,sameSite:'strict',path:'/'};
 const page=(title,body)=>'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | TOTAG Codex</title><link rel="stylesheet" href="/staging-assets/style.css"><body><header>TOTAG Enterprise Platform — Codex Edition</header><main><h1>'+title+'</h1>'+body+'</main></body></html>';
-export async function createApp(c,pool,{publicDirectory=path.resolve('dist/public'),migrationDirectory}={}){
+export async function createApp(c,pool,{publicDirectory=path.resolve('dist/public'),migrationDirectory,verifyIsolation}={}){
  const app=express();app.disable('x-powered-by');app.set('trust proxy',false);
  const dummyHash=await bcrypt.hash(randomBytes(32).toString('hex'),12);const attempts=new Map();
  const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
@@ -26,7 +26,7 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
  });
  app.use(express.json({limit:'8kb'}));app.use(express.urlencoded({extended:false,limit:'8kb'}));
  app.get('/health/live',(_req,res)=>res.json({status:'live'}));
- app.get('/health/ready',wrap(async(_req,res)=>{try{await ready(pool,migrationDirectory);res.json({status:'ready'})}catch{res.status(503).json({status:'not_ready'})}}));
+ app.get('/health/ready',wrap(async(_req,res)=>{try{const permit=verifyIsolation?await verifyIsolation():null;await ready(pool,migrationDirectory);if(permit)res.set('X-Codex-Isolation-Generation',permit.generation);res.json({status:'ready'})}catch{res.status(503).json({status:'not_ready'})}}));
  app.use('/staging-assets',express.static(fileURLToPath(new URL('./assets/',import.meta.url)),{fallthrough:false,cacheControl:false,index:false}));
  app.get('/staging/login',(_req,res)=>res.type('html').send(page('Staging sign in','<p>Synthetic accounts only. Legacy ERP writes, payments, email and external integrations are disabled.</p><form method="post" action="/staging/login"><label>Username<input name="username" autocomplete="username" required maxlength="80"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="72"></label><button>Sign in</button></form>')));
  app.post('/staging/login',wrap(async(req,res)=>{

@@ -15,6 +15,8 @@ import shlex
 import subprocess
 import sys
 import time
+import hashlib
+import uuid
 from urllib.parse import urlparse
 
 APP = 'jdgcokfvxgxdzfowwwelspet'
@@ -25,9 +27,9 @@ PERMIT_DIRECTORY = Path('/opt/totag-codex-staging/isolation')
 COMPOSE_SERVICE = 'codex-app'
 
 
-def run(*args, check=True):
+def run(*args, check=True, pass_fds=()):
     # stderr may contain Docker environment arguments; never echo it on failure.
-    p = subprocess.run(args, capture_output=True, text=True, timeout=30)
+    p = subprocess.run(args, capture_output=True, text=True, timeout=30, pass_fds=pass_fds)
     if check and p.returncode:
         raise RuntimeError('Staging operation failed: ' + args[0])
     return p
@@ -120,9 +122,10 @@ def validate(app, db, args):
         raise RuntimeError('Unexpected database networks; refusing changes')
 
 
-def firewall(pid, database_address):
+def firewall(pid, database_address, namespace_fd):
     def rule(tool, *args, check=True):
-        return run('nsenter', '--target', str(pid), '--net', '--', tool, '-w', *args, check=check)
+        return run('nsenter', '--net=/proc/self/fd/' + str(namespace_fd), '--', tool, '-w', *args,
+                   check=check, pass_fds=(namespace_fd,))
     # Never enter the host namespace or any other container namespace.
     if pid <= 1 or os.readlink(f'/proc/{pid}/ns/net') == os.readlink('/proc/self/ns/net'):
         raise RuntimeError('Host network namespace refused')
@@ -146,6 +149,34 @@ def firewall(pid, database_address):
                 rule(tool, '-F', target)
                 rule(tool, '-X', target)
         rule(tool, '-C', 'OUTPUT', '-m', 'comment', '--comment', 'totag-codex-egress', '-j', chain)
+
+
+def write_permit(directory, permit):
+    """Fresh inode, explicit root ownership/mode; independent of inherited umask or old0600 file."""
+    if directory.is_symlink():
+        raise RuntimeError('Symlink permit directory refused')
+    directory.mkdir(parents=True, exist_ok=True, mode=0o755)
+    info = directory.stat()
+    if info.st_uid != 0 or info.st_mode & 0o022:
+        raise RuntimeError('Root-owned non-writable permit directory required')
+    os.chmod(directory, 0o755)
+    temporary = directory / ('permit.' + uuid.uuid4().hex + '.new')
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, 'w') as stream:
+            json.dump(permit, stream)
+            os.fchown(stream.fileno(), 0, 0)
+            os.fchmod(stream.fileno(), 0o644)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, directory / 'permit.json')
+        directory_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 
@@ -194,24 +225,33 @@ def main():
     address = db['NetworkSettings']['Networks'][NETWORK]['IPAddress']
     ipaddress.IPv4Address(address)
     pid = app['State']['Pid']
-    firewall(pid, address)
+    namespace = os.readlink(f'/proc/{pid}/ns/net')
+    fd = os.open(f'/proc/{pid}/ns/net', os.O_RDONLY)
+    try:
+        if os.readlink(f'/proc/self/fd/{fd}') != namespace:
+            raise RuntimeError('Namespace changed before isolation')
+        firewall(pid, address, fd)
+    finally:
+        os.close(fd)
+    current = inspect(app['Id'])
+    if not current['State']['Running'] or current['State']['Pid'] != pid or os.readlink(f'/proc/{pid}/ns/net') != namespace:
+        raise RuntimeError('Container changed during isolation')
     directory = args.permit_directory
+    for ancestor in directory.parents:
+        info = ancestor.stat()
+        if ancestor.is_symlink() or info.st_uid != 0 or info.st_mode & 0o022:
+            raise RuntimeError('Trusted root-owned permit ancestors required')
     if directory.is_symlink():
         raise RuntimeError('Symlink permit directory refused')
     directory.mkdir(parents=True, exist_ok=True, mode=0o755)
     if not args.ci and (directory.stat().st_uid != 0 or directory.stat().st_mode & 0o022):
         raise RuntimeError('Permit directory must be administrator-owned and not writable by others')
-    permit = {'version': 1, 'policy': 'database-only', 'namespace': os.readlink(f'/proc/{pid}/ns/net'),
-              'bootId': Path('/proc/sys/kernel/random/boot_id').read_text().strip(), 'databaseAddress': address}
-    temporary = directory / 'permit.new'
-    # Refuse symlink files; this directory must be administrator-owned.
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
-    with os.fdopen(fd, 'w') as stream:
-        json.dump(permit, stream)
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.replace(temporary, directory / 'permit.json')
-    report.update(applied=True, databaseAddress=address, namespace=permit['namespace'],
+    boot = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+    generation = hashlib.sha256((app['Id'] + namespace + boot).encode()).hexdigest()
+    permit = {'version': 1, 'policy': 'database-only', 'namespace': namespace,
+              'bootId': boot, 'databaseAddress': address, 'containerId': app['Id'], 'generation': generation}
+    write_permit(directory, permit)
+    report.update(applied=True, container=app['Id'], generation=generation, databaseAddress=address, namespace=permit['namespace'],
                   ipv4Egress='database5432/dns/health/established-only', ipv6Egress='health/established-only')
     print(json.dumps(report))
 
