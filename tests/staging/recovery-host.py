@@ -161,6 +161,9 @@ http {{
         assert os.readlink(f'/proc/{relay_pid}/ns/net') == os.readlink(f"/proc/{inspect(identifier)['State']['Pid']}/ns/net")
         uid_line = next(l for l in Path(f'/proc/{relay_pid}/status').read_text().splitlines() if l.startswith('Uid:'))
         assert all(value == '1000' for value in uid_line.split()[1:])
+        status_lines = Path(f'/proc/{relay_pid}/status').read_text().splitlines()
+        assert all(value == '1000' for value in next(l for l in status_lines if l.startswith('Gid:')).split()[1:])
+        assert int(next(l for l in status_lines if l.startswith('CapEff:')).split()[1], 16) == 0
         record('relay permanently UID1000 and pinned to exact application namespace')
 
         stop_recovery()

@@ -31,7 +31,8 @@ def run(*args, check=True, pass_fds=()):
     # stderr may contain Docker environment arguments; never echo it on failure.
     p = subprocess.run(args, capture_output=True, text=True, timeout=30, pass_fds=pass_fds)
     if check and p.returncode:
-        raise RuntimeError('Staging operation failed: ' + args[0])
+        detail = ': ' + p.stderr.strip()[:300] if args[0] == 'nsenter' else ''
+        raise RuntimeError('Staging operation failed: ' + args[0] + detail)
     return p
 
 
@@ -124,8 +125,9 @@ def validate(app, db, args):
 
 def firewall(pid, database_address, namespace_fd):
     def rule(tool, *args, check=True):
-        return run('nsenter', '--net=/proc/self/fd/' + str(namespace_fd), '--', tool, '-w', *args,
-                   check=check, pass_fds=(namespace_fd,))
+        # The parent retains this descriptor; nsenter cannot close/reuse its own FD number.
+        return run('nsenter', '--net=/proc/' + str(os.getpid()) + '/fd/' + str(namespace_fd), '--', tool, '-w', *args,
+                   check=check)
     # Never enter the host namespace or any other container namespace.
     if pid <= 1 or os.readlink(f'/proc/{pid}/ns/net') == os.readlink('/proc/self/ns/net'):
         raise RuntimeError('Host network namespace refused')
@@ -259,7 +261,9 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except Exception:
+    except Exception as error:
         # Docker inspection includes runtime secrets. Do not dump exception arguments.
-        print(json.dumps({'event': 'staging_isolation_failed', 'details': 'Identity, mount, network or namespace policy validation failed'}), file=sys.stderr)
+        print(json.dumps({'event': 'staging_isolation_failed',
+                          'reason': str(error) if isinstance(error, RuntimeError) else type(error).__name__,
+                          'details': 'Identity, mount, network or namespace policy validation failed'}), file=sys.stderr)
         sys.exit(1)
