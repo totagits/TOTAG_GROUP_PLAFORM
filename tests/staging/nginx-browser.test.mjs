@@ -61,6 +61,23 @@ test('Chromium native forms, real Nginx Basic, secure cookie and separate JWT he
   assert.ok(cookie?.secure&&cookie.httpOnly);assert.equal(cookie.sameSite,'Strict');assert.ok(!cookie.domain.startsWith('.'));
   const result=await page.evaluate(async()=>{const s=await(await fetch('/api/staging/session')).json();return (await fetch('/api/staging/tasks',{headers:{'X-Codex-Access-Token':s.token}})).status});
   assert.equal(result,200);assert.ok(seen.some(r=>r.path==='/api/staging/tasks'&&r.token&&!r.authorization));
+  for(const role of ['finance_reviewer','hr_manager','catering_manager','employee','auditor']){
+   account.role=role;
+   const reviewContext=await browser.newContext({ignoreHTTPSErrors:true,httpCredentials:{username:'review',password:gate}});
+   try{
+    const reviewPage=await reviewContext.newPage();await reviewPage.goto(origin+'/staging/login');
+    await reviewPage.locator('[name=username]').fill(account.username);await reviewPage.locator('[name=password]').fill(password);
+    await Promise.all([reviewPage.waitForURL(origin+'/staging'),reviewPage.locator('button').click()]);
+    await reviewPage.waitForFunction(role=>document.querySelector('#identity').textContent.includes(role),role);
+    if(role==='auditor')assert.ok(await reviewPage.locator('#task-form').isHidden());
+    else{
+     assert.ok(await reviewPage.locator('#task-form').isVisible());
+     const options=await reviewPage.locator('#area option').evaluateAll(nodes=>nodes.map(n=>n.value));
+     const expected={finance_reviewer:['finance'],hr_manager:['hr'],catering_manager:['catering'],employee:['general','finance','hr','catering']}[role];
+     assert.deepEqual(options,expected);
+    }
+   }finally{await reviewContext.close()}
+  }
   for(const originHeader of ['null','https://totaggroup.com','https://evil.invalid']){
    const r=await context.request.post('https://127.0.0.1:'+port+'/staging/login',{headers:{Origin:originHeader},form:{username:account.username,password}});assert.equal(r.status(),403);
   }
