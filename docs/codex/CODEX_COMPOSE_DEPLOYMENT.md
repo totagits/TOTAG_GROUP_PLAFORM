@@ -1,3 +1,5 @@
+> Superseded for current operations by [host Nginx staging operations](NGINX_STAGING_OPERATIONS.md). Management has completed deployment960f9ac using host Nginx; do not apply the historical Traefik/Basic-label instructions below.
+
 # Coolify4.7.10 Compose compatibility correction
 
 This is a source/configuration correction only. Management performs the final Coolify configuration and manual deployment. No browser connection, live deployment, credential rotation, database migration or production/DeepSeek change is authorized by this runbook update.

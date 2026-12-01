@@ -22,3 +22,5 @@ Current staging operations: [autonomous procedure](AUTONOMOUS_STAGING_OPERATIONS
 Current compatibility correction: [Coolify4.7.10 Compose runbook](CODEX_COMPOSE_DEPLOYMENT.md). Reuses the existing application, initialized database, credentials and external networks. Management performs the final configuration manually; this source change does not deploy to Coolify.
 
 Compose compatibility implementation and executed verification: [milestone](COMPOSE_COMPATIBILITY_MILESTONE.md), source9f44009, hosted staging run46532810179 passed. No browser reconnection or live deployment was performed; final Coolify configuration remains manual.
+
+Current deployment architecture and origin correction: [host Nginx staging operations](NGINX_STAGING_OPERATIONS.md). Management reports960f9ac deployed and healthy. Earlier deployment-pending statements above are historical. Current code corrects native form Origin handling, keeps CSRF restrictions, and adds account inventory plus staging-only upstream/isolation recovery. Live account verification and private credential delivery require authenticated infrastructure access.

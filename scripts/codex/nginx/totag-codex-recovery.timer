@@ -1,0 +1,11 @@
+[Unit]
+Description=Check TOTAG Codex staging recovery after restarts and deployments
+
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=30s
+AccuracySec=1s
+Unit=totag-codex-recovery.service
+
+[Install]
+WantedBy=timers.target

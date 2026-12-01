@@ -1,0 +1,15 @@
+[Unit]
+Description=Recover existing TOTAG Codex staging upstream and namespace isolation
+After=docker.service nginx.service
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+ExecStart=/usr/bin/python3 /opt/totag-codex-staging/source/scripts/codex/refresh-staging-nginx.py --apply
+TimeoutStartSec=110
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/totag-codex-staging/nginx /opt/totag-codex-staging/isolation /var/log/nginx
+# The controller requires host /proc and network namespace access. No private network.

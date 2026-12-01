@@ -81,13 +81,11 @@ const app=JSON.parse(execFileSync('docker',['inspect',process.argv[2]],{encoding
 const labels=app.Config.Labels,uuid='jdgcokfvxgxdzfowwwelspet';
 assert.equal(labels['com.docker.compose.project'],uuid);assert.equal(labels['com.docker.compose.service'],'codex-app');
 assert.equal(labels['totag.codex.application'],uuid);assert.equal(labels['coolify.applicationUuid'],uuid);
-const encoded=fs.readFileSync(process.argv[3],'utf8').split('\n').find(l=>l.startsWith('CODEX_STAGING_BASIC_AUTH_USERS=')).split('=').slice(1).join('=');
-const expected=encoded.slice(1,-1);
-if(labels['traefik.http.middlewares.codex-'+uuid+'-basic.basicauth.users']!==expected)throw Error('Basic-auth hash altered; values withheld');
+assert.ok(!Object.keys(labels).some(k=>k.startsWith('traefik.')));
 assert.equal(app.Mounts.find(m=>m.Destination==='/app/isolation').RW,false);
 assert.equal(app.Config.User,'node');assert.deepEqual(app.HostConfig.CapDrop,['ALL']);
 assert.ok(!Object.values(app.NetworkSettings.Ports||{}).some(Boolean));
-console.log('Compose-generated identity, Basic hash, nonroot and read-only mount verified');
+console.log('Compose-generated identity, host Nginx ownership, nonroot and read-only mount verified');
 NODE
 if docker exec --user 0 "$app_container" sh -c 'touch /app/isolation/readwrite-probe' 2>/dev/null; then
  echo 'Read-only bind enforcement failed'; exit 1
@@ -121,7 +119,7 @@ docker exec "$app_container" node --input-type=module -e "const r=await fetch('h
 node --input-type=module - <<'NODE'
 import fs from 'node:fs';
 const p='staging-readiness-evidence.json',r=JSON.parse(fs.readFileSync(p,'utf8'));
-r.imageChecks=['Docker build','actual staging Compose config accepted','Compose-generated identity labels bound to original UUID','read-only bind denies writes even as container root','existing bcrypt hash preserved at runtime','missing permit keeps listener closed','nonroot default runtime','default entrypoint health200','same-proxy-bridge synthetic production stand-in blocked by namespace policy','repeat policy apply and restart recovery','invalid environment exits nonzero','stopped PostgreSQL readiness503/liveness200'];
+r.imageChecks=['Docker build','actual staging Compose config accepted','Compose-generated identity labels bound to original UUID','read-only bind denies writes even as container root','host Nginx exclusively owns the Basic gate','missing permit keeps listener closed','nonroot default runtime','default entrypoint health200','same-proxy-bridge synthetic production stand-in blocked by namespace policy','repeat policy apply and restart recovery','invalid environment exits nonzero','stopped PostgreSQL readiness503/liveness200'];
 r.source=process.env.CODEX_SOURCE_SHA;
 fs.writeFileSync(p,JSON.stringify(r,null,2)+'\n');
 console.log('STAGING_FINAL_EVIDENCE '+JSON.stringify(r));

@@ -19,7 +19,14 @@ jobs:
       - name: Validate environment contracts
         run: node --test tests/staging/config.test.mjs tests/staging/isolation.test.mjs tests/staging/compose.test.mjs
       - name: Validate Compose container identity rejection
-        run: python3 -m unittest discover -s tests/staging -p test_compose_identity.py -v
+        run: python3 -m unittest discover -s tests/staging -p 'test_*.py' -v
+      - name: Real Nginx and Chromium native form regression
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y nginx
+          npm install --prefix "$RUNNER_TEMP/codex-browser" --no-audit --no-fund playwright@1.56.1
+          node "$RUNNER_TEMP/codex-browser/node_modules/playwright/cli.js" install --with-deps chromium
+          CODEX_PLAYWRIGHT_MODULE="$RUNNER_TEMP/codex-browser/node_modules/playwright/index.mjs" node --test tests/staging/nginx-browser.test.mjs
       - name: Build and exercise isolated staging image and PostgreSQL16
         env:
           CODEX_SOURCE_SHA: ${{ github.sha }}

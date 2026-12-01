@@ -11,7 +11,7 @@ import bcrypt from'bcrypt';
 import jwt from'jsonwebtoken';
 import{config,roles}from'../../staging/config.mjs';
 import{migrate,poolFor,ready,files,migrationsDirectory}from'../../staging/database.mjs';
-import{provision}from'../../staging/admin.mjs';
+import{provision,accountStatus}from'../../staging/admin.mjs';
 import{createApp}from'../../staging/server.mjs';
 test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t=>{
  const checks=[];const check=(name,fn)=>t.test(name,async()=>{await fn();checks.push(name)});
@@ -65,6 +65,11 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
    const doc=JSON.parse(await readFile(credentialsFile,'utf8'));assert.equal(doc.accounts.length,roles.length);
    for(const a of doc.accounts){assert.ok(a.password.length>=40);const row=(await root.query('SELECT password_hash FROM codex_staging.accounts WHERE username=$1',[a.username])).rows[0];assert.notEqual(row.password_hash,a.password);assert.ok(await bcrypt.compare(a.password,row.password_hash))}
   });
+  await check('account inventory is read only and contains no verifier or credential',async()=>{
+   const result=await accountStatus(c);assert.equal(result.missing,0);assert.equal(result.accounts.length,6);
+   assert.ok(result.accounts.every(a=>a.present&&a.active&&a.roleMatches));
+   assert.ok(!JSON.stringify(result).includes('password'));
+  });
   await check('provisioning refuses overwrite and repeats without credential reset',async()=>{
    await assert.rejects(()=>provision(c,credentialsFile));
    const next='/app/run/repeat-'+randomUUID()+'.json';try{assert.equal((await provision(c,next)).created,0)}finally{await rm(next,{force:true})}
@@ -101,9 +106,20 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
    assert.equal((await request('/api/staging/tasks',{...admin,token:expired})).status,401);
   });
   await check('exact origin CORS and CSRF isolation',async()=>{
-   for(const origin of ['https://totaggroup.com','https://evil.totaggroup.com','https://totag-codex-staging.totaggroup.com.evil.invalid']){const r=await request('/api/staging/tasks',{...admin,origin});assert.equal(r.status,403);assert.equal(r.headers.get('access-control-allow-origin'),null)}
+   for(const origin of ['null','https://totaggroup.com','https://evil.totaggroup.com','https://totag-codex-staging.totaggroup.com.evil.invalid']){const r=await request('/api/staging/tasks',{...admin,origin});assert.equal(r.status,403);assert.equal(r.headers.get('access-control-allow-origin'),null)}
    assert.equal((await request('/api/staging/tasks',{...employee,origin:null,method:'POST',body:{title:'synthetic',area:'general'}})).status,403);
    const r=await request('/api/staging/tasks',admin);assert.equal(r.headers.get('access-control-allow-origin'),c.origin);
+  });
+  await check('all department managers enforce area and approval boundaries',async()=>{
+   for(const [role,area]of [['hr_manager','hr'],['catering_manager','catering']]){
+    const manager=sessions[role];
+    assert.equal((await request('/api/staging/tasks',{...manager,method:'POST',body:{title:'Wrong area',area:'finance'}})).status,403);
+    const created=await request('/api/staging/tasks',{...employee,method:'POST',body:{title:'Synthetic '+area,area}});assert.equal(created.status,201);const id=(await created.json()).id;
+    assert.equal((await request('/api/staging/tasks/'+id+'/submit',{...employee,method:'POST'})).status,200);
+    assert.equal((await request('/api/staging/tasks/'+id+'/approve',{...finance,method:'POST'})).status,403);
+    assert.equal((await request('/api/staging/tasks/'+id+'/approve',{...manager,method:'POST'})).status,200);
+    assert.equal((await request('/api/staging/audit',manager)).status,403);
+   }
   });
   let taskId;
   await check('persistent synthetic task and separation of approval duties',async()=>{

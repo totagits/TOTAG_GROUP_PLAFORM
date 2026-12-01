@@ -49,22 +49,6 @@ services:
       - coolify.managed=true
       - coolify.applicationUuid=jdgcokfvxgxdzfowwwelspet
       - coolify.type=application
-      - traefik.enable=true
-      - traefik.docker.network=coolify
-      - traefik.http.services.codex-jdgcokfvxgxdzfowwwelspet.loadbalancer.server.port=3000
-      - traefik.http.routers.http-0-jdgcokfvxgxdzfowwwelspet.entrypoints=http
-      - traefik.http.routers.http-0-jdgcokfvxgxdzfowwwelspet.rule=Host(`totag-codex-staging.totaggroup.com`)
-      - traefik.http.routers.http-0-jdgcokfvxgxdzfowwwelspet.service=codex-jdgcokfvxgxdzfowwwelspet
-      - traefik.http.routers.http-0-jdgcokfvxgxdzfowwwelspet.middlewares=codex-jdgcokfvxgxdzfowwwelspet-https
-      - traefik.http.middlewares.codex-jdgcokfvxgxdzfowwwelspet-https.redirectscheme.scheme=https
-      - traefik.http.routers.https-0-jdgcokfvxgxdzfowwwelspet.entrypoints=https
-      - traefik.http.routers.https-0-jdgcokfvxgxdzfowwwelspet.rule=Host(`totag-codex-staging.totaggroup.com`)
-      - traefik.http.routers.https-0-jdgcokfvxgxdzfowwwelspet.service=codex-jdgcokfvxgxdzfowwwelspet
-      - traefik.http.routers.https-0-jdgcokfvxgxdzfowwwelspet.tls=true
-      - traefik.http.routers.https-0-jdgcokfvxgxdzfowwwelspet.tls.certresolver=letsencrypt
-      - traefik.http.routers.https-0-jdgcokfvxgxdzfowwwelspet.middlewares=codex-jdgcokfvxgxdzfowwwelspet-basic
-      - traefik.http.middlewares.codex-jdgcokfvxgxdzfowwwelspet-basic.basicauth.users=${CODEX_STAGING_BASIC_AUTH_USERS:?Reuse the existing staging htpasswd username and bcrypt hash; never plaintext}
-      - traefik.http.middlewares.codex-jdgcokfvxgxdzfowwwelspet-basic.basicauth.removeheader=true
 
 networks:
   codex-data:

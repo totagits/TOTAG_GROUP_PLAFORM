@@ -49,19 +49,11 @@ test('actual Compose parser preserves restricted app, exact readonly bind and ex
  assert.equal(s.healthcheck.test.at(-1),'http://127.0.0.1:3000/health/ready');assert.equal(s.healthcheck.start_period,'2m0s');
 });
 
-test('existing bcrypt entry survives dollar signs without embedding plaintext or weakening HTTPS',()=>{
+test('host Nginx owns HTTPS and Basic; no duplicate verifier in container labels',()=>{
  const r=render();assert.equal(r.status,0);const labels=r.data.services['codex-app'].labels;
- const prefix='traefik.http.';
- // Config serialization escapes dollars for re-parsing; runtime equality is tested separately.
- assert.equal(labels[prefix+'middlewares.codex-'+uuid+'-basic.basicauth.users'].replaceAll('$$','$'),values.CODEX_STAGING_BASIC_AUTH_USERS);
- assert.equal(labels[prefix+'routers.https-0-'+uuid+'.middlewares'],'codex-'+uuid+'-basic');
- assert.equal(labels[prefix+'routers.https-0-'+uuid+'.tls'],'true');
- assert.equal(labels[prefix+'routers.https-0-'+uuid+'.tls.certresolver'],'letsencrypt');
- assert.equal(labels[prefix+'services.codex-'+uuid+'.loadbalancer.server.port'],'3000');
- assert.equal(labels[prefix+'routers.http-0-'+uuid+'.middlewares'],'codex-'+uuid+'-https');
- assert.equal(labels[prefix+'middlewares.codex-'+uuid+'-https.redirectscheme.scheme'],'https');
- assert.equal(labels['traefik.docker.network'],'coolify');
- const source=readFileSync(file,'utf8');assert.match(source,/labels:\s*\n\s*-/,'Coolify4.7.10 Raw parser requires list-form labels');assert.ok(!source.includes(values.JWT_SECRET));assert.ok(!source.includes(values.CODEX_STAGING_BASIC_AUTH_USERS));
+ assert.ok(!Object.keys(labels).some(k=>k.startsWith('traefik.')));
+ assert.ok(!Object.values(labels).some(v=>v.includes(values.CODEX_STAGING_BASIC_AUTH_USERS)));
+ assert.match(readFileSync(file,'utf8'),/labels:\s*\n\s*-/);
 });
-for(const key of ['DATABASE_URL','JWT_SECRET','CODEX_STAGING_BASIC_AUTH_USERS','APP_ENV'])
+for(const key of ['DATABASE_URL','JWT_SECRET','APP_ENV'])
  test('Compose fails closed when '+key+' is missing',()=>assert.notEqual(render({},[key]).status,0));

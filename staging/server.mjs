@@ -15,7 +15,9 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
  const dummyHash=await bcrypt.hash(randomBytes(32).toString('hex'),12);const attempts=new Map();
  const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
  app.use((req,res,next)=>{
-  res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Strict-Transport-Security':'max-age=31536000','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'none'; frame-ancestors 'none'"});
+  // no-referrer makes native form POST Origin opaque (null), including same-site login.
+  // Keep cross-origin referrers private while preserving exact-origin CSRF checks.
+  res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','X-Frame-Options':'DENY','Strict-Transport-Security':'max-age=31536000','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'none'; frame-ancestors 'none'"});
   if(req.headers.origin&&req.headers.origin!==c.origin)return res.status(403).json({error:'Origin denied'});
   if(req.headers.origin===c.origin)res.set({'Access-Control-Allow-Origin':c.origin,'Access-Control-Allow-Credentials':'true','Vary':'Origin','Access-Control-Allow-Headers':'Authorization, Content-Type, X-Codex-Access-Token','Access-Control-Allow-Methods':'GET, POST, OPTIONS'});
   if(req.method==='OPTIONS')return res.sendStatus(204);
