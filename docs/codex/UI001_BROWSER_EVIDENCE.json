@@ -1,0 +1,77 @@
+{
+  "source": "f924f458a2524b002bab62a135f0074b9dfdef94",
+  "passed": 41,
+  "checks": [
+    "staging_admin: cookie/JWT, area/audit permissions and quarantine preserved",
+    "staging_admin desktop: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "staging_admin tablet: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "staging_admin mobile: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "staging_admin narrow-mobile: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "staging_admin small-desktop: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "All-subsidiary navigation /cargo",
+    "All-subsidiary navigation /farm",
+    "All-subsidiary navigation /petroleum",
+    "All-subsidiary navigation /construction",
+    "All-subsidiary navigation /general-merchandise",
+    "All-subsidiary navigation /it-services",
+    "All-subsidiary navigation /catering",
+    "All-subsidiary navigation /stationery",
+    "All-subsidiary navigation /solar",
+    "staging_admin: native and SPA legacy sign-in links reuse review session",
+    "finance_reviewer: cookie/JWT, area/audit permissions and quarantine preserved",
+    "finance_reviewer desktop: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "finance_reviewer tablet: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "finance_reviewer mobile: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "finance_reviewer: native and SPA legacy sign-in links reuse review session",
+    "hr_manager: cookie/JWT, area/audit permissions and quarantine preserved",
+    "hr_manager desktop: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "hr_manager tablet: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "hr_manager mobile: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "hr_manager: native and SPA legacy sign-in links reuse review session",
+    "catering_manager: cookie/JWT, area/audit permissions and quarantine preserved",
+    "catering_manager desktop: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "catering_manager tablet: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "catering_manager mobile: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "catering_manager: native and SPA legacy sign-in links reuse review session",
+    "employee: cookie/JWT, area/audit permissions and quarantine preserved",
+    "employee desktop: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "employee tablet: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "employee mobile: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "employee: native and SPA legacy sign-in links reuse review session",
+    "auditor: cookie/JWT, area/audit permissions and quarantine preserved",
+    "auditor desktop: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "auditor tablet: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "auditor mobile: banner clear, navigation/subsidiary/portal clickable, session reused",
+    "auditor: native and SPA legacy sign-in links reuse review session"
+  ],
+  "roles": [
+    "staging_admin",
+    "finance_reviewer",
+    "hr_manager",
+    "catering_manager",
+    "employee",
+    "auditor"
+  ],
+  "viewports": [
+    {
+      "name": "desktop",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "tablet",
+      "width": 820,
+      "height": 1180
+    },
+    {
+      "name": "mobile",
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "applicationLogins": 6,
+  "scope": "Built website on loopback HTTPS through real Nginx Basic, six generated PostgreSQL16 review accounts; no live hosts or credentials",
+  "workflow": "https://github.com/totagits/TOTAG_GROUP_PLAFORM/actions/runs/46657645352",
+  "artifact": "https://github.com/totagits/TOTAG_GROUP_PLAFORM/actions/runs/46657645352/artifacts/15491139562",
+  "artifactSha256": "5d286ef4c292cfe3267be4faccd77c050e0a8ad97af593bafdb35acbcc571849"
+}
