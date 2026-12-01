@@ -1,0 +1,74 @@
+{
+  "sourceCommitAtRun": "68f33d0a43c2387de7dd8064ebd5dff41c2a599f",
+  "sourceWorkingTreeDirtyAtRun": false,
+  "workingTreeDirtyAfterChecks": true,
+  "node": "v24.22.3",
+  "results": [
+    {
+      "name": "engineering",
+      "status": "passed",
+      "exitCode": 0,
+      "spawnError": null,
+      "tests": {
+        "tests": 7,
+        "pass": 7,
+        "fail": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "name": "security-behavior",
+      "status": "passed",
+      "exitCode": 0,
+      "spawnError": null,
+      "tests": {
+        "tests": 75,
+        "pass": 75,
+        "fail": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "name": "frontend-build",
+      "status": "passed",
+      "exitCode": 0,
+      "spawnError": null
+    },
+    {
+      "name": "backend-build",
+      "status": "passed",
+      "exitCode": 0,
+      "spawnError": null
+    },
+    {
+      "name": "typecheck",
+      "status": "failed",
+      "exitCode": 2,
+      "spawnError": null,
+      "diagnostics": 282
+    },
+    {
+      "name": "security-static-enforcement",
+      "status": "failed",
+      "exitCode": 1,
+      "spawnError": null
+    },
+    {
+      "name": "database-migration-and-recovery",
+      "status": "passed",
+      "exitCode": 0,
+      "spawnError": null
+    }
+  ],
+  "totals": {
+    "passed": 5,
+    "failed": 2,
+    "blocked": 0,
+    "skipped": 0,
+    "not-executed": 0
+  },
+  "runId": 46561216342,
+  "jobId": 142348872935,
+  "url": "https://github.com/totagits/TOTAG_GROUP_PLAFORM/actions/runs/46561216342",
+  "conclusion": "failure"
+}
