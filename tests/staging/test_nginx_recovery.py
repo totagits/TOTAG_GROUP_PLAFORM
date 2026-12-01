@@ -119,7 +119,7 @@ class RecoveryTests(unittest.TestCase):
 
     def test_unhealthy_relay_never_routes(self):
         stack, events = self.pipeline(probe_error=RuntimeError('unhealthy'))
-        with stack:
+        with stack, patch.object(recovery.time, 'monotonic', side_effect=iter(range(0, 1000, 20))):
             with self.assertRaises(RuntimeError):
                 recovery.recover(True, 'www-data')
         self.assertNotIn('switch', events)

@@ -51,7 +51,14 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--instance', required=True)
+    parser.add_argument('--probe', action='store_true')
+    parser.add_argument('--generation')
     args = parser.parse_args()
+    if args.probe:
+        if os.geteuid() == 0 or not re.fullmatch('[a-f0-9]{64}', args.generation or ''):
+            raise RuntimeError('Nonroot Nginx worker probe required')
+        recovery.probe_socket(args.instance, args.generation)
+        return
     if os.geteuid() != 0 or not re.fullmatch('[a-f0-9]{32}', args.instance):
         raise RuntimeError('Root-owned staging relay instance required')
     state_file = recovery.ROOT / 'nginx' / ('relay-' + args.instance + '.json')

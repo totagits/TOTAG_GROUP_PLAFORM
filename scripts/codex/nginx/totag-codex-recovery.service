@@ -9,7 +9,10 @@ UMask=0077
 ExecStart=/usr/bin/python3 /opt/totag-codex-staging/source/scripts/codex/refresh-staging-nginx.py --apply
 TimeoutStartSec=180
 NoNewPrivileges=true
+LimitCORE=0
 ProtectHome=true
 ProtectSystem=strict
 ReadWritePaths=/opt/totag-codex-staging/nginx /opt/totag-codex-staging/isolation /var/log/nginx
+# Installer allows only the detected existing Nginx PID file in a staging-unit drop-in.
+# nginx -t/-T opens that file read/write even during config validation.
 # The controller requires host /proc and network namespace access. No private network.

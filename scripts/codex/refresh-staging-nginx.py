@@ -33,7 +33,7 @@ spec.loader.exec_module(isolation)
 def run(*args):
     result = subprocess.run(args, capture_output=True, text=True, timeout=40)
     if result.returncode:
-        raise RuntimeError('Staging recovery command failed')
+        raise RuntimeError('Staging recovery command failed: ' + args[0])
     return result.stdout
 
 
@@ -110,7 +110,7 @@ def nginx_workers():
     return workers
 
 
-def nginx_group_for():
+def nginx_identity_for():
     import grp
     import pwd
     dump = run('nginx', '-T')
@@ -119,7 +119,11 @@ def nginx_group_for():
         raise RuntimeError('Explicit nonroot Nginx worker identity required')
     if match[1] == 'root':
         raise RuntimeError('Nonroot Nginx workers required')
-    return match[2] or grp.getgrgid(pwd.getpwnam(match[1]).pw_gid).gr_name
+    return match[1], match[2] or grp.getgrgid(pwd.getpwnam(match[1]).pw_gid).gr_name
+
+
+def nginx_group_for():
+    return nginx_identity_for()[1]
 
 
 def target():
@@ -170,10 +174,14 @@ def start_relay(app, permit, nginx_group):
     state = {'snapshot': snapshot(app), 'generation': permit['generation'], 'nginxGroup': nginx_group, 'ci': CI_MODE}
     atomic_write(ROOT / 'nginx' / ('relay-' + instance + '.json'), json.dumps(state), mode=0o600)
     run('systemctl', 'start', 'totag-codex-relay@' + instance + '.service')
+    filename = relay_socket(instance)
+    if filename.exists() and stat.S_ISSOCK(filename.lstat().st_mode) and filename.lstat().st_uid == 0:
+        import grp
+        os.chown(filename, 0, grp.getgrnam(nginx_group).gr_gid)
     return instance
 
 
-def probe_relay(instance, generation):
+def probe_socket(instance, generation):
     # HTTP through the exact namespace-pinned Unix listener selected for Nginx.
     filename = relay_socket(instance)
     info = filename.lstat()
@@ -187,6 +195,16 @@ def probe_relay(instance, generation):
         reply.begin()
         if reply.status != 200 or reply.getheader('X-Codex-Isolation-Generation') != generation or json.loads(reply.read(4096)) != {'status': 'ready'}:
             raise RuntimeError('Current application readiness through relay required')
+
+
+def probe_relay(instance, generation):
+    # Probe with the actual Nginx worker's UID/GID, not privileged root access.
+    import grp
+    import pwd
+    user, group = nginx_identity_for()
+    run('setpriv', '--reuid=' + str(pwd.getpwnam(user).pw_uid), '--regid=' + str(grp.getgrnam(group).gr_gid),
+        '--clear-groups', '--', sys.executable, str(Path(__file__).with_name('staging-relay.py')),
+        '--probe', '--instance', instance, '--generation', generation)
 
 
 def config_blocks(source, kind):
@@ -284,12 +302,13 @@ def recover(apply=False, nginx_group=None):
         raise RuntimeError('Container changed during recovery')
     PHASE = 'start-relay'
     instance = start_relay(app, permit, nginx_group or nginx_group_for())
-    for attempt in range(30):
+    relay_deadline = time.monotonic() + 12
+    while True:
         try:
             probe_relay(instance, permit['generation'])
             break
         except Exception:
-            if attempt == 29:
+            if time.monotonic() >= relay_deadline:
                 raise RuntimeError('Namespace relay readiness failed')
             time.sleep(0.2)
     content = 'server unix:' + str(relay_socket(instance)) + '; # Codex staging only\n'
@@ -350,7 +369,8 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except Exception:
+    except Exception as error:
         print(json.dumps({'event': 'staging_nginx_recovery_failed',
-                          'phase': PHASE, 'details': 'Identity, isolation, readiness or Nginx validation failed; inspect staging runbook'}), file=sys.stderr)
+                          'phase': PHASE, 'reason': str(error) if isinstance(error, RuntimeError) else type(error).__name__,
+                          'details': 'Identity, isolation, readiness or Nginx validation failed; inspect staging runbook'}), file=sys.stderr)
         sys.exit(1)

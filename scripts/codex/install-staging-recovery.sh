@@ -17,6 +17,23 @@ systemctl stop totag-codex-recovery.timer totag-codex-recovery.service
 for unit in totag-codex-recovery.service totag-codex-recovery.timer totag-codex-relay@.service; do
  install -o root -g root -m 0644 "$root/source/scripts/codex/nginx/$unit" "/etc/systemd/system/$unit"
 done
+python3 - <<'PY'
+import pathlib,re,subprocess
+# Nginx test mode opens the PID file O_RDWR. Allow that exact existing file,
+# while retaining ProtectSystem=strict and avoiding a writable /run directory.
+subprocess.run(['systemctl','is-active','--quiet','nginx'],check=True)
+dump=subprocess.run(['nginx','-T'],capture_output=True,text=True,check=True).stdout
+match=re.search(r'^\s*pid\s+[\"\']?([^;\"\'\s]+)[\"\']?\s*;',dump,re.MULTILINE)
+path=pathlib.Path(match[1] if match else '/run/nginx.pid').resolve(strict=True)
+assert re.fullmatch(r'/[A-Za-z0-9_./-]+',str(path)) and path.is_file()
+for item in (path,*path.parents):
+    info=item.stat();assert info.st_uid==0 and not info.st_mode&0o022
+pid=subprocess.run(['systemctl','show','--property=MainPID','--value','nginx'],capture_output=True,text=True,check=True).stdout.strip()
+assert int(pid)>1 and path.read_text().strip()==pid
+directory=pathlib.Path('/etc/systemd/system/totag-codex-recovery.service.d')
+directory.mkdir(exist_ok=True,mode=0o755)
+file=directory/'nginx-pid.conf';file.write_text('[Service]\nReadWritePaths='+str(path)+'\n');file.chmod(0o644)
+PY
 systemctl daemon-reload
 systemd-analyze verify /etc/systemd/system/totag-codex-recovery.service /etc/systemd/system/totag-codex-relay@.service
 # Close the old IP-based route before any replacement can recycle its address.
