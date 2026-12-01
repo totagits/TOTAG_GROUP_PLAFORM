@@ -59,7 +59,9 @@ fs.writeFileSync('staging-readiness-evidence.json',JSON.stringify(report,null,2)
 NODE
 # Start the actual staging Compose definition using disposable external networks.
 # Only its image tag and host test directory differ; no additional Compose service.
-sudo install -d -o root -g root -m 0755 /opt/totag-codex-staging "$permitdir"
+# The disposable hosted runner's /opt is writable for tool installation; mirror
+# the trusted administrator-owned VPS ancestors before exercising the controller.
+sudo install -d -o root -g root -m 0755 /opt /opt/totag-codex-staging "$permitdir"
 docker network create --internal --label totag.codex.scope=staging totag-codex-staging-data >/dev/null
 node --input-type=module - "$composefile" "$image" "$permitdir" <<'NODE'
 import fs from 'node:fs';

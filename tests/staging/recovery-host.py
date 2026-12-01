@@ -219,7 +219,7 @@ http {{
         assert replacement != identifier
         result = run('systemctl', 'start', 'totag-codex-recovery.service', check=False)
         assert result.returncode != 0 and not RECEIPT.exists()
-        assert '127.0.0.1:9' in UPSTREAM.read_text()
+        assert 'unavailable.sock' in UPSTREAM.read_text()
         record('unexpected private-network member fails service and closes upstream without a stale success receipt')
         run('docker', 'rm', '-f', 'codex-reassignment-standin')
         start_timer()
@@ -230,7 +230,7 @@ http {{
         stop_recovery()
         run('docker', 'stop', 'codex-readiness-db')
         result = run('systemctl', 'start', 'totag-codex-recovery.service', check=False)
-        assert result.returncode != 0 and not RECEIPT.exists() and '127.0.0.1:9' in UPSTREAM.read_text()
+        assert result.returncode != 0 and not RECEIPT.exists() and 'unavailable.sock' in UPSTREAM.read_text()
         record('HTTP process with unavailable database cannot produce recovery success; readiness failure exits nonzero and closes Nginx')
         run('docker', 'start', 'codex-readiness-db')
         start_timer()

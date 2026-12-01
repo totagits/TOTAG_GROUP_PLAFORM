@@ -22,7 +22,7 @@ from types import SimpleNamespace
 
 ROOT = Path('/opt/totag-codex-staging')
 UPSTREAM = ROOT / 'nginx/upstream.conf'
-CLOSED = 'server 127.0.0.1:9; # Codex staging unavailable\n'
+CLOSED = 'server unix:/opt/totag-codex-staging/nginx/unavailable.sock; # Codex staging unavailable\n'
 CI_MODE = False
 PHASE = 'identity'
 spec = importlib.util.spec_from_file_location('codex_isolation', Path(__file__).with_name('isolate-staging.py'))
@@ -336,6 +336,8 @@ def main():
         receipt.unlink(missing_ok=True)
         try:
             report = recover(args.apply, args.nginx_group)
+            report['invocationId'] = os.environ.get('INVOCATION_ID')
+            report['verifiedAtUnixNs'] = time.time_ns()
             atomic_write(receipt, json.dumps(report), mode=0o600)
             print(json.dumps(report))
         except Exception:
