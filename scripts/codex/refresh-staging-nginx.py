@@ -12,6 +12,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import uuid
 from types import SimpleNamespace
 
 ROOT = Path('/opt/totag-codex-staging')
@@ -42,7 +43,7 @@ def secure_path(path):
 
 
 def atomic_write(path, content):
-    temporary = path.with_suffix('.new')
+    temporary = path.with_name(path.name + '.' + uuid.uuid4().hex + '.new')
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
     try:
         with os.fdopen(fd, 'w') as stream:
