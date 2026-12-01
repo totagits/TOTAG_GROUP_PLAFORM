@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import StagingNotice, { isCodexReview, useStagingHeaderLayout } from "./staging-notice";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,6 +30,9 @@ import {
 } from "lucide-react";
 
 export default function Header() {
+  const staging = isCodexReview();
+  const headerRef = useRef<HTMLElement>(null);
+  useStagingHeaderLayout(headerRef);
   const [location, setLocation] = useLocation();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -64,6 +68,19 @@ export default function Header() {
 
   const handleNavClick = (href: string) => {
     setIsMenuOpen(false);
+    if (staging && ["/admin-login", "/farm/login", "/catering/ops/login", "/saas"].includes(href)) {
+      window.location.assign("/staging");
+      return;
+    }
+    if (staging && href.startsWith("#") && href !== "#home" && href !== "#") {
+      const scroll = () => {
+        document.documentElement.style.setProperty("--codex-header-height", `${headerRef.current?.getBoundingClientRect().height ?? 0}px`);
+        document.querySelector(href)?.scrollIntoView({ behavior: "smooth" });
+      };
+      if (isSubPage) { setLocation("/"); window.setTimeout(scroll, 200); }
+      else requestAnimationFrame(() => requestAnimationFrame(scroll));
+      return;
+    }
     if (href === "/" || href === "/home" || href === "#home" || href === "#") {
       window.dispatchEvent(new CustomEvent("totag-play-intro"));
     }
@@ -94,18 +111,20 @@ export default function Header() {
 
   return (
     <header
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
+      ref={headerRef}
+      data-codex-corporate-header={staging ? "true" : undefined}
+      className={`${staging ? "sticky" : "fixed"} top-0 left-0 right-0 z-50 transition-all duration-300 ${
         isScrolled
           ? "bg-slate-950/90 backdrop-blur-xl shadow-2xl border-b border-white/10 py-2.5 text-white"
           : "bg-slate-950/75 backdrop-blur-lg border-b border-white/10 py-3 text-white"
       }`}
     >
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8">
+      <div data-codex-nav-bar className="container mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between">
           
           {/* Brand Logo & Back Button */}
           <div className="flex items-center space-x-3 sm:space-x-4">
-            <div 
+            <button type="button" aria-label="TOTAG corporate homepage" data-codex-brand
               onClick={handleGoHome}
               className="flex items-center space-x-3 group cursor-pointer py-1"
             >
@@ -115,7 +134,7 @@ export default function Header() {
                 className="h-12 sm:h-14 w-auto object-contain hover:scale-105 transition-transform duration-200 bg-white/90 p-1 rounded-xl shadow-md" 
               />
               <div className="flex flex-col justify-center">
-                <span className="text-base sm:text-lg font-black tracking-tight text-white leading-none">
+                <span data-codex-brand-name className="text-base sm:text-lg font-black tracking-tight text-white leading-none">
                   <span className="text-emerald-400">TOTAG</span>{" "}
                   <span className="text-sky-400">Group</span>{" "}
                   <span className="text-xs font-bold text-amber-400 block sm:inline">of Companies Ltd</span>
@@ -124,7 +143,7 @@ export default function Header() {
                   Innovating Tomorrow, Empowering Today
                 </span>
               </div>
-            </div>
+            </button>
 
             {/* Prominent Back Button on Subsidiary Pages */}
             {isSubPage && (
@@ -141,7 +160,7 @@ export default function Header() {
           </div>
 
           {/* Desktop Nav */}
-          <nav className="hidden lg:flex items-center space-x-1.5 font-bold text-xs text-slate-200">
+          <nav aria-label="Corporate navigation" className={`${staging ? "hidden xl:flex" : "hidden lg:flex"} items-center space-x-1.5 font-bold text-xs text-slate-200`}>
             <button
               onClick={() => handleNavClick("#home")}
               className="px-3 py-2 rounded-lg hover:text-emerald-400 hover:bg-white/10 transition-all cursor-pointer"
@@ -207,7 +226,7 @@ export default function Header() {
           </nav>
 
           {/* DEDICATED PORTAL-RESTRICTED AUTH ACTIONS */}
-          <div className="hidden lg:flex items-center space-x-3">
+          <div className={`${staging ? "hidden xl:flex" : "hidden lg:flex"} items-center space-x-3`}>
             {location.startsWith("/farm") ? (
               // Dedicated FARM Staff Login
               <button 
@@ -215,7 +234,7 @@ export default function Header() {
                 className="bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 text-xs font-black rounded-xl px-4 py-2 shadow-lg cursor-pointer transition-all flex items-center space-x-1.5"
               >
                 <Wheat className="w-3.5 h-3.5" />
-                <span>FARM Staff Portal</span>
+                <span>{staging ? "FARM review workspace" : "FARM Staff Portal"}</span>
               </button>
             ) : location.startsWith("/catering") ? (
               // Dedicated TOCEPS Operations Portal
@@ -224,7 +243,7 @@ export default function Header() {
                 className="bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white text-xs font-black rounded-xl px-4 py-2 shadow-lg cursor-pointer transition-all flex items-center space-x-1.5"
               >
                 <ChefHat className="w-3.5 h-3.5" />
-                <span>Catering Operations Login</span>
+                <span>{staging ? "Catering review workspace" : "Catering Operations Login"}</span>
               </button>
             ) : location.startsWith("/it-services") || location.startsWith("/saas") ? (
               // Dedicated IT & SaaS Console
@@ -233,7 +252,7 @@ export default function Header() {
                 className="bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-400 hover:to-indigo-500 text-white text-xs font-black rounded-xl px-4 py-2 shadow-lg cursor-pointer transition-all flex items-center space-x-1.5"
               >
                 <Laptop className="w-3.5 h-3.5" />
-                <span>IT & SaaS Console</span>
+                <span>{staging ? "IT & SaaS review workspace" : "IT & SaaS Console"}</span>
               </button>
             ) : (
               // Main Public Corporate Login (Direct Admin Login - No Multi-Portal Clutter)
@@ -242,14 +261,17 @@ export default function Header() {
                 className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black rounded-xl px-4 py-2 shadow-lg cursor-pointer transition-all flex items-center space-x-1.5"
               >
                 <LogIn className="w-3.5 h-3.5" />
-                <span>Corporate Staff Login</span>
+                <span>{staging ? "Corporate review workspace" : "Corporate Staff Login"}</span>
               </button>
             )}
           </div>
 
           {/* Mobile Menu Button */}
-          <div className="lg:hidden flex items-center space-x-2">
+          <div className={`${staging ? "xl:hidden" : "lg:hidden"} flex items-center space-x-2`}>
             <button
+              aria-label={isMenuOpen ? "Close corporate menu" : "Open corporate menu"}
+              aria-expanded={isMenuOpen}
+              aria-controls="corporate-mobile-menu"
               onClick={() => setIsMenuOpen(!isMenuOpen)}
               className="p-2 rounded-lg text-slate-200 hover:bg-white/10"
             >
@@ -260,9 +282,10 @@ export default function Header() {
         </div>
       </div>
 
+      <StagingNotice />
       {/* Mobile Drawer */}
       {isMenuOpen && (
-        <div className="lg:hidden bg-slate-950/95 backdrop-blur-2xl border-b border-white/10 px-4 py-6 space-y-4 shadow-2xl text-white">
+        <div id="corporate-mobile-menu" data-codex-mobile-menu className={`${staging ? "xl:hidden" : "lg:hidden"} bg-slate-950/95 backdrop-blur-2xl border-b border-white/10 px-4 py-6 space-y-4 shadow-2xl text-white`}>
           <div className="flex flex-col space-y-2 font-bold text-sm">
             {isSubPage && (
               <button onClick={handleGoHome} className="text-left px-4 py-2.5 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center space-x-2">
@@ -290,16 +313,16 @@ export default function Header() {
             {location.startsWith("/farm") ? (
               <button onClick={() => handleNavClick("/farm/login")} className="w-full mt-4 bg-emerald-500 text-slate-950 font-black text-xs py-3 rounded-xl flex items-center justify-center space-x-1.5">
                 <Wheat className="w-4 h-4" />
-                <span>FARM Staff Portal</span>
+                <span>{staging ? "FARM review workspace" : "FARM Staff Portal"}</span>
               </button>
             ) : location.startsWith("/catering") ? (
               <button onClick={() => handleNavClick("/catering/ops/login")} className="w-full mt-4 bg-rose-500 text-white font-black text-xs py-3 rounded-xl flex items-center justify-center space-x-1.5">
                 <ChefHat className="w-4 h-4" />
-                <span>Catering Operations Login</span>
+                <span>{staging ? "Catering review workspace" : "Catering Operations Login"}</span>
               </button>
             ) : (
               <button onClick={() => handleNavClick("/admin-login")} className="w-full mt-4 bg-emerald-500 text-slate-950 font-black text-xs py-3 rounded-xl">
-                Corporate Staff Login
+                {staging ? "Corporate review workspace" : "Corporate Staff Login"}
               </button>
             )}
           </div>

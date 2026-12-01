@@ -1,0 +1,133 @@
+// Actual built corporate website, PostgreSQL16, six generated accounts and Nginx.
+// Disposable GitHub runner only. Browser domain is reserved; all traffic is loopback.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,readFile,writeFile,mkdir,rm} from 'node:fs/promises';
+import {spawn,spawnSync} from 'node:child_process';
+import {randomBytes,randomUUID} from 'node:crypto';
+import http from 'node:http';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+import pg from 'pg';
+import {migrate,poolFor} from '../../staging/database.mjs';
+import {provision} from '../../staging/admin.mjs';
+import {roles} from '../../staging/config.mjs';
+import {createApp} from '../../staging/server.mjs';
+
+test('UI001: responsive banner, corporate/subsidiary navigation and six role workspaces',{timeout:240000},async()=>{
+ assert.equal(process.env.GITHUB_ACTIONS,'true','Disposable runner required');
+ const bootstrap=new URL(process.env.CODEX_UI_BOOTSTRAP_URL);
+ assert.equal(bootstrap.hostname,'127.0.0.1');assert.equal(bootstrap.pathname,'/totag_codex_staging');
+ const {chromium}=await import(pathToFileURL(process.env.CODEX_PLAYWRIGHT_MODULE));
+ const directory=await mkdtemp(path.join(os.tmpdir(),'codex-navigation-'));
+ const credentialsFile='/app/run/navigation-'+randomUUID()+'.json';
+ const output='test-results/staging-navigation';await mkdir(output,{recursive:true});
+ const root=new pg.Pool({connectionString:bootstrap.href});let pool,server,nginx,browser;let logins=0;
+ const checks=[];const record=name=>{checks.push(name);console.log('NAVIGATION_CHECK '+name)};
+ const secret=()=>randomBytes(48).toString('hex');
+ try{
+  const dsns={};
+  for(const role of ['codex_staging_app','codex_staging_migrator']){
+   const password=secret();const {rows:[row]}=await root.query("SELECT format('CREATE ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS',$1::text,$2::text) AS sql",[role,password]);await root.query(row.sql);
+   const dsn=new URL(bootstrap);dsn.username=role;dsn.password=password;dsns[role]=dsn.href;
+  }
+  await root.query('REVOKE ALL ON DATABASE totag_codex_staging FROM PUBLIC; GRANT CONNECT ON DATABASE totag_codex_staging TO codex_staging_app,codex_staging_migrator; GRANT CREATE ON DATABASE totag_codex_staging TO codex_staging_migrator; REVOKE CREATE ON SCHEMA public FROM PUBLIC; GRANT USAGE,CREATE ON SCHEMA public TO codex_staging_migrator');
+  await migrate(dsns.codex_staging_migrator);
+  const c={database:dsns.codex_staging_app,secret:secret(),ttl:900};
+  await provision(c,credentialsFile);const accounts=JSON.parse(await readFile(credentialsFile,'utf8')).accounts;assert.equal(accounts.length,6);
+  pool=poolFor(c.database);
+  const identities=(await pool.query('SELECT id,username,role FROM codex_staging.accounts')).rows;
+  const employee=identities.find(a=>a.role==='employee');const submitted={};
+  for(const area of ['finance','hr','catering']){const id=randomUUID();submitted[area]=id;await pool.query("INSERT INTO codex_staging.review_tasks(id,owner_id,area,title,status) VALUES($1,$2,$3,$4,'submitted')",[id,employee.id,area,'Synthetic '+area+' review'])}
+  const listener=net.createServer();await new Promise(r=>listener.listen(0,'127.0.0.1',r));const port=listener.address().port;await new Promise(r=>listener.close(r));
+  const origin='https://codex-navigation.invalid:'+port;
+  const app=await createApp({...c,origin},pool);
+  server=http.createServer((req,res)=>{if(req.method==='POST'&&req.url==='/staging/login')logins++;app(req,res)});await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  const command=(name,args,input)=>{const r=spawnSync(name,args,{input,encoding:'utf8'});assert.equal(r.status,0,name+' fixture setup failed; output withheld');return r.stdout.trim()};
+  const gate=secret();const verifier=command('openssl',['passwd','-apr1','-stdin'],gate+'\n');
+  await writeFile(directory+'/htpasswd','review:'+verifier+'\n',{mode:0o600});
+  command('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',directory+'/key.pem','-out',directory+'/cert.pem','-days','1','-subj','/CN=codex-navigation.invalid']);
+  await writeFile(directory+'/upstream.conf','server 127.0.0.1:'+server.address().port+';\n');
+  await writeFile(directory+'/location.conf',await readFile('scripts/codex/nginx/staging-location.conf','utf8'));
+  await writeFile(directory+'/nginx.conf',`pid ${directory}/nginx.pid; error_log ${directory}/error.log; events {} http { access_log off; client_body_temp_path ${directory}/body; proxy_temp_path ${directory}/proxy; upstream totag_codex_staging { include ${directory}/upstream.conf; } server { listen 127.0.0.1:${port} ssl; server_name codex-navigation.invalid; ssl_certificate ${directory}/cert.pem; ssl_certificate_key ${directory}/key.pem; auth_basic "Synthetic review"; auth_basic_user_file ${directory}/htpasswd; location / { include ${directory}/location.conf; } } }`);
+  command('nginx',['-t','-p',directory+'/','-c',directory+'/nginx.conf']);
+  nginx=spawn('nginx',['-p',directory+'/','-c',directory+'/nginx.conf','-g','daemon off;'],{stdio:'ignore'});
+  await new Promise((resolve,reject)=>{let n=0;const probe=()=>{const s=net.connect(port,'127.0.0.1',()=>{s.destroy();resolve()});s.on('error',()=>{s.destroy();if(++n>50)reject(Error('Fixture unavailable'));else setTimeout(probe,100)})};probe()});
+  browser=await chromium.launch({headless:true,args:['--no-proxy-server','--host-resolver-rules=MAP codex-navigation.invalid 127.0.0.1']});
+  const anonymous=await browser.newContext({ignoreHTTPSErrors:true});assert.equal((await anonymous.request.get('https://127.0.0.1:'+port+'/')).status(),401);await anonymous.close();
+  const viewports=[{name:'desktop',width:1440,height:900},{name:'tablet',width:820,height:1180},{name:'mobile',width:390,height:844}];
+  const subsidiaries=[['TOTAG Cargo Handling','/cargo'],['TOTAG FARM','/farm'],['TOTAG Petroleum Services','/petroleum'],['TOTAG General Construction','/construction'],['TOTAG General Merchandise','/general-merchandise'],['TOTAG IT Services & SaaS','/it-services'],['TOTAG Catering & Event Planning Services (TOCEPS)','/catering'],['TOTAG Stationery Supplies','/stationery'],['TOTAG Solar Smart Power','/solar']];
+  async function hit(locator){
+   await locator.scrollIntoViewIfNeeded();
+   assert.ok(await locator.isVisible());
+   assert.ok(await locator.evaluate(el=>{const b=el.getBoundingClientRect();if(b.left<0||b.top<0||b.right>innerWidth+1||b.bottom>innerHeight+1)return false;return [[.25,.5],[.5,.5],[.75,.5]].every(([x,y])=>{const top=document.elementFromPoint(b.left+b.width*x,b.top+b.height*y);return top===el||el.contains(top)})}),'Navigation control is obstructed or outside viewport');
+  }
+  async function website(page){
+   await page.goto(origin+'/');await page.locator('[data-codex-corporate-header]').waitFor();
+   const intro=page.getByRole('button',{name:'Enter Site',exact:true});if(await intro.isVisible()){await intro.click();await intro.waitFor({state:'hidden'})}
+   await page.locator('[data-codex-fallback-notice]').waitFor({state:'detached'});
+  }
+  async function menu(page,viewport){
+   if(viewport.width<1280){await hit(page.getByRole('button',{name:'Open corporate menu',exact:true}));await page.getByRole('button',{name:'Open corporate menu',exact:true}).click();return page.locator('#corporate-mobile-menu')}
+   return page.getByRole('navigation',{name:'Corporate navigation'});
+  }
+  for(const [index,role]of roles.entries()){
+   const account=accounts.find(a=>a.role===role);
+   const context=await browser.newContext({ignoreHTTPSErrors:true,httpCredentials:{username:'review',password:gate},viewport:viewports[0],reducedMotion:'reduce'});
+   try{
+    const page=await context.newPage();await page.goto(origin+'/staging/login');await page.locator('[name=username]').fill(account.username);await page.locator('[name=password]').fill(account.password);
+    await Promise.all([page.waitForURL(origin+'/staging'),page.getByRole('button',{name:'Sign in',exact:true}).click()]);
+    await page.waitForFunction(role=>document.querySelector('#identity').textContent.includes(role),role);
+    const permission=await page.evaluate(async({role,submitted})=>{
+     const session=await(await fetch('/api/staging/session')).json();
+     const request=(path,method='GET',body)=>fetch('/api/staging/'+path,{method,headers:{'X-Codex-Access-Token':session.token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+     const area={finance_reviewer:'finance',hr_manager:'hr',catering_manager:'catering'}[role];
+     const results={role:session.user.role,audit:(await request('audit')).status,missingJwt:(await fetch('/api/staging/tasks')).status};
+     results.create=(await request('tasks','POST',{title:'Synthetic '+role,area:area||'general'})).status;
+     if(area){results.approve=(await request('tasks/'+submitted[area]+'/approve','POST')).status;results.foreign=(await request('tasks','POST',{title:'denied',area:area==='finance'?'hr':'finance'})).status}
+     results.quarantine=(await fetch('/api/payments/mobile-money',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status;
+     return results;
+    },{role,submitted});
+    assert.equal(permission.role,role);assert.equal(permission.audit,['staging_admin','auditor'].includes(role)?200:403);assert.equal(permission.missingJwt,401);assert.equal(permission.create,role==='auditor'?403:201);assert.equal(permission.quarantine,503);
+    if(permission.approve){assert.equal(permission.approve,200);assert.equal(permission.foreign,403)}
+    record(role+': cookie/JWT, area/audit permissions and quarantine preserved');
+    for(const viewport of role==='staging_admin'?[...viewports,{name:'narrow-mobile',width:320,height:568},{name:'small-desktop',width:1024,height:768}]:viewports){
+     await page.setViewportSize(viewport);await website(page);
+     const brand=page.getByRole('button',{name:'TOTAG corporate homepage',exact:true});await hit(brand);
+     const notice=page.getByRole('note',{name:'Codex staging notice'});assert.equal(await notice.count(),1);
+     const brandBox=await brand.boundingBox(),noticeBox=await notice.boundingBox();assert.ok(brandBox.y+brandBox.height<=noticeBox.y+1);
+     const navigation=await menu(page,viewport);for(const name of ['Home','About Us','Services','Contact'])await hit(navigation.getByRole('button',{name,exact:true}));
+     await navigation.getByRole('button',{name:'Services',exact:true}).click();
+     await page.waitForFunction(()=>scrollY>0);await hit(brand);
+     await page.evaluate(()=>scrollTo(0,0));
+     const navigation2=await menu(page,viewport);
+     const [name,href]=subsidiaries[index];
+     if(viewport.width>=1280){await hit(navigation2.getByRole('button',{name:'Subsidiaries',exact:true}));await navigation2.getByRole('button',{name:'Subsidiaries',exact:true}).click();await hit(page.getByRole('menuitem').filter({hasText:name}));await page.getByRole('menuitem').filter({hasText:name}).click()}
+     else{await hit(navigation2.getByRole('button',{name,exact:true}));await navigation2.getByRole('button',{name,exact:true}).click()}
+     await page.waitForFunction(href=>location.pathname===href,href);await hit(brand);
+     const portalRoot=viewport.width<1280?await menu(page,viewport):page.locator('[data-codex-corporate-header]');
+     const portal=portalRoot.getByRole('button',{name:/review workspace/i});await hit(portal);await portal.click();await page.waitForURL(origin+'/staging');
+     await page.waitForFunction(role=>document.querySelector('#identity').textContent.includes(role),role);
+     assert.equal(await page.locator('[name=password]').count(),0);
+     if(role==='staging_admin'){await website(page);await page.screenshot({path:output+'/'+viewport.name+'.png',fullPage:false})}
+     record(role+' '+viewport.name+': banner clear, navigation/subsidiary/portal clickable, session reused');
+    }
+    if(role==='staging_admin'){
+     await page.setViewportSize(viewports[0]);
+     for(const [name,href]of subsidiaries){await website(page);const nav=await menu(page,viewports[0]);await nav.getByRole('button',{name:'Subsidiaries',exact:true}).click();const item=page.getByRole('menuitem').filter({hasText:name});await hit(item);if(href==='/catering')await page.screenshot({path:output+'/desktop-dropdown.png'});await item.click();await page.waitForFunction(href=>location.pathname===href,href);await hit(page.getByRole('button',{name:'TOTAG corporate homepage',exact:true}));record('All-subsidiary navigation '+href)}
+    }
+    await page.goto(origin+'/#/admin-login');await page.waitForURL(origin+'/staging');
+    await page.goto(origin+'/farm/login');await page.waitForURL(origin+'/staging');
+    record(role+': native and SPA legacy sign-in links reuse review session');
+   }finally{await context.close()}
+  }
+  assert.equal(logins,6,'Navigation must not require duplicate application authentication');
+  const evidence={source:process.env.CODEX_SOURCE_SHA,passed:checks.length,checks,roles,viewports,applicationLogins:logins,scope:'Built website on loopback HTTPS through real Nginx Basic, six generated PostgreSQL16 review accounts; no live hosts or credentials'};
+  await writeFile(output+'/evidence.json',JSON.stringify(evidence,null,2)+'\n');console.log('STAGING_NAVIGATION_EVIDENCE '+JSON.stringify(evidence));
+ }finally{
+  if(browser)await browser.close();if(nginx&&nginx.exitCode===null){nginx.kill('SIGTERM');await new Promise(r=>nginx.once('exit',r))}
+  if(server){server.closeAllConnections();await new Promise(r=>server.close(r))}if(pool)await pool.end();await root.end();await rm(credentialsFile,{force:true});await rm(directory,{recursive:true,force:true});
+ }
+});

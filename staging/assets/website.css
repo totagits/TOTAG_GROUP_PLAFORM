@@ -1,0 +1,15 @@
+/* Loaded only by the restricted staging website. Corporate palette stays intact. */
+html[data-codex-staging="true"]{scroll-padding-top:var(--codex-header-height,150px)}
+[data-codex-staging="true"] [data-codex-corporate-header]{display:flex;flex-direction:column;max-height:100dvh}
+[data-codex-staging="true"] [data-codex-nav-bar]{flex-shrink:0}
+[data-codex-staging="true"] [data-codex-mobile-menu]{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+[data-codex-staging="true"] [data-codex-corporate-header]+main{padding-top:0}
+[data-codex-staging="true"] .codex-staging-notice{box-sizing:border-box;display:flex;flex-shrink:0;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;padding:8px 12px;margin-top:8px;border-top:1px solid #d0dbd4;background:#f3f6f4;color:#202a27;font:400 12px/1.4 system-ui,sans-serif;position:static;overflow-wrap:anywhere}
+[data-codex-staging="true"] .codex-staging-notice a{color:#164734;text-decoration:underline;font-weight:650;white-space:nowrap;padding:3px 2px}
+[data-codex-staging="true"] .codex-staging-notice a:focus-visible{outline:2px solid #164734;outline-offset:2px}
+[data-codex-staging="true"] [data-codex-brand]{min-width:0;text-align:left}
+@media(max-width:380px){
+ [data-codex-staging="true"] [data-codex-brand]{gap:8px}
+ [data-codex-staging="true"] [data-codex-brand] img{height:40px;flex-shrink:0}
+ [data-codex-staging="true"] [data-codex-brand-name]{font-size:12px}
+}

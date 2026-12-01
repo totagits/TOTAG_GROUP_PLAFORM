@@ -1,0 +1,51 @@
+name: Codex staging navigation acceptance
+on:
+  push:
+    branches: [codex/enterprise-platform]
+    paths:
+      - client/**
+      - staging/**
+      - tests/staging/navigation-browser.test.mjs
+      - .github/workflows/codex-staging-ui.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  navigation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic_ci_database_only
+          POSTGRES_DB: totag_codex_staging
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres -d totag_codex_staging" --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:staging
+      - name: Browser setup
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y nginx
+          npm install --prefix "$RUNNER_TEMP/codex-browser" --no-audit --no-fund playwright@1.56.1
+          node "$RUNNER_TEMP/codex-browser/node_modules/playwright/cli.js" install --with-deps chromium
+          sudo install -d -o "$(id -u)" -g "$(id -g)" -m 0700 /app/run
+      - name: Built website, six real review roles, responsive navigation and permission checks
+        env:
+          CODEX_PLAYWRIGHT_MODULE: ${{ runner.temp }}/codex-browser/node_modules/playwright/index.mjs
+          CODEX_UI_BOOTSTRAP_URL: postgresql://postgres:synthetic_ci_database_only@127.0.0.1:5432/totag_codex_staging
+          CODEX_SOURCE_SHA: ${{ github.sha }}
+        run: node --test tests/staging/navigation-browser.test.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: codex-staging-navigation
+          path: test-results/staging-navigation/
