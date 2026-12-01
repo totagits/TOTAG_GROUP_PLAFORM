@@ -14,6 +14,16 @@ Internet -> existing host Nginx HTTPS staging virtual host -> staging applicatio
 
 Keep the current staging certificate paths, HTTP301 and ACME challenge handling, Basic verifier file, and TLS listeners. Do not reissue a certificate or copy the verifier into Compose labels. Compose now retains identity labels only. Keep Coolify application UUID jdgcokfvxgxdzfowwwelspet, Raw Compose file docker-compose.codex-staging.yml, existing runtime variables/networks and manual deployment policy. Automatic deployment stays disabled.
 
+The origin-policy defect demonstrates why one application-image rollout is needed after verification. Use the existing Coolify application's manual deployment control on codex/enterprise-platform; do not create another application or database. Confirm the selected source includes verified implementation d0b3f6a60336bce7fbdc8988af11b95599a749ab (later evidence-only commits have the same runtime). Update the separate existing host source checkout for recovery scripts only after confirming it has no local modifications:
+
+```bash
+test -z "$(sudo git -C /opt/totag-codex-staging/source status --porcelain)" || exit 1
+sudo git -C /opt/totag-codex-staging/source fetch origin codex/enterprise-platform
+sudo git -C /opt/totag-codex-staging/source switch --detach d0b3f6a60336bce7fbdc8988af11b95599a749ab
+```
+
+If the clean-tree check fails, preserve those changes and stop this checkout update; never reset/clean them. This operation does not deploy an image or modify database credentials. Apply the following staging-only Nginx integration once, then the reconciliation timer handles subsequent namespace/IP changes.
+
 Once, in the existing staging Nginx configuration only, define this upstream at http context (outside server):
 
 ```nginx

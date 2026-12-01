@@ -1,5 +1,7 @@
 # TOTAG Enterprise Platform — Codex Edition
 
+Current verified staging work: [Nginx origin correction and recovery milestone](NGINX_ORIGIN_MILESTONE.md), implementation d0b3f6a, [passing CI](https://github.com/totagits/TOTAG_GROUP_PLAFORM/actions/runs/46551571301). Management's deployment960f9ac is preserved. [Current host Nginx operations](NGINX_STAGING_OPERATIONS.md) supersedes earlier proxy/deployment-pending instructions. Live account inventory, credential delivery and corrected-image rollout require authenticated infrastructure access.
+
 The independent branch is published at https://github.com/totagits/TOTAG_GROUP_PLAFORM/tree/codex/enterprise-platform. Original assessment `ee67867`, source milestone `2f8eb82`, all subsequent commits and retained recovery bundles are preserved. All remote updates use the official GitHub connector on this branch without force. The obsolete developer service is not used.
 
 | Source milestone | Executed security / engineering tests | Builds | PostgreSQL evidence | Remaining release gates |
