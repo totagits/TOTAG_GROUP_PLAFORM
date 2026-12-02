@@ -121,6 +121,40 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
      for(const [name,href]of subsidiaries){await website(page);const nav=await menu(page,viewports[0]);await nav.getByRole('button',{name:'Subsidiaries',exact:true}).click();const item=page.getByRole('menuitem').filter({hasText:name});await hit(item);if(href==='/catering')await page.screenshot({path:output+'/desktop-dropdown.png'});await item.click();await page.waitForFunction(href=>location.pathname===href,href);await hit(page.getByRole('button',{name:'TOTAG corporate homepage',exact:true}));record('All-subsidiary navigation '+href)}
     }
     if(role==='staging_admin'){
+     await website(page);
+     assert.equal(await page.locator('video[autoplay]').count(),0);
+     await page.route('**/videos/totag-brand-story.mp4',route=>route.abort());
+     try{
+      await page.getByRole('button',{name:/Replay Opening/i}).click();
+      await page.getByRole('button',{name:'Enter Site',exact:true}).waitFor({state:'hidden'});
+      await hit(page.getByRole('button',{name:'TOTAG corporate homepage',exact:true}));
+     }finally{await page.unroute('**/videos/totag-brand-story.mp4')}
+     record('FA01 homepage: optional intro and video failure recovery');
+     for(const viewport of viewports){
+      await page.setViewportSize(viewport);
+      for(const [name,href] of subsidiaries){
+       await page.goto(origin+href);
+       await hit(page.getByRole('button',{name:'TOTAG corporate homepage',exact:true}));
+       await page.screenshot({path:output+'/all-'+href.slice(1)+'-'+viewport.name+'.png'});
+       record('FA01 '+href+' '+viewport.name+': public page rendered');
+      }
+     }
+     await page.evaluate(()=>localStorage.setItem('totagAdmin',JSON.stringify({role:'admin',username:'synthetic'})));
+     try{
+      await page.goto(origin+'/solar');
+      await page.getByText('Legacy staff console disabled. Use the authorized review workspace.',{exact:true}).waitFor();
+      assert.equal(await page.getByText('Staff Console Active',{exact:false}).count(),0);
+      assert.equal(await page.getByRole('button',{name:/Staff Back-Office Login|Access 9 Back-Office Modules/i}).count(),0);
+      assert.equal(await page.getByRole('tab',{name:/CRM Leads/i}).count(),0);
+      record('FA01 Solar: forged legacy storage does not unlock staff console');
+     }finally{await page.evaluate(()=>localStorage.removeItem('totagAdmin'))}
+     await page.goto(origin+'/petroleum');
+     await page.getByText('Demo data · no live sync',{exact:true}).waitFor();
+     assert.equal(await page.getByText('Depot Live Sync Active',{exact:true}).count(),0);
+     record('FA01 Petroleum: synthetic telemetry explicitly labeled');
+     await page.waitForTimeout(3200);
+     assert.equal(await page.getByText('Hello! 👋 How may I assist you today?',{exact:true}).count(),0);
+     record('FA01 unsolicited chatbot greeting absent');
      // Dedicated media checks use the same isolated HTTPS fixture and real built pages.
      for(const viewport of viewports){
       await page.setViewportSize(viewport);
@@ -171,6 +205,11 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
        record('FA01 '+href+': failed local image falls back safely');
       }
      }finally{await page.unroute('**/images/fa01/**')}
+     const retry=page.getByRole('button',{name:'Retry photographs',exact:true});
+     await retry.click();
+     await page.waitForFunction(()=>{const h=document.querySelector('[aria-roledescription="carousel"]');const i=h?.querySelector('img');return !!i&&i.complete&&i.naturalWidth>0&&h.textContent.includes('third-party photograph')});
+     record('FA01 Merchandise: retry after interrupted asset delivery restores photograph');
+
 
     }
     await page.goto(origin+'/#/admin-login');await page.waitForURL(origin+'/staging');
