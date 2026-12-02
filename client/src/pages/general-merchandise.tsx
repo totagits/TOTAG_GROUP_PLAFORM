@@ -472,7 +472,7 @@ export default function GeneralMerchandisePage() {
         badge="TOTAG Subsidiary • Wholesale & Retail Distribution"
         titleHighlight="General Merchandise"
         subtitle="Leading wholesale and retail distributor across West Africa, providing FMCG goods, industrial supplies, multi-outlet management, and nationwide supply chain logistics."
-        slides={[]}
+        slides={[{ url: "/images/fa01/warehouse-goods.jpg", caption: "Illustrative warehouse distribution operations — third-party photograph" }]}
         stats={[
           { label: "Active SKUs", value: "14,500+" },
           { label: "Retail Outlets", value: "24 Locations" },
