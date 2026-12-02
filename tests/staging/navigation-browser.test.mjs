@@ -152,13 +152,26 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
       assert.equal(await hero.getByRole('button',{name:'Next photo',exact:true}).count(),0);
       record('FA01 Catering: all image requests fail safely without misleading caption');
      }finally{await page.unroute('**/images/catering/**')}
-     for(const href of ['/petroleum','/it-services','/general-merchandise']){
-      await page.goto(origin+href);
-      const hero=page.locator('[aria-roledescription="carousel"]').first();
-      await hero.waitFor();assert.equal(await hero.locator('img').count(),0);
-      assert.ok((await hero.textContent()).includes('Photograph unavailable'));
-      record('FA01 '+href+': neutral interim hero without unrelated photograph');
+     for(const viewport of viewports){
+      await page.setViewportSize(viewport);
+      for(const [href,file] of [['/petroleum','fuel-storage.jpg'],['/it-services','server-racks.jpg'],['/general-merchandise','warehouse-goods.jpg']]){
+       await page.goto(origin+href);
+       const hero=page.locator('[aria-roledescription="carousel"]').first();
+       await hero.waitFor();
+       await page.waitForFunction(file=>{const h=document.querySelector('[aria-roledescription="carousel"]');const i=h?.querySelector('img');return !!i&&i.getAttribute('src')==='/images/fa01/'+file&&i.complete&&i.naturalWidth>0&&h.textContent.includes('third-party photograph')},file);
+       await hero.screenshot({path:output+'/media-'+href.slice(1)+'-'+viewport.name+'.png'});
+       record('FA01 '+href+' '+viewport.name+': approved local image decoded and illustrative caption visible');
+      }
      }
+     await page.route('**/images/fa01/**',route=>route.abort());
+     try{
+      for(const href of ['/petroleum','/it-services','/general-merchandise']){
+       await page.goto(origin+href);
+       await page.waitForFunction(()=>{const h=document.querySelector('[aria-roledescription="carousel"]');return !!h&&!h.querySelector('img')&&h.textContent.includes('Photograph unavailable')&&!h.textContent.includes('third-party photograph')});
+       record('FA01 '+href+': failed local image falls back safely');
+      }
+     }finally{await page.unroute('**/images/fa01/**')}
+
     }
     await page.goto(origin+'/#/admin-login');await page.waitForURL(origin+'/staging');
     await page.goto(origin+'/farm/login');await page.waitForURL(origin+'/staging');
