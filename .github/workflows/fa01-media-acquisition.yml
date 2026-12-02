@@ -12,6 +12,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
+      - name: Install isolated image validation dependency
+        run: |
+          python3 -m venv "$RUNNER_TEMP/fa01-media-venv"
+          "$RUNNER_TEMP/fa01-media-venv/bin/python" -m pip install --disable-pip-version-check Pillow==12.2.0
+          echo "$RUNNER_TEMP/fa01-media-venv/bin" >> "$GITHUB_PATH"
       - name: Download fixed approved sources and validate JPEGs
         shell: bash
         run: |
@@ -25,7 +30,7 @@ jobs:
           acquire 'https://upload.wikimedia.org/wikipedia/commons/d/dc/Kerosene_Storage_Tank.jpg' fuel-storage.jpg
           acquire 'https://upload.wikimedia.org/wikipedia/commons/5/51/Front_of_server_racks_at_NERSC.jpg' server-racks.jpg
           acquire 'https://upload.wikimedia.org/wikipedia/commons/c/c7/Warehouse_goods.jpg' warehouse-goods.jpg
-          python3 - <<'PY'
+          python - <<'PY'
           from PIL import Image
           from pathlib import Path
           for p in Path('.').glob('*.jpg'):
