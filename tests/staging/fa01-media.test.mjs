@@ -29,3 +29,17 @@ test('FA01: no unrelated Solar photograph in Cargo or Construction',async()=>{
  for(const page of ['cargo','construction']) assert.ok(!(await read('client/src/pages/'+page+'.tsx')).includes('/images/hero/solar-rooftop-team.jpg'));
  assert.ok((await read('client/src/pages/cargo.tsx')).includes('No evidence was attached.'));
 });
+
+import {createHash} from 'node:crypto';
+test('FA01: installed illustrative photos match approved original checksums in source and build',async()=>{
+ const expected=[['petroleum','fuel-storage.jpg','229ed96c6354427bbcc2cf439349be71bc6535a3042ac20228b2eb94a31c0674'],['it-services','server-racks.jpg','5555cef940402c6e2f7e61236af44c620acb7a906febdf67a613ad178b33ed0e'],['general-merchandise','warehouse-goods.jpg','520e9b9ddb6ed2c4d6e9d86712c647116e25108ec40d44d6163875fd0d5f3150']];
+ for(const [page,file,sha] of expected){
+  const source=await read('client/src/pages/'+page+'.tsx');
+  assert.ok(source.includes('/images/fa01/'+file));assert.ok(source.includes('third-party photograph'));
+  for(const dir of ['client/public','dist/public']){
+   const bytes=await readFile(dir+'/images/fa01/'+file);
+   assert.equal(createHash('sha256').update(bytes).digest('hex'),sha,file+' '+dir);
+   assert.equal(bytes[0],255);assert.equal(bytes[1],216);
+  }
+ }
+});
