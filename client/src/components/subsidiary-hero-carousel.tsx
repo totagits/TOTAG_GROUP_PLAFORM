@@ -53,7 +53,7 @@ export default function SubsidiaryHeroCarousel({
   const [loadedImages, setLoadedImages] = useState<Set<string>>(new Set());
   const reducedMotion = useReducedMotion();
   // Only local public assets are eligible for the hero. No remote fallback.
-  const availableSlides = slides.filter(slide => /^\/images\/[a-zA-Z0-9_./%()-]+$/.test(slide.url) && !slide.url.split("/").includes("..") && !failedImages.has(slide.url));
+  const availableSlides = slides.filter(slide => /^\/images\/[a-zA-Z0-9_./()-]+$/.test(slide.url) && !slide.url.split("/").includes("..") && !failedImages.has(slide.url));
   const count = availableSlides.length;
   const activeIndex = count ? currentIndex % count : 0;
   const currentSlide = availableSlides[activeIndex];
@@ -77,19 +77,6 @@ export default function SubsidiaryHeroCarousel({
     if (action.href && /^(?:\/(?!\/)|#)/.test(action.href)) return <Button asChild size="lg" className={className}><a href={action.href}>{content}</a></Button>;
     return null;
   };
-
-  return () => clearInterval(interval);
-  }, [slides.length]);
-
-  const handleNext = () => {
-    setCurrentIndex((prev) => (prev + 1) % slides.length);
-  };
-
-  const handlePrev = () => {
-    setCurrentIndex((prev) => (prev - 1 + slides.length) % slides.length);
-  };
-
-  const currentSlide = slides[currentIndex] || slides[0];
 
   return (
     <div className="pt-24 sm:pt-28 pb-4 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -166,7 +153,7 @@ export default function SubsidiaryHeroCarousel({
           <div className="flex flex-wrap items-center gap-2">
             {!reducedMotion && <button type="button" onClick={() => setPlaying(value => !value)} className="rounded-lg px-3 min-h-11 bg-white/10 focus-visible:ring-2 focus-visible:ring-emerald-400">{playing ? "Pause" : "Play"} slideshow</button>}
             <button type="button" onClick={() => selectSlide(activeIndex - 1)} aria-label="Previous photo" className="min-h-11 min-w-11 rounded-full bg-white/10 focus-visible:ring-2 focus-visible:ring-emerald-400"><ChevronLeft className="w-5 h-5 mx-auto" aria-hidden="true" /></button>
-            {availableSlides.map((slide, index) => (
+            {availableSlides.map((_, index) => (
               <button key={index} type="button" onClick={() => selectSlide(index)} aria-label={"Go to slide " + (index + 1)} aria-current={activeIndex === index ? "true" : undefined} className="min-w-11 min-h-11 rounded-full focus-visible:ring-2 focus-visible:ring-emerald-400 flex items-center justify-center"><span className={activeIndex === index ? "w-5 h-2 rounded-full bg-emerald-400" : "w-2 h-2 rounded-full bg-white/50"} /></button>
             ))}
             <button type="button" onClick={() => selectSlide(activeIndex + 1)} aria-label="Next photo" className="min-h-11 min-w-11 rounded-full bg-white/10 focus-visible:ring-2 focus-visible:ring-emerald-400"><ChevronRight className="w-5 h-5 mx-auto" aria-hidden="true" /></button>
