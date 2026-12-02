@@ -78,11 +78,7 @@ export default function VoiceChatWidget() {
     }
     sessionIdRef.current = sId;
 
-    // Automatic floating welcome pill popup after 3 seconds
-    const timer = setTimeout(() => {
-      setShowAutoPill(true);
-    }, 3000);
-    return () => clearTimeout(timer);
+    // Keep the assistant launcher available without unsolicited overlays.
   }, []);
 
   const [messages, setMessages] = useState<Message[]>([
