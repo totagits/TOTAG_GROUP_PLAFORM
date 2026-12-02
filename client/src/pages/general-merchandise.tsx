@@ -472,11 +472,7 @@ export default function GeneralMerchandisePage() {
         badge="TOTAG Subsidiary • Wholesale & Retail Distribution"
         titleHighlight="General Merchandise"
         subtitle="Leading wholesale and retail distributor across West Africa, providing FMCG goods, industrial supplies, multi-outlet management, and nationwide supply chain logistics."
-        slides={[
-          { url: "/images/hero/farm-rice-harvest.jpg", caption: "TOTAG Wholesale Central Distribution Depot" },
-          { url: "/images/hero/farm-rice-harvest.jpg", caption: "Multi-Outlet Retail Merchandise Distribution" },
-          { url: "/images/hero/farm-rice-harvest.jpg", caption: "Bulk Consumer & Industrial Goods Inventory" }
-        ]}
+        slides={[]}
         stats={[
           { label: "Active SKUs", value: "14,500+" },
           { label: "Retail Outlets", value: "24 Locations" },
