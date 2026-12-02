@@ -1,0 +1,43 @@
+name: FA01 approved media acquisition
+on:
+  push:
+    branches: [chatgpt/fa-01-media-content]
+    paths: [.github/workflows/fa01-media-acquisition.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acquire:
+    if: github.ref == 'refs/heads/chatgpt/fa-01-media-content'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Download fixed approved sources and validate JPEGs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p media-package/client/public/images/fa01
+          cd media-package/client/public/images/fa01
+          acquire() {
+            curl --fail --silent --show-error --proto '=https' --max-time 60 --max-filesize 10000000 --retry 2 -A 'TOTAGMediaAcquisition/1.0 (https://totaggroup.com)' "$1" -o "$2"
+            test "$(file --brief --mime-type "$2")" = image/jpeg
+          }
+          acquire 'https://upload.wikimedia.org/wikipedia/commons/d/dc/Kerosene_Storage_Tank.jpg' fuel-storage.jpg
+          acquire 'https://upload.wikimedia.org/wikipedia/commons/5/51/Front_of_server_racks_at_NERSC.jpg' server-racks.jpg
+          acquire 'https://upload.wikimedia.org/wikipedia/commons/c/c7/Warehouse_goods.jpg' warehouse-goods.jpg
+          python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          for p in Path('.').glob('*.jpg'):
+              with Image.open(p) as im:
+                  assert im.format == 'JPEG'
+                  assert im.width >= 960 and im.height >= 540
+                  im.load()
+                  print(p.name, im.size)
+          PY
+          sha256sum *.jpg > SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fa01-approved-media
+          path: media-package/
+          if-no-files-found: error
