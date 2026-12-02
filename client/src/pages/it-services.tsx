@@ -306,7 +306,7 @@ export default function ITServicesPortal() {
           badge="TOTAG Subsidiary • Managed IT Services & 14 FIMS/HRMIS SaaS Modules"
           titleHighlight="IT Services & SaaS Platform"
           subtitle="Empowering digital transformation with 14 modular enterprise SaaS solutions ($35-$75/mo), custom software engineering, cybersecurity, and cloud infrastructure."
-          slides={[]}
+          slides={[{ url: "/images/fa01/server-racks.jpg", caption: "Illustrative data center server infrastructure — third-party photograph" }]}
           stats={[
             { label: "SaaS Modules", value: "14 Suite" },
             { label: "Platform Uptime", value: "99.99%" },
