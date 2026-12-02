@@ -18,3 +18,6 @@ Independent branch: chatgpt/fa-01-media-content
 ## Outstanding acceptance
 Replacement photos for Petroleum, IT, Merchandise, Construction, Stationery and model-specific Solar products have not been acquired or installed. Management authorized suitable media categories, not ownership or licensing claims. Existing neutral fallback remains. Actual image provenance, remaining corporate claims, complete media inventory and final defect resolution remain open.
 No merge, deployment, production or live database changes authorized. FA-01 is not closed.
+
+## Superseding media installation checkpoint
+Three approved JPEGs uploaded and linked. Run 46950454949 at bda664c passed 60 browser checkpoints; run 46950045587 at bb5eb6a passed including source/build checksum verification. Readiness runs 46950454937, 46950045625 and 46949883623 report overall success. Earlier outstanding statements above describe historical checkpoints, not current installation status. See FA01_DEFECT_RESOLUTION_REPORT.md for remaining deferrals and approval gates. No deployment authorized.
