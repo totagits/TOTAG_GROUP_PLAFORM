@@ -1,7 +1,7 @@
 name: Codex staging readiness
 on:
   push:
-    branches: [codex/enterprise-platform, chatgpt/fa-01-media-content]
+    branches: [codex/enterprise-platform, chatgpt/fa-01-media-content, chatgpt/fa-01-live-corrections]
   workflow_dispatch:
 permissions:
   contents: read
