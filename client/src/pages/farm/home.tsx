@@ -695,7 +695,7 @@ export default function FarmHome() {
                     <span className="text-3xl font-black text-teal-600 dark:text-teal-400">98%</span>
                     <span className="text-xs font-bold text-slate-500">Chemical Free</span>
                   </div>
-                  <span className="text-[10px] text-slate-400 block">USDA Organic Certified</span>
+                  <span className="text-[10px] text-slate-400 block">Organic certification not verified</span>
                 </Card>
               </div>
 
@@ -821,7 +821,7 @@ export default function FarmHome() {
                       <Award className="w-6 h-6 text-amber-500" />
                       <div>
                         <h3 className="text-xl font-bold">Regulatory & Compliance Vault</h3>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">Publicly verifiable international certificates</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">Certification status pending documentary verification</p>
                       </div>
                     </div>
                   </div>
@@ -831,22 +831,22 @@ export default function FarmHome() {
                       <div className="flex items-center space-x-3">
                         <ShieldCheck className="w-5 h-5 text-emerald-500" />
                         <div>
-                          <span className="font-bold text-slate-900 dark:text-white block">GlobalG.A.P. Certified Farm</span>
-                          <span className="text-[10px] text-slate-400">Good Agricultural Practices • Cert #GAP-99402</span>
+                          <span className="font-bold text-slate-900 dark:text-white block">GlobalG.A.P. certification</span>
+                          <span className="text-[10px] text-slate-400">Supporting certificate not verified</span>
                         </div>
                       </div>
-                      <Badge className="bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[10px]">VERIFIED</Badge>
+                      <Badge className="bg-slate-500/20 text-slate-600 dark:text-slate-300 text-[10px]">UNVERIFIED</Badge>
                     </div>
 
                     <div className="p-3 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-white/10 flex items-center justify-between text-xs">
                       <div className="flex items-center space-x-3">
                         <Leaf className="w-5 h-5 text-emerald-500" />
                         <div>
-                          <span className="font-bold text-slate-900 dark:text-white block">USDA Organic Accreditation</span>
-                          <span className="text-[10px] text-slate-400">Pesticide & Chemical-Free • Cert #ORG-2026</span>
+                          <span className="font-bold text-slate-900 dark:text-white block">USDA Organic certification</span>
+                          <span className="text-[10px] text-slate-400">Supporting certificate not verified</span>
                         </div>
                       </div>
-                      <Badge className="bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[10px]">VERIFIED</Badge>
+                      <Badge className="bg-slate-500/20 text-slate-600 dark:text-slate-300 text-[10px]">UNVERIFIED</Badge>
                     </div>
 
                     <div className="p-3 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-white/10 flex items-center justify-between text-xs">
@@ -854,10 +854,10 @@ export default function FarmHome() {
                         <CheckCircle2 className="w-5 h-5 text-sky-500" />
                         <div>
                           <span className="font-bold text-slate-900 dark:text-white block">ISO 22000 / HACCP Food Safety</span>
-                          <span className="text-[10px] text-slate-400">Agro-Processing & Milling Safety Standard</span>
+                          <span className="text-[10px] text-slate-400">Supporting certificate not verified</span>
                         </div>
                       </div>
-                      <Badge className="bg-sky-500/20 text-sky-600 dark:text-sky-400 text-[10px]">VERIFIED</Badge>
+                      <Badge className="bg-slate-500/20 text-slate-600 dark:text-slate-300 text-[10px]">UNVERIFIED</Badge>
                     </div>
                   </div>
                 </Card>
