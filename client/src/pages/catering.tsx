@@ -1,3 +1,4 @@
+import LocalMediaImage from "@/components/local-media-image";
 import { getApiUrl } from "@/lib/config";
 import SubsidiaryHeroCarousel from "@/components/subsidiary-hero-carousel";
 import Header from "@/components/header";
@@ -477,7 +478,7 @@ export default function CateringPage() {
                   onClick={() => window.open(item.img, '_blank')}
                   className="group relative overflow-hidden rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-950 aspect-video cursor-pointer shadow-md hover:shadow-2xl transition-all"
                 >
-                  <img 
+                  <LocalMediaImage 
                     src={item.img} 
                     alt={item.title}
                     className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
@@ -1150,7 +1151,7 @@ export default function CateringPage() {
                 >
                   <Card className="hover:shadow-lg transition-shadow overflow-hidden">
                     <div className="h-48 overflow-hidden">
-                      <img src={item.src} alt={item.title} className="w-full h-full object-cover hover:scale-105 transition-transform duration-300" />
+                      <LocalMediaImage src={item.src} alt={item.title} className="w-full h-full object-cover hover:scale-105 transition-transform duration-300" />
                     </div>
                     <CardContent className="p-4">
                       <h3 className="text-lg font-semibold mb-1">{item.title}</h3>
