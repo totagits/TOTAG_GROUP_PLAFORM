@@ -1,3 +1,4 @@
+import LocalMediaImage from "@/components/local-media-image";
 import { getApiUrl } from "@/lib/config";
 import SubsidiaryHeroCarousel from "@/components/subsidiary-hero-carousel";
 import { useState, useRef, useEffect } from "react";
@@ -1336,10 +1337,7 @@ export default function CargoPage() {
     type: "DAMAGED_CARTON",
     description: "Crushed outer packaging with seal breach upon unloading at berth 1."
   });
-  const [attachedPhotos, setAttachedPhotos] = useState<Array<{ id: string; name: string; url: string }>>([
-    { id: "IMG-01", name: "damaged_carton_berth1.jpg", url: "/images/hero/solar-rooftop-team.jpg" },
-    { id: "IMG-02", name: "seal_breach_inspection.jpg", url: "/images/hero/solar-rooftop-team.jpg" }
-  ]);
+  const [attachedPhotos, setAttachedPhotos] = useState<Array<{ id: string; name: string; url: string }>>([]);
 
   // 13. OPENAPI LIVE CONSOLE STATE
   const [apiEndpoint, setApiEndpoint] = useState("/tracking/020-12345675");
@@ -1670,10 +1668,7 @@ export default function CargoPage() {
   };
 
   const handleAddPhoto = () => {
-    const photoId = `IMG-${Date.now().toString().slice(-4)}`;
-    const newPhoto = { id: photoId, name: `warehouse_photo_${photoId}.jpg`, url: "/images/hero/solar-rooftop-team.jpg" };
-    setAttachedPhotos([...attachedPhotos, newPhoto]);
-    toast({ title: "Photo Evidence Attached", description: `Added ${newPhoto.name}` });
+    toast({ title: "Photo capture unavailable", description: "No evidence was attached. Verified photo capture requires a future operational workflow.", variant: "destructive" });
   };
 
   const handleRemovePhoto = (id: string) => {
@@ -1823,7 +1818,7 @@ export default function CargoPage() {
                       onClick={() => window.open(item.img, '_blank')}
                       className="group relative overflow-hidden rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-950 aspect-video cursor-pointer shadow-md hover:shadow-2xl transition-all"
                     >
-                      <img 
+                      <LocalMediaImage 
                         src={item.img} 
                         alt={item.title}
                         className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
@@ -3619,16 +3614,16 @@ export default function CargoPage() {
                         className="border-2 border-dashed border-rose-500/40 hover:border-rose-500 bg-rose-500/5 p-4 rounded-2xl text-center flex flex-col items-center justify-center cursor-pointer transition-all hover:scale-[1.02] min-h-[110px]"
                       >
                         <Camera className="w-6 h-6 text-rose-500 mb-1" />
-                        <span className="text-xs font-bold text-slate-900 dark:text-white">Snap / Attach Photo</span>
-                        <span className="text-[10px] text-slate-500 dark:text-slate-500">Click to add evidence</span>
+                        <span className="text-xs font-bold text-slate-900 dark:text-white">Photo capture unavailable</span>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-500">No verified upload workflow</span>
                       </div>
 
                       {attachedPhotos.map((photo) => (
                         <div key={photo.id} className="relative group bg-slate-100 dark:bg-slate-950 rounded-2xl border border-slate-300 dark:border-white/10 p-2 flex items-center space-x-3 overflow-hidden min-h-[110px]">
-                          <img src={photo.url} alt={photo.name} className="w-14 h-14 rounded-xl object-cover border border-white/20 flex-shrink-0" />
+                          <LocalMediaImage src={photo.url} alt={photo.name} className="w-14 h-14 rounded-xl object-cover border border-white/20 flex-shrink-0" />
                           <div className="flex-1 min-w-0">
                             <span className="text-xs font-bold text-slate-900 dark:text-white block truncate">{photo.name}</span>
-                            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono block">GPS + Time Logged</span>
+                            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono block">Location and time unverified</span>
                           </div>
                           <button 
                             type="button" 
