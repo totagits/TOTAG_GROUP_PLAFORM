@@ -118,15 +118,15 @@ export default function PetroleumPage() {
                 <div>
                   <CardTitle className="text-2xl font-bold flex items-center gap-2 text-white">
                     <Gauge className="w-6 h-6 text-amber-400" />
-                    <span>Freeport Terminal Bulk Fuel Storage Telemetry</span>
+                    <span>Illustrative Bulk Fuel Storage Dashboard</span>
                   </CardTitle>
                   <CardDescription className="text-slate-300 mt-1">
-                    Live operational telemetry showing tank storage levels, fuel temperature, and API gravity quality metrics.
+                    Synthetic demonstration values only — not connected to live tanks or sensors.
                   </CardDescription>
                 </div>
                 <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-semibold border border-emerald-500/30">
-                  <Activity className="w-3.5 h-3.5 animate-pulse" />
-                  <span>Depot Live Sync Active</span>
+                  <Activity className="w-3.5 h-3.5 " />
+                  <span>Demo data · no live sync</span>
                 </div>
               </div>
             </CardHeader>
