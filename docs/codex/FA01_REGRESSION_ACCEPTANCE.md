@@ -11,9 +11,9 @@ Independent branch: chatgpt/fa-01-media-content
 - Artifact: codex-staging-navigation (15627262120).
 
 ## Additional verification
-- Commit 3a4cca6985470351e706d8f725f0975756714593 adds dedicated Catering/Solar image decode, next/previous, reduced-motion and failure-fallback checks; run 46921688175 was in progress when inspected.
+- Commit 3a4cca6985470351e706d8f725f0975756714593 adds dedicated Catering/Solar image decode, next/previous, reduced-motion and failure-fallback checks; [Run 46921688175](https://github.com/totagits/TOTAG_GROUP_PLAFORM/actions/runs/46921688175) completed successfully: 51 browser checkpoints (41 previous plus 10 dedicated media checks), three focused media tests, successful build. Catering and Solar actual image decode, next and keyboard previous, reduced motion passed at desktop/tablet/mobile; forced Catering image failure passed; neutral Petroleum, IT and Merchandise heroes passed.
 - Commit c1411214ad43621df8f951f7254e0b7a9003ceca enables the existing isolated staging readiness workflow for this branch.
-- Neither pending workflow is accepted until its final result is retrieved.
+- Staging readiness [run 46921946630](https://github.com/totagits/TOTAG_GROUP_PLAFORM/actions/runs/46921946630) at f8b3e44 was in progress when inspected. No final readiness acceptance yet.
 
 ## Outstanding acceptance
 Replacement photos for Petroleum, IT, Merchandise, Construction, Stationery and model-specific Solar products have not been acquired or installed. Management authorized suitable media categories, not ownership or licensing claims. Existing neutral fallback remains. Actual image provenance, remaining corporate claims, complete media inventory and final defect resolution remain open.
