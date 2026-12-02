@@ -1,3 +1,4 @@
+import LocalMediaImage from "@/components/local-media-image";
 import { useToast } from "@/hooks/use-toast";
 import SubsidiaryHeroCarousel from "@/components/subsidiary-hero-carousel";
 import { useState, useEffect } from "react";
@@ -1276,7 +1277,7 @@ const [custSurveyForm, setCustSurveyForm] = useState({
     
     const photos = item.photos && item.photos.length > 0 
       ? item.photos 
-      : [{ url: item.image || "/images/pv/jinko-550w-tiger-pro.png", caption: `${name} Official Render` }];
+      : [{ url: item.image || "", caption: `${name} — product image pending verification` }];
 
     const features = item.features || [
       "Colorful Touch LCD display with multi-language user-friendly graphical interface",
@@ -1696,7 +1697,7 @@ const [custSurveyForm, setCustSurveyForm] = useState({
                   onClick={() => window.open(item.img, '_blank')}
                   className="group relative overflow-hidden rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-950 aspect-video cursor-pointer shadow-md hover:shadow-2xl transition-all"
                 >
-                  <img 
+                  <LocalMediaImage 
                     src={item.img} 
                     alt={item.title}
                     className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
@@ -3230,12 +3231,12 @@ const [custSurveyForm, setCustSurveyForm] = useState({
                   {[
                     { title: "Senior Engineer & Dual Deye", img: "/images/solar/solar_engineer_deye_inverter.jpg", tag: "Power Room NOC" },
                     { title: "Deye Hybrid Power Room", img: "/images/solar/solar_deye_inverter_room.jpg", tag: "Lithium Bank & AC/DC" },
-                    { title: "Rooftop Commercial PV", img: "/images/solar/solar_worker_green_roof.jpg", tag: "Green Metal Roof Mount" },
-                    { title: "Residential Array Mount", img: "/images/solar/solar_worker_blue_roof.jpg", tag: "Blue Metallic Roof" },
-                    { title: "PV Module Engineers", img: "/images/solar/solar_workers_blue_roof_angle2.jpg", tag: "High-Efficiency PV" },
+                    { title: "Rooftop Commercial PV", img: "/images/solar/solar_roof_installation_green.jpg", tag: "Green Metal Roof Mount" },
+                    { title: "Residential Array Mount", img: "/images/solar/solar_roof_installation_blue.jpg", tag: "Blue Metallic Roof" },
+                    { title: "PV Module Engineers", img: "/images/solar/solar_techs_mounting_panels.jpg", tag: "High-Efficiency PV" },
                   ].map((item, idx) => (
                     <div key={idx} className="group relative rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-950 aspect-[4/3] shadow-md hover:scale-[1.02] transition-transform">
-                      <img src={item.img} alt={item.title} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
+                      <LocalMediaImage src={item.img} alt={item.title} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
                       <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent flex flex-col justify-end p-3.5">
                         <span className="text-[10px] text-amber-400 font-extrabold uppercase tracking-wider">{item.tag}</span>
                         <h4 className="text-white font-bold text-xs">{item.title}</h4>
@@ -3356,7 +3357,7 @@ const [custSurveyForm, setCustSurveyForm] = useState({
                           <div className="flex items-start gap-3 pt-2">
                             {/* Product Render Image */}
                             <div className="w-1/2 h-44 flex items-center justify-center p-1 relative">
-                              <img
+                              <LocalMediaImage
                                 src={item.image}
                                 alt={item.seriesCode}
                                 className="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-300 drop-shadow-md"
@@ -3526,7 +3527,7 @@ const [custSurveyForm, setCustSurveyForm] = useState({
                                 }}
                                 className="relative h-16 rounded-xl overflow-hidden border border-slate-200 group"
                               >
-                                <img src={photo.url} alt={photo.caption} className="w-full h-full object-cover group-hover:scale-110 transition-transform" />
+                                <LocalMediaImage src={photo.url} alt={photo.caption} className="w-full h-full object-cover group-hover:scale-110 transition-transform" />
                               </button>
                             ))}
                           </div>
@@ -4924,7 +4925,7 @@ const [custSurveyForm, setCustSurveyForm] = useState({
                 {/* Left: HD Photo Showcase & Multi-Angle Carousel */}
                 <div className="lg:col-span-6 space-y-4">
                   <div className="relative h-72 sm:h-96 rounded-3xl overflow-hidden border-2 border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-900 flex items-center justify-center p-4">
-                    <img 
+                    <LocalMediaImage 
                       src={prod.photos[activePhotoIdx]?.url || prod.image} 
                       alt={prod.photos[activePhotoIdx]?.caption || prod.name} 
                       className="w-full h-full object-contain"
@@ -4954,7 +4955,7 @@ const [custSurveyForm, setCustSurveyForm] = useState({
                               : 'border-slate-200 dark:border-white/10 opacity-70 hover:opacity-100'
                           }`}
                         >
-                          <img src={photo.url} alt={photo.caption} className="w-full h-full object-contain" />
+                          <LocalMediaImage src={photo.url} alt={photo.caption} className="w-full h-full object-contain" />
                         </button>
                       ))}
                     </div>
@@ -5350,7 +5351,7 @@ const [custSurveyForm, setCustSurveyForm] = useState({
 
           {/* Main Expanded Image Viewport */}
           <div className="flex-1 w-full max-w-6xl flex items-center justify-center overflow-auto p-4 my-2 scrollbar-thin">
-            <img 
+            <LocalMediaImage 
               src={expandDatasheetImg} 
               alt="Expanded Datasheet" 
               style={{ transform: `scale(${zoomScale})`, transition: 'transform 0.2s ease-out' }}
