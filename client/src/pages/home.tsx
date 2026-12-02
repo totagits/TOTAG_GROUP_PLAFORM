@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Volume2, VolumeX, ArrowRight, Play } from "lucide-react";
 
 export default function Home() {
-  const [showIntro, setShowIntro] = useState(true);
+  const [showIntro, setShowIntro] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -59,6 +59,7 @@ export default function Home() {
               muted={isMuted}
               playsInline
               onEnded={() => setShowIntro(false)}
+              onError={() => setShowIntro(false)}
               className="w-full h-full object-cover"
             />
 
