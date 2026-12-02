@@ -101,11 +101,7 @@ export default function PetroleumPage() {
             badge="TOTAG Subsidiary • Bulk Fuel Distribution & Marine Bunkering"
             titleHighlight="Petroleum Services"
             subtitle="Industrial bulk fuel distribution, high-capacity terminal tank depot storage, GPS-tracked tanker logistics, and offshore marine vessel bunkering across Liberia."
-            slides={[
-              { url: "/images/hero/pylontech-us5000-battery.png", caption: "TOTAG Central Fuel Terminal & Storage Tanks" },
-              { url: "/images/hero/pylontech-us5000-battery.png", caption: "Heavy AGO & PMS Bulk Tanker Delivery" },
-              { url: "/images/hero/pylontech-us5000-battery.png", caption: "Offshore Bunkering & Marine Fuel Transshipment" }
-            ]}
+            slides={[]}
             stats={[
               { label: "Depot Capacity", value: "15M Liters" },
               { label: "Tanker Fleet", value: "45 Units" },
