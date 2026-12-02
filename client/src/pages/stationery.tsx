@@ -1,3 +1,4 @@
+import LocalMediaImage from "@/components/local-media-image";
 import SubsidiaryHeroCarousel from "@/components/subsidiary-hero-carousel";
 import { useState } from "react";
 import { motion } from "framer-motion";
@@ -27,10 +28,10 @@ import { useToast } from "@/hooks/use-toast";
 const STATIONERY_ITEMS = [
   { id: "ST-01", name: "Premium A4 Copy Paper (Box of 5 Reams)", category: "Paper", price: 28, unit: "Box", image: "/images/stationery/stationery_double_a_box.png" },
   { id: "ST-02", name: "Heavy Duty Lever Arch Binders (Box of 10)", category: "Filing", price: 35, unit: "Box", image: "/images/stationery/stationery_lever_arch_binders.png" },
-  { id: "ST-03", name: "Custom Corporate Letterheads (1,000 Sheets)", category: "Printing", price: 45, unit: "Pack", image: "/images/stationery/stationery_office_supplies_set.png" },
-  { id: "ST-04", name: "Executive Ballpoint Pens (Box of 50)", category: "Writing", price: 18, unit: "Box", image: "/images/stationery/stationery_desktop_organizer.png" },
-  { id: "ST-05", name: "HP Heavy Duty Toner Cartridge 85A", category: "Printer Supplies", price: 65, unit: "Unit", image: "/images/stationery/stationery_paper_cartons.png" },
-  { id: "ST-06", name: "Institutional Student Exercise Books (Pack of 100)", category: "School Supplies", price: 40, unit: "Pack", image: "/images/stationery/stationery_office_supplies_set.png" }
+  { id: "ST-03", name: "Custom Corporate Letterheads (1,000 Sheets)", category: "Printing", price: 45, unit: "Pack", image: "" },
+  { id: "ST-04", name: "Executive Ballpoint Pens (Box of 50)", category: "Writing", price: 18, unit: "Box", image: "" },
+  { id: "ST-05", name: "HP Heavy Duty Toner Cartridge 85A", category: "Printer Supplies", price: 65, unit: "Unit", image: "" },
+  { id: "ST-06", name: "Institutional Student Exercise Books (Pack of 100)", category: "School Supplies", price: 40, unit: "Pack", image: "" }
 ];
 
 export default function StationeryPage() {
@@ -148,7 +149,7 @@ export default function StationeryPage() {
                   onClick={() => window.open(item.img, '_blank')}
                   className="group relative overflow-hidden rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-950 aspect-video cursor-pointer shadow-md hover:shadow-2xl transition-all"
                 >
-                  <img 
+                  <LocalMediaImage 
                     src={item.img} 
                     alt={item.title}
                     className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
@@ -195,7 +196,7 @@ export default function StationeryPage() {
                         className="p-4 rounded-2xl bg-slate-100/70 dark:bg-white/5 border border-slate-200 dark:border-white/10 flex flex-col justify-between space-y-3"
                       >
                         <div className="flex items-start space-x-3">
-                          <img 
+                          <LocalMediaImage 
                             src={item.image} 
                             alt={item.name} 
                             className="w-16 h-16 rounded-xl object-cover border border-slate-200 dark:border-white/10 shrink-0 bg-slate-950/20 shadow-sm"
