@@ -120,6 +120,46 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
      await page.setViewportSize(viewports[0]);
      for(const [name,href]of subsidiaries){await website(page);const nav=await menu(page,viewports[0]);await nav.getByRole('button',{name:'Subsidiaries',exact:true}).click();const item=page.getByRole('menuitem').filter({hasText:name});await hit(item);if(href==='/catering')await page.screenshot({path:output+'/desktop-dropdown.png'});await item.click();await page.waitForFunction(href=>location.pathname===href,href);await hit(page.getByRole('button',{name:'TOTAG corporate homepage',exact:true}));record('All-subsidiary navigation '+href)}
     }
+    if(role==='staging_admin'){
+     // Dedicated media checks use the same isolated HTTPS fixture and real built pages.
+     for(const viewport of viewports){
+      await page.setViewportSize(viewport);
+      for(const href of ['/catering','/solar']){
+       await page.goto(origin+href);
+       const hero=page.locator('[aria-roledescription="carousel"]').first();
+       await hero.waitFor();
+       const image=hero.locator('img');
+       await image.waitFor();
+       await page.waitForFunction(()=>{const i=document.querySelector('[aria-roledescription="carousel"] img');return !!i&&i.complete&&i.naturalWidth>0});
+       const first=await image.getAttribute('src');
+       const next=hero.getByRole('button',{name:'Next photo',exact:true});
+       await hit(next);await next.click();
+       await page.waitForFunction(first=>{const i=document.querySelector('[aria-roledescription="carousel"] img');return !!i&&i.getAttribute('src')!==first&&i.complete&&i.naturalWidth>0},first);
+       const previous=hero.getByRole('button',{name:'Previous photo',exact:true});
+       await hit(previous);await previous.focus();await page.keyboard.press('Enter');
+       await page.waitForFunction(first=>{const i=document.querySelector('[aria-roledescription="carousel"] img');return !!i&&i.getAttribute('src')===first&&i.complete&&i.naturalWidth>0},first);
+       assert.equal(await hero.getByRole('button',{name:'Play slideshow'}).count(),0);
+       await hero.screenshot({path:output+'/media-'+href.slice(1)+'-'+viewport.name+'.png'});
+       record('FA01 '+href+' '+viewport.name+': actual hero image decode, next, keyboard previous, reduced motion');
+      }
+     }
+     await page.route('**/images/catering/**',route=>route.abort());
+     try{
+      await page.goto(origin+'/catering');
+      const hero=page.locator('[aria-roledescription="carousel"]').first();
+      await hero.waitFor();
+      await page.waitForFunction(()=>{const h=document.querySelector('[aria-roledescription="carousel"]');return !!h&&!h.querySelector('img')&&h.textContent.includes('Photograph unavailable')});
+      assert.equal(await hero.getByRole('button',{name:'Next photo',exact:true}).count(),0);
+      record('FA01 Catering: all image requests fail safely without misleading caption');
+     }finally{await page.unroute('**/images/catering/**')}
+     for(const href of ['/petroleum','/it-services','/general-merchandise']){
+      await page.goto(origin+href);
+      const hero=page.locator('[aria-roledescription="carousel"]').first();
+      await hero.waitFor();assert.equal(await hero.locator('img').count(),0);
+      assert.ok((await hero.textContent()).includes('Photograph unavailable'));
+      record('FA01 '+href+': neutral interim hero without unrelated photograph');
+     }
+    }
     await page.goto(origin+'/#/admin-login');await page.waitForURL(origin+'/staging');
     await page.goto(origin+'/farm/login');await page.waitForURL(origin+'/staging');
     record(role+': native and SPA legacy sign-in links reuse review session');
