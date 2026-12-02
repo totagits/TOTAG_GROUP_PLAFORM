@@ -51,6 +51,7 @@ export default function SubsidiaryHeroCarousel({
   const [hovered, setHovered] = useState(false);
   const [failedImages, setFailedImages] = useState<Set<string>>(new Set());
   const [loadedImages, setLoadedImages] = useState<Set<string>>(new Set());
+  const [retryGeneration, setRetryGeneration] = useState(0);
   const reducedMotion = useReducedMotion();
   // Only local public assets are eligible for the hero. No remote fallback.
   const availableSlides = slides.filter(slide => /^\/images\/[a-zA-Z0-9_./()-]+$/.test(slide.url) && !slide.url.split("/").includes("..") && !failedImages.has(slide.url));
@@ -85,7 +86,7 @@ export default function SubsidiaryHeroCarousel({
       {/* Keep the branded background visible until a local image loads. */}
       {currentSlide && (
         <motion.img
-          key={currentSlide.url}
+          key={currentSlide.url + ':' + retryGeneration}
           src={currentSlide.url}
           alt=""
           aria-hidden="true"
@@ -147,8 +148,11 @@ export default function SubsidiaryHeroCarousel({
 
       <div className="relative z-20 px-6 pb-6 flex flex-wrap items-center gap-3 justify-between">
         <p className="text-xs text-slate-300" aria-live={playing ? "off" : "polite"}>
-          {currentSlide && imageLoaded ? (currentSlide.caption || "Photo " + (activeIndex + 1) + " of " + count) : "Photograph unavailable"}
+          {currentSlide ? (imageLoaded ? (currentSlide.caption || "Photo " + (activeIndex + 1) + " of " + count) : "Loading photograph…") : "Photograph unavailable"}
         </p>
+        {failedImages.size > 0 && (
+          <button type="button" onClick={() => { setPlaying(false); setCurrentIndex(0); setFailedImages(new Set()); setLoadedImages(new Set()); setRetryGeneration(value => value + 1); }} className="rounded-lg px-3 min-h-11 bg-white/10 focus-visible:ring-2 focus-visible:ring-emerald-400">Retry photographs</button>
+        )}
         {count > 1 && (
           <div className="flex flex-wrap items-center gap-2">
             {!reducedMotion && <button type="button" onClick={() => setPlaying(value => !value)} className="rounded-lg px-3 min-h-11 bg-white/10 focus-visible:ring-2 focus-visible:ring-emerald-400">{playing ? "Pause" : "Play"} slideshow</button>}
