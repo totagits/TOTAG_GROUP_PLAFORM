@@ -1,11 +1,12 @@
 name: Codex staging navigation acceptance
 on:
   push:
-    branches: [codex/enterprise-platform]
+    branches: [codex/enterprise-platform, chatgpt/fa-01-media-content]
     paths:
       - client/**
       - staging/**
       - tests/staging/navigation-browser.test.mjs
+      - tests/staging/fa01-media.test.mjs
       - .github/workflows/codex-staging-ui.yml
   workflow_dispatch:
 permissions:
@@ -31,6 +32,8 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build:staging
+      - name: FA-01 media and built asset checks
+        run: node --test tests/staging/fa01-media.test.mjs
       - name: Browser setup
         run: |
           sudo apt-get update -qq
