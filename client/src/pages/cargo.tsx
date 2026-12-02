@@ -2020,7 +2020,7 @@ export default function CargoPage() {
                     <h3 className="font-bold text-lg">Freeport of Monrovia Berth 2</h3>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-700">24/7 Deepwater stevedoring, gantry crane container handling, and bonded customs warehouse facility.</p>
-                  <Badge className="bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[10px]">ISO 9001 Certified</Badge>
+                  <Badge className="bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[10px]">ISO 9001 status unverified</Badge>
                 </Card>
 
                 <Card className="bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-white/10 rounded-3xl p-6 text-slate-900 dark:text-white space-y-3 shadow-lg">
@@ -2029,7 +2029,7 @@ export default function CargoPage() {
                     <h3 className="font-bold text-lg">Port of Buchanan Terminal</h3>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-700">Heavy equipment, mining ore breakbulk handling, and maritime fuel bunkering infrastructure.</p>
-                  <Badge className="bg-sky-500/20 text-sky-600 dark:text-sky-400 border-sky-500/30 text-[10px]">FIATA Accredited</Badge>
+                  <Badge className="bg-sky-500/20 text-sky-600 dark:text-sky-400 border-sky-500/30 text-[10px]">FIATA status unverified</Badge>
                 </Card>
 
                 <Card className="bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-white/10 rounded-3xl p-6 text-slate-900 dark:text-white space-y-3 shadow-lg">
@@ -2037,8 +2037,8 @@ export default function CargoPage() {
                     <ShieldCheck className="w-6 h-6 text-amber-500" />
                     <h3 className="font-bold text-lg">IATA Dangerous Goods (DGR)</h3>
                   </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-700">Class 1-9 Hazmat certified handling, specialized cold chain storage (2-8°C), and LRA single-window clearance.</p>
-                  <Badge className="bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/30 text-[10px]">IATA Cargo Agent</Badge>
+                  <p className="text-xs text-slate-600 dark:text-slate-700">Dangerous-goods handling and cold-chain capabilities require documented authorization and verification.</p>
+                  <Badge className="bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/30 text-[10px]">IATA agent status unverified</Badge>
                 </Card>
               </div>
 
@@ -3568,11 +3568,11 @@ export default function CargoPage() {
                     <AlertCircle className="w-6 h-6 text-rose-500" />
                     <div>
                       <h3 className="text-xl font-bold">Discrepancy & Claims Damage Logging Engine</h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-500">Timestamped incident reports & photo evidence dropzone</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-500">Demonstration incident form — verified evidence capture unavailable</p>
                     </div>
                   </div>
                   <Badge className="bg-rose-500/20 text-rose-600 dark:text-rose-400 border-rose-500/30">
-                    {attachedPhotos.length} Photo Evidence Attached
+                    {attachedPhotos.length} evidence files in this session
                   </Badge>
                 </div>
 
