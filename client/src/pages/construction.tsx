@@ -1,3 +1,4 @@
+import LocalMediaImage from "@/components/local-media-image";
 import SubsidiaryHeroCarousel from "@/components/subsidiary-hero-carousel";
 import { useState } from "react";
 import { motion } from "framer-motion";
@@ -26,11 +27,11 @@ import { useToast } from "@/hooks/use-toast";
 
 // Heavy Machinery Fleet Data
 const MACHINERY_FLEET = [
-  { id: "EQ-01", name: "CAT 330 Hydraulic Excavator", category: "Earthmoving", rate: 450, status: "Available", image: "/images/hero/solar-rooftop-team.jpg" },
-  { id: "EQ-02", name: "Komatsu D85EX Crawler Bulldozer", category: "Land Clearing", rate: 550, status: "Available", image: "/images/hero/solar-rooftop-team.jpg" },
-  { id: "EQ-03", name: "CAT 140K Motor Grader", category: "Road Leveling", rate: 400, status: "Available", image: "/images/hero/solar-rooftop-team.jpg" },
-  { id: "EQ-04", name: "SANY 50-Ton Mobile Hydraulic Crane", category: "Heavy Lifting", rate: 850, status: "Available", image: "/images/hero/solar-rooftop-team.jpg" },
-  { id: "EQ-05", name: "HOWO 20-Ton Heavy Tipper Dump Truck", category: "Haulage", rate: 250, status: "Available", image: "/images/hero/solar-rooftop-team.jpg" }
+  { id: "EQ-01", name: "CAT 330 Hydraulic Excavator", category: "Earthmoving", rate: 450, status: "Available", image: "" },
+  { id: "EQ-02", name: "Komatsu D85EX Crawler Bulldozer", category: "Land Clearing", rate: 550, status: "Available", image: "" },
+  { id: "EQ-03", name: "CAT 140K Motor Grader", category: "Road Leveling", rate: 400, status: "Available", image: "" },
+  { id: "EQ-04", name: "SANY 50-Ton Mobile Hydraulic Crane", category: "Heavy Lifting", rate: 850, status: "Available", image: "" },
+  { id: "EQ-05", name: "HOWO 20-Ton Heavy Tipper Dump Truck", category: "Haulage", rate: 250, status: "Available", image: "" }
 ];
 
 export default function ConstructionPage() {
@@ -145,7 +146,7 @@ export default function ConstructionPage() {
                   onClick={() => window.open(item.img, '_blank')}
                   className="group relative overflow-hidden rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-950 aspect-video cursor-pointer shadow-md hover:shadow-2xl transition-all"
                 >
-                  <img 
+                  <LocalMediaImage 
                     src={item.img} 
                     alt={item.title}
                     className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
