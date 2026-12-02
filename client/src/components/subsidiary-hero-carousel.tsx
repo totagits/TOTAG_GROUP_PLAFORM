@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
@@ -31,6 +31,7 @@ export interface SubsidiaryHeroProps {
   stats?: Array<{
     label: string;
     value: string;
+    verified?: boolean;
   }>;
 }
 
@@ -46,13 +47,38 @@ export default function SubsidiaryHeroCarousel({
   stats
 }: SubsidiaryHeroProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [failedImages, setFailedImages] = useState<Set<string>>(new Set());
+  const [loadedImages, setLoadedImages] = useState<Set<string>>(new Set());
+  const reducedMotion = useReducedMotion();
+  // Only local public assets are eligible for the hero. No remote fallback.
+  const availableSlides = slides.filter(slide => /^\/images\/[a-zA-Z0-9_./%()-]+$/.test(slide.url) && !slide.url.split("/").includes("..") && !failedImages.has(slide.url));
+  const count = availableSlides.length;
+  const activeIndex = count ? currentIndex % count : 0;
+  const currentSlide = availableSlides[activeIndex];
+  const imageLoaded = !!currentSlide && loadedImages.has(currentSlide.url);
+  const approvedStats = stats?.filter(stat => stat.verified === true) ?? [];
 
   useEffect(() => {
-    if (slides.length <= 1) return;
-    const interval = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % slides.length);
-    }, 5000);
-    return () => clearInterval(interval);
+    if (!playing || hovered || reducedMotion || count <= 1) return;
+    const timer = window.setInterval(() => setCurrentIndex(prev => (prev + 1) % count), 5000);
+    return () => window.clearInterval(timer);
+  }, [playing, hovered, reducedMotion, count]);
+
+  const selectSlide = (index: number) => {
+    setPlaying(false);
+    if (count > 0) setCurrentIndex((index + count) % count);
+  };
+
+  const renderAction = (action: NonNullable<SubsidiaryHeroProps["primaryAction"]>, className: string) => {
+    const content = <>{action.icon && <action.icon className="w-4 h-4" aria-hidden="true" />}<span className="whitespace-normal">{action.label}</span></>;
+    if (action.onClick) return <Button type="button" size="lg" onClick={action.onClick} className={className}>{content}</Button>;
+    if (action.href && /^(?:\/(?!\/)|#)/.test(action.href)) return <Button asChild size="lg" className={className}><a href={action.href}>{content}</a></Button>;
+    return null;
+  };
+
+  return () => clearInterval(interval);
   }, [slides.length]);
 
   const handleNext = () => {
@@ -67,20 +93,23 @@ export default function SubsidiaryHeroCarousel({
 
   return (
     <div className="pt-24 sm:pt-28 pb-4 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div className="relative overflow-hidden rounded-3xl border border-white/10 shadow-2xl bg-slate-950 text-white min-h-[380px] sm:min-h-[440px] flex flex-col justify-between">
+      <div role="region" aria-label={titleHighlight + " hero"} aria-roledescription="carousel" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} onFocusCapture={() => setPlaying(false)} className="relative overflow-hidden rounded-3xl border border-white/10 shadow-2xl bg-slate-950 bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 text-white min-h-[380px] sm:min-h-[440px] flex flex-col justify-between">
       
-      {/* Background Image Carousel with Framer Motion Crossfade */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={currentIndex}
-          initial={{ opacity: 0, scale: 1.05 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.8 }}
-          className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat"
-          style={{ backgroundImage: `url('${currentSlide?.url}')` }}
+      {/* Keep the branded background visible until a local image loads. */}
+      {currentSlide && (
+        <motion.img
+          key={currentSlide.url}
+          src={currentSlide.url}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 z-0 w-full h-full object-cover object-center"
+          initial={false}
+          animate={{ opacity: imageLoaded ? 1 : 0 }}
+          transition={{ duration: reducedMotion ? 0 : 0.3 }}
+          onLoad={() => setLoadedImages(previous => new Set(previous).add(currentSlide.url))}
+          onError={() => setFailedImages(previous => new Set(previous).add(currentSlide.url))}
         />
-      </AnimatePresence>
+      )}
 
       {/* Dark Glass Morphic Gradient Overlay */}
       <div className="absolute inset-0 z-10 bg-gradient-to-r from-slate-950/85 via-slate-950/45 to-transparent" />
@@ -112,31 +141,12 @@ export default function SubsidiaryHeroCarousel({
 
         {/* Action Buttons & Optional Stats */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-          {primaryAction && (
-            <Button
-              size="lg"
-              onClick={primaryAction.onClick}
-              className="bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black px-7 py-3.5 rounded-2xl shadow-xl hover:shadow-emerald-500/20 transition-all flex items-center space-x-2 text-sm cursor-pointer"
-            >
-              {primaryAction.icon && <primaryAction.icon className="w-4 h-4" />}
-              <span>{primaryAction.label}</span>
-            </Button>
-          )}
+          {primaryAction && renderAction(primaryAction, "bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black px-7 py-3.5 rounded-2xl shadow-xl h-auto max-w-full whitespace-normal")}
+          {secondaryAction && renderAction(secondaryAction, "bg-slate-900/90 hover:bg-slate-800 text-emerald-400 border border-emerald-500/40 rounded-2xl font-bold h-auto max-w-full whitespace-normal")}
 
-          {secondaryAction && (
-            <Button
-              size="lg"
-              onClick={secondaryAction.onClick}
-              className="bg-slate-900/90 hover:bg-slate-800 text-emerald-400 border border-emerald-500/40 hover:border-emerald-400 backdrop-blur-md px-7 py-3.5 rounded-2xl font-bold text-sm cursor-pointer flex items-center space-x-2 shadow-lg transition-all"
-            >
-              {secondaryAction.icon && <secondaryAction.icon className="w-4 h-4 text-emerald-400" />}
-              <span>{secondaryAction.label}</span>
-            </Button>
-          )}
-
-          {stats && stats.length > 0 && (
+          {approvedStats.length > 0 && (
             <div className="flex items-center space-x-6 sm:ml-auto pt-4 sm:pt-0">
-              {stats.map((st, idx) => (
+              {approvedStats.map((st, idx) => (
                 <div key={idx} className="border-l border-white/15 pl-4">
                   <div className="text-xl sm:text-2xl font-black text-emerald-400">{st.value}</div>
                   <div className="text-[11px] text-slate-400 font-semibold">{st.label}</div>
@@ -148,50 +158,21 @@ export default function SubsidiaryHeroCarousel({
 
       </div>
 
-      {/* Carousel Navigation Controls & Slide Dots */}
-      {slides.length > 1 && (
-        <div className="relative z-20 px-6 pb-6 flex items-center justify-between">
-          
-          {/* Slide Caption */}
-          <div className="text-xs text-slate-400 font-medium hidden sm:block">
-            {currentSlide?.caption || `Photo ${currentIndex + 1} of ${slides.length}`}
+      <div className="relative z-20 px-6 pb-6 flex flex-wrap items-center gap-3 justify-between">
+        <p className="text-xs text-slate-300" aria-live={playing ? "off" : "polite"}>
+          {currentSlide && imageLoaded ? (currentSlide.caption || "Photo " + (activeIndex + 1) + " of " + count) : "Photograph unavailable"}
+        </p>
+        {count > 1 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {!reducedMotion && <button type="button" onClick={() => setPlaying(value => !value)} className="rounded-lg px-3 min-h-11 bg-white/10 focus-visible:ring-2 focus-visible:ring-emerald-400">{playing ? "Pause" : "Play"} slideshow</button>}
+            <button type="button" onClick={() => selectSlide(activeIndex - 1)} aria-label="Previous photo" className="min-h-11 min-w-11 rounded-full bg-white/10 focus-visible:ring-2 focus-visible:ring-emerald-400"><ChevronLeft className="w-5 h-5 mx-auto" aria-hidden="true" /></button>
+            {availableSlides.map((slide, index) => (
+              <button key={index} type="button" onClick={() => selectSlide(index)} aria-label={"Go to slide " + (index + 1)} aria-current={activeIndex === index ? "true" : undefined} className="min-w-11 min-h-11 rounded-full focus-visible:ring-2 focus-visible:ring-emerald-400 flex items-center justify-center"><span className={activeIndex === index ? "w-5 h-2 rounded-full bg-emerald-400" : "w-2 h-2 rounded-full bg-white/50"} /></button>
+            ))}
+            <button type="button" onClick={() => selectSlide(activeIndex + 1)} aria-label="Next photo" className="min-h-11 min-w-11 rounded-full bg-white/10 focus-visible:ring-2 focus-visible:ring-emerald-400"><ChevronRight className="w-5 h-5 mx-auto" aria-hidden="true" /></button>
           </div>
-
-          {/* Dots & Arrow Controls */}
-          <div className="flex items-center space-x-3 ml-auto">
-            <button
-              onClick={handlePrev}
-              className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer"
-              title="Previous photo"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-
-            <div className="flex items-center space-x-1.5">
-              {slides.map((_, i) => (
-                <button
-                  key={i}
-                  onClick={() => setCurrentIndex(i)}
-                  className={`h-2 rounded-full transition-all cursor-pointer ${
-                    i === currentIndex ? "w-6 bg-emerald-400" : "w-2 bg-white/30 hover:bg-white/50"
-                  }`}
-                  title={`Go to slide ${i + 1}`}
-                />
-              ))}
-            </div>
-
-            <button
-              onClick={handleNext}
-              className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer"
-              title="Next photo"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-
-        </div>
-      )}
-
+        )}
+      </div>
     </div>
     </div>
   );
