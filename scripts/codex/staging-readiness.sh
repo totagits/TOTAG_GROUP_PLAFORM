@@ -34,10 +34,14 @@ docker network create "$network" >/dev/null
 docker network create --internal "$other" >/dev/null
 # Separate empty-database rehearsal of the password-free local maintenance channel.
 docker run -d --name codex-migration-rehearsal --network "$other" --env-file "$envfile" postgres:16-alpine >/dev/null
-for i in {1..30}; do
- if docker exec codex-migration-rehearsal pg_isready -U postgres -d totag_codex_staging >/dev/null 2>&1; then break; fi
+# The official image's temporary initialization server listens on Unix sockets only.
+# Wait for the final TCP listener and fail explicitly if it never starts.
+ready=false
+for i in {1..60}; do
+ if docker exec codex-migration-rehearsal pg_isready -h 127.0.0.1 -U postgres -d totag_codex_staging >/dev/null 2>&1; then ready=true; break; fi
  sleep 1
 done
+test "$ready" = true || { echo 'codex-migration-rehearsal: final PostgreSQL TCP listener not ready'; exit 1; }
 docker exec codex-migration-rehearsal psql -X -U postgres -d totag_codex_staging -v ON_ERROR_STOP=1 -c 'CREATE ROLE codex_staging_migrator LOGIN; CREATE ROLE codex_staging_app LOGIN; REVOKE ALL ON DATABASE totag_codex_staging FROM PUBLIC; GRANT CONNECT,CREATE ON DATABASE totag_codex_staging TO codex_staging_migrator; GRANT CONNECT ON DATABASE totag_codex_staging TO codex_staging_app; REVOKE CREATE ON SCHEMA public FROM PUBLIC; GRANT USAGE,CREATE ON SCHEMA public TO codex_staging_migrator;'
 python3 scripts/codex/migrate-staging-container.py --ci --apply --expected-commit "$CODEX_SOURCE_SHA"
 python3 scripts/codex/migrate-staging-container.py --ci --apply --expected-commit "$CODEX_SOURCE_SHA"
@@ -45,10 +49,14 @@ python3 scripts/codex/migrate-staging-container.py --ci --apply --expected-commi
 docker exec codex-migration-rehearsal psql -X -U postgres -d totag_codex_staging -c "UPDATE codex_staging.schema_migrations SET checksum='tampered'"
 if python3 scripts/codex/migrate-staging-container.py --ci --apply --expected-commit "$CODEX_SOURCE_SHA"; then exit 1; fi
 docker run -d --name codex-readiness-db --network "$network" --env-file "$envfile" postgres:16-alpine >/dev/null
-for i in {1..30}; do
- if docker exec codex-readiness-db pg_isready -U postgres -d totag_codex_staging >/dev/null 2>&1; then break; fi
+# The official image's temporary initialization server listens on Unix sockets only.
+# Wait for the final TCP listener and fail explicitly if it never starts.
+ready=false
+for i in {1..60}; do
+ if docker exec codex-readiness-db pg_isready -h 127.0.0.1 -U postgres -d totag_codex_staging >/dev/null 2>&1; then ready=true; break; fi
  sleep 1
 done
+test "$ready" = true || { echo 'codex-readiness-db: final PostgreSQL TCP listener not ready'; exit 1; }
 docker run --rm --network "$network" --env-file "$envfile" -e CODEX_SOURCE_SHA="$CODEX_SOURCE_SHA" -v "$PWD/tests/staging:/app/tests/staging:ro" "$image" node --test tests/staging/integration.test.mjs | tee "$RUNNER_TEMP/staging-test.log"
 node --input-type=module - "$RUNNER_TEMP/staging-test.log" <<'NODE'
 import fs from 'node:fs';
