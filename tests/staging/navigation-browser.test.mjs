@@ -279,7 +279,7 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
    const {rows:[row]}=await root.query('INSERT INTO codex_staging.iam_assignments(account_id,organization_id,role_id) VALUES($1,$2,$3) RETURNING id',[id,org,role]);
    return row.id;
   };
-  const cargoAdmin=await createRole(orgs.cargo,'lifecycle_admin',['accounts.manage','accounts.activate','accounts.credentials','accounts.suspend','assignments.manage','assignments.reassign','structure.read']);
+  const cargoAdmin=await createRole(orgs.cargo,'lifecycle_admin',['accounts.manage','accounts.activate','accounts.credentials','accounts.suspend','assignments.manage','assignments.reassign','structure.read','audit.read']);
   const farmAdmin=await createRole(orgs.farm,'lifecycle_admin',['accounts.suspend','assignments.manage','assignments.reassign','structure.read']);
   const cargoRole=await createRole(orgs.cargo,'cargo_reader',['structure.read']),farmRole=await createRole(orgs.farm,'farm_reader',['structure.read']);
   await assign(reviewer.id,orgs.cargo,cargoAdmin);
@@ -344,6 +344,19 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
    const audits=(await root.query("SELECT action FROM codex_staging.iam_audit_events WHERE action LIKE 'assignment_transferred_%' ORDER BY action")).rows;
    assert.deepEqual(audits.map(a=>a.action),['assignment_transferred_in','assignment_transferred_out']);
    record('FA-02C.5C employee activation, setup, cross-organization reassignment and suspension through the browser');
+   await page.goto(origin+'/staging/iam/audit');
+   const selector=page.getByLabel('Authorized organization');
+   await selector.locator('option').first().waitFor({state:'attached'});
+   assert.deepEqual(await selector.locator('option').evaluateAll(options=>options.map(o=>o.value)),[orgs.cargo]);
+   await page.getByLabel('Action',{exact:true}).fill('account_suspend');
+   await page.getByLabel('Subject ID').fill(employee.id);
+   await page.getByRole('button',{name:'Apply filters'}).click();
+   await page.getByText('1 event shown.',{exact:true}).waitFor();
+   assert.match(await page.locator('#audit-events li').textContent(),/account_suspend/);
+   await staffPage.goto(origin+'/staging/iam/audit');
+   await staffPage.waitForURL(origin+'/staging/login');
+   record('FA-02C.6 audit oversight displays only authorized organizations and filters lifecycle events');
+
   }finally{await fixture.close();await employeeContext.close()}
   const evidence={source:process.env.CODEX_SOURCE_SHA,passed:checks.length,checks,roles,viewports,applicationLogins:logins,scope:'Built website on loopback HTTPS through real Nginx Basic, six generated PostgreSQL16 review accounts; no live hosts or credentials'};
   await writeFile(output+'/evidence.json',JSON.stringify(evidence,null,2)+'\n');console.log('STAGING_NAVIGATION_EVIDENCE '+JSON.stringify(evidence));

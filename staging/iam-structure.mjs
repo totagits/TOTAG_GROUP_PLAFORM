@@ -9,7 +9,7 @@ JOIN codex_staging.iam_organizations o ON o.id=a.organization_id AND o.active
 JOIN codex_staging.iam_roles r ON r.id=a.role_id AND r.organization_id=o.id AND r.active
 JOIN codex_staging.iam_role_permissions p ON p.role_id=r.id
 WHERE a.account_id=$1 AND a.active AND a.department_id IS NULL AND a.position_id IS NULL
-AND p.permission_code IN ('structure.read','structure.manage','roles.read','roles.manage','accounts.read','accounts.manage','accounts.activate','accounts.credentials','accounts.suspend','assignments.read','assignments.manage','assignments.reassign')`;
+AND p.permission_code IN ('structure.read','structure.manage','roles.read','roles.manage','accounts.read','accounts.manage','accounts.activate','accounts.credentials','accounts.suspend','assignments.read','assignments.manage','assignments.reassign','audit.read')`;
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const label=v=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=160;
 const code=v=>typeof v==='string'&&/^[a-z][a-z0-9_]{1,39}$/.test(v);
@@ -48,7 +48,7 @@ const handle=(wrap,fn)=>wrap(async(req,res)=>{
   throw e;
  }
 });
-const auditCredential=(db,actor,organization,action,subject)=>db.query(
+const recordAudit=(db,actor,organization,action,subject)=>db.query(
  'INSERT INTO codex_staging.iam_audit_events(actor_id,organization_id,action,subject_id) VALUES($1,$2,$3,$4)',
  [actor,organization,action,subject]);
 async function replaceVerifier(db,id,verifier,suspend=false){
@@ -71,7 +71,7 @@ export function registerPasswordSetup(app,pool,wrap){
   const consumed=await db.query('DELETE FROM codex_staging.iam_password_setups WHERE account_id=$1 AND token_hash=$2 AND expires_at>clock_timestamp()',[account.id,tokenHash]);
   if(!consumed.rowCount)throw new Refusal(400);
   await replaceVerifier(db,account.id,verifier);
-  await auditCredential(db,account.id,account.organization_id,'account_password_setup',account.id);
+  await recordAudit(db,account.id,account.organization_id,'account_password_setup',account.id);
   return req.is('application/x-www-form-urlencoded')?{location:'/staging/login'}:{body:{updated:true}};
  })));
 }
@@ -84,8 +84,31 @@ export function registerStructureRoutes(app,pool,wrap){
   if(!account)throw new Refusal(403);
   if(!await bcrypt.compare(current_password,account.password_hash))throw new Refusal(401);
   await replaceVerifier(db,account.id,await bcrypt.hash(password,12));
-  await auditCredential(db,account.id,account.organization_id,'account_password_change',account.id);
+  await recordAudit(db,account.id,account.organization_id,'account_password_change',account.id);
   return{body:{updated:true}};
+ }));
+ app.get('/api/staging/iam/audit-organizations',run(async(_req,_db,scopes)=>{
+  const organizations=scopes.filter(s=>s.permission_code==='audit.read')
+   .map(({id,code,name,kind})=>({id,code,name,kind}));
+  if(!organizations.length)throw new Refusal(403);
+  return{body:organizations.sort((a,b)=>a.code.localeCompare(b.code))};
+ }));
+ app.get('/api/staging/iam/organizations/:org/audit',run(async(req,db,scopes)=>{
+  const {org}=req.params;
+  const {action,subject,before}=req.query;
+  if(!uuid(org)||action!==undefined&&(typeof action!=='string'||!/^[a-z_]{1,80}$/.test(action))
+   ||subject!==undefined&&!uuid(subject)||before!==undefined&&!uuid(before))throw new Refusal(400);
+  if(!scopes.some(s=>s.id===org.toLowerCase()&&s.permission_code==='audit.read'))throw new Refusal(403);
+  if(before&&!(await db.query('SELECT 1 FROM codex_staging.iam_audit_events WHERE organization_id=$1 AND id=$2',[org,before])).rowCount)throw new Refusal(404);
+  const pageSize=50;
+  const {rows}=await db.query(`SELECT id,actor_id,action,subject_id,created_at
+   FROM codex_staging.iam_audit_events
+   WHERE organization_id=$1 AND ($2::text IS NULL OR action=$2) AND ($3::uuid IS NULL OR subject_id=$3)
+    AND ($4::uuid IS NULL OR (created_at,id)<(
+     SELECT created_at,id FROM codex_staging.iam_audit_events WHERE organization_id=$1 AND id=$4))
+   ORDER BY created_at DESC,id DESC LIMIT $5`,[org,action??null,subject??null,before??null,pageSize+1]);
+  const events=rows.slice(0,pageSize);
+  return{body:{events,next:rows.length>pageSize?events.at(-1).id:null}};
  }));
  app.get('/api/staging/iam/organizations',run(async(_req,_db,scopes)=>{
   scopes=scopes.filter(s=>can(scopes,s.id));if(!scopes.length)throw new Refusal(403);
@@ -132,7 +155,7 @@ export function registerStructureRoutes(app,pool,wrap){
    RETURNING account_id`,[id,org,display_name.trim()]);
    if(!result.rowCount)throw new Refusal(404);subject=id;
   }
-  await db.query('INSERT INTO codex_staging.iam_audit_events(actor_id,organization_id,action,subject_id) VALUES($1,$2,$3,$4)',[req.account.id,org,'account_'+action,subject]);
+  await recordAudit(db,req.account.id,org,'account_'+action,subject);
   return{status:action==='create'?201:200,body:{id:subject}};
  }));
  // Role mutation is intentionally limited to unassigned roles and delegable structure permissions.
@@ -177,7 +200,7 @@ export function registerStructureRoutes(app,pool,wrap){
    roleId=id;
   }
   for(const p of permissions)await db.query('INSERT INTO codex_staging.iam_role_permissions(role_id,permission_code) VALUES($1,$2)',[roleId,p]);
-  await db.query('INSERT INTO codex_staging.iam_audit_events(actor_id,organization_id,action,subject_id) VALUES($1,$2,$3,$4)',[req.account.id,org,'role_'+action,roleId]);
+  await recordAudit(db,req.account.id,org,'role_'+action,roleId);
   return{status:action==='create'?201:200,body:{id:roleId}};
  }));
  // Both home and destination authority are required for cross-organization onboarding.
@@ -221,7 +244,7 @@ export function registerStructureRoutes(app,pool,wrap){
    if(!await eligibleRole(db,scopes,assignment.organization_id,assignment.role_id))throw new Refusal(403);
   }
   await db.query('UPDATE codex_staging.accounts SET active=true WHERE id=$1',[id]);
-  await db.query('INSERT INTO codex_staging.iam_audit_events(actor_id,organization_id,action,subject_id) VALUES($1,$2,$3,$4)',[req.account.id,org,'account_activate',id]);
+  await recordAudit(db,req.account.id,org,'account_activate',id);
   return{body:{id,active:true}};
  }));
  for(const [action,permission] of [['password-setup','accounts.credentials'],['suspend','accounts.suspend']]){
@@ -245,13 +268,13 @@ export function registerStructureRoutes(app,pool,wrap){
    }
    await replaceVerifier(db,id,await bcrypt.hash(randomBytes(32).toString('base64url'),12),suspend);
    if(suspend){
-    await auditCredential(db,req.account.id,org,'account_suspend',id);
+    await recordAudit(db,req.account.id,org,'account_suspend',id);
     return{body:{id,active:false}};
    }
    const token=randomBytes(32).toString('base64url');
    await db.query("INSERT INTO codex_staging.iam_password_setups(account_id,token_hash,expires_at) VALUES($1,$2,clock_timestamp()+($3*interval '1 second'))",
     [id,digest(token),credentialLifetimeSeconds]);
-   await auditCredential(db,req.account.id,org,'account_password_setup_issued',id);
+   await recordAudit(db,req.account.id,org,'account_password_setup_issued',id);
    return{status:201,body:{id,token,expires_in:credentialLifetimeSeconds}};
   }));
  }
@@ -304,8 +327,8 @@ export function registerStructureRoutes(app,pool,wrap){
   await db.query('UPDATE codex_staging.iam_assignments SET active=false WHERE id=$1',[id]);
   await db.query('DELETE FROM codex_staging.sessions WHERE account_id=$1',[account.id]);
   await db.query('DELETE FROM codex_staging.iam_password_setups WHERE account_id=$1',[account.id]);
-  await auditCredential(db,req.account.id,org,'assignment_transferred_out',id);
-  await auditCredential(db,req.account.id,destination,'assignment_transferred_in',replacement.id);
+  await recordAudit(db,req.account.id,org,'assignment_transferred_out',id);
+  await recordAudit(db,req.account.id,destination,'assignment_transferred_in',replacement.id);
   return{body:{id:replacement.id}};
  }));
  app.post('/api/staging/iam/organizations/:org/assignments',run(async(req,db,scopes)=>{
@@ -332,7 +355,7 @@ export function registerStructureRoutes(app,pool,wrap){
    await assignmentLocation(db,org,department,position);
    subject=(await db.query('INSERT INTO codex_staging.iam_assignments(account_id,organization_id,department_id,position_id,role_id) VALUES($1,$2,$3,$4,$5) RETURNING id',[target,org,department,position,role])).rows[0].id;
   }else await db.query('UPDATE codex_staging.iam_assignments SET active=false WHERE id=$1',[subject]);
-  await db.query('INSERT INTO codex_staging.iam_audit_events(actor_id,organization_id,action,subject_id) VALUES($1,$2,$3,$4)',[req.account.id,org,'assignment_'+b.action,subject]);
+  await recordAudit(db,req.account.id,org,'assignment_'+b.action,subject);
   return{status:b.action==='create'?201:200,body:{id:subject}};
  }));
  app.get('/api/staging/iam/organizations/:org/structure',run(async(req,db,scopes)=>{
@@ -360,7 +383,7 @@ export function registerStructureRoutes(app,pool,wrap){
   }
   if(!result.rowCount)throw new Refusal(404);
   const subject=result.rows[0].id;
-  await db.query('INSERT INTO codex_staging.iam_audit_events(actor_id,organization_id,action,subject_id) VALUES($1,$2,$3,$4)',[req.account.id,org,kind+'_'+action,subject]);
+  await recordAudit(db,req.account.id,org,kind+'_'+action,subject);
   return{status:action==='create'?201:200,body:{id:subject}};
  }));
 }
