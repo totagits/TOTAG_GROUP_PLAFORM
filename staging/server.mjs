@@ -6,6 +6,7 @@ import{readFile}from'node:fs/promises';
 import path from'node:path';
 import{fileURLToPath}from'node:url';
 import{ready}from'./database.mjs';
+import{registerStructureRoutes}from'./iam-structure.mjs';
 const hash=v=>createHash('sha256').update(v).digest('hex');
 const cookieName='__Host-totag-codex-session';
 const cookieOptions={httpOnly:true,secure:true,sameSite:'strict',path:'/'};
@@ -52,7 +53,7 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
   next();
  }));
  app.post('/staging/logout',wrap(async(req,res)=>{await pool.query('DELETE FROM codex_staging.sessions WHERE token_hash=$1',[req.account.token_hash]);res.clearCookie(cookieName,cookieOptions);res.redirect(303,'/staging/login')}));
- app.get('/staging',(_req,res)=>res.type('html').send(page('Synthetic review workspace','<p>This candidate supports deployment and role-workflow review. Full enterprise modules remain under rehabilitation. Payments, email and external integrations are disabled.</p><nav><a href="/">Inspect website</a><form method="post" action="/staging/logout"><button>Sign out</button></form></nav><p id="identity"></p><form id="task-form"><h2>Create a review task</h2><label>Title<input id="title" required maxlength="160"></label><label>Area<select id="area"><option>general</option><option>finance</option><option>hr</option><option>catering</option></select></label><button>Create synthetic task</button></form><p id="message" role="status"></p><section id="tasks"></section><script src="/staging-assets/workspace.js" defer></script>')));
+ app.get('/staging',(_req,res)=>res.type('html').send(page('Synthetic review workspace','<p>This candidate supports deployment and role-workflow review. Full enterprise modules remain under rehabilitation. Payments, email and external integrations are disabled.</p><nav><a href="/">Inspect website</a><a href="/staging/iam">Organization administration</a><form method="post" action="/staging/logout"><button>Sign out</button></form></nav><p id="identity"></p><form id="task-form"><h2>Create a review task</h2><label>Title<input id="title" required maxlength="160"></label><label>Area<select id="area"><option>general</option><option>finance</option><option>hr</option><option>catering</option></select></label><button>Create synthetic task</button></form><p id="message" role="status"></p><section id="tasks"></section><script src="/staging-assets/workspace.js" defer></script>')));
  app.get('/api/staging/session',(req,res)=>res.json({token:jwt.sign({token_use:'staging_access',sid:req.account.token_hash},c.secret,{algorithm:'HS256',subject:req.account.id,issuer:c.origin+'/staging',audience:'totag-codex-staging-api',expiresIn:c.ttl}),user:{id:req.account.id,username:req.account.username,role:req.account.role}}));
  app.use('/api/staging',(req,res,next)=>{
   try{const m=/^Bearer ([A-Za-z0-9_.-]+)$/i.exec(req.headers.authorization||'');
@@ -63,6 +64,8 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
    if(p.sub!==req.account.id||p.sid!==req.account.token_hash||p.token_use!=='staging_access'||!Number.isInteger(p.iat)||!Number.isInteger(p.exp)||p.exp-p.iat>c.ttl||p.iat>Math.floor(Date.now()/1000)+5)throw Error();next();
   }catch{res.status(401).json({error:'Staging bearer token required'})}
  });
+ registerStructureRoutes(app,pool,wrap);
+ app.get('/staging/iam',(_req,res)=>res.type('html').send(page('Enterprise organization administration','<p>Restricted staging review. Explicit organizational assignments are required. No legacy ERP access is granted.</p><nav><a href="/staging">Review workspace</a></nav><p id="iam-status" role="status"></p><label>Authorized organization<select id="iam-org" disabled></select></label><div id="iam-panel"></div><script src="/staging-assets/iam-structure.js" defer></script>')));
  const areaFor={finance_reviewer:'finance',hr_manager:'hr',catering_manager:'catering'};
  app.get('/api/staging/tasks',wrap(async(req,res)=>{
   const a=req.account;const{rows}=await pool.query('SELECT id,owner_id,area,title,status,approved_by FROM codex_staging.review_tasks WHERE $1 OR owner_id=$2 OR area=$3 ORDER BY created_at,id',[['staging_admin','auditor'].includes(a.role),a.id,areaFor[a.role]||'__none__']);res.json(rows);
