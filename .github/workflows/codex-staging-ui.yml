@@ -1,7 +1,7 @@
 name: Codex staging navigation acceptance
 on:
   push:
-    branches: [codex/enterprise-platform, chatgpt/fa-01-media-content, chatgpt/fa-01-live-corrections]
+    branches: [codex/enterprise-platform, chatgpt/fa-01-media-content, chatgpt/fa-01-live-corrections, chatgpt/fa-01-carousel-autoplay]
     paths:
       - client/**
       - staging/**
