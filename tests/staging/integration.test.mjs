@@ -36,7 +36,7 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
   });
   await check('uninitialized database is not ready',()=>assert.rejects(()=>ready(pool)));
   await check('fresh and upgrade migration paths preserve legacy schema and account records',async()=>{
-   const all=await files();assert.equal(all.length,8);
+   const all=await files();assert.equal(all.length,9);
    const legacy=await mkdtemp(path.join(os.tmpdir(),'codex-legacy-'));
    try{
     for(const f of all.slice(0,2))await copyFile(path.join(migrationsDirectory,f.name),path.join(legacy,f.name));
@@ -45,7 +45,7 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
     const accountId=randomUUID(), verifier=await bcrypt.hash(randomBytes(32).toString('hex'),12);
     await root.query("INSERT INTO codex_staging.accounts(id,username,password_hash,role) VALUES($1,$2,$3,'employee')",[accountId,'fa02_upgrade_probe',verifier]);
     await assert.rejects(()=>ready(pool),/Migration state mismatch/);
-    assert.deepEqual(await migrate(c.migrationDatabase),{applied:6,total:8});
+    assert.deepEqual(await migrate(c.migrationDatabase),{applied:7,total:9});
     await ready(pool);
     const account=(await root.query('SELECT password_hash,role,active FROM codex_staging.accounts WHERE id=$1',[accountId])).rows[0];
     assert.deepEqual(account,{password_hash:verifier,role:'employee',active:true});
@@ -62,14 +62,14 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
     assert.deepEqual(p,{read:true,ins:['departments','positions','audit_events','roles','role_permissions','assignments'].includes(table),upd:false,del:table==='role_permissions'});
    }
   });
-  await check('repeat migrations do not change data',async()=>assert.deepEqual(await migrate(c.migrationDatabase),{applied:0,total:8}));
+  await check('repeat migrations do not change data',async()=>assert.deepEqual(await migrate(c.migrationDatabase),{applied:0,total:9}));
   for(const f of await files())await copyFile(path.join(migrationsDirectory,f.name),path.join(temp,f.name));
   await check('failed migration rolls back DDL and journal atomically',async()=>{
-   await writeFile(path.join(temp,'0009_failure.sql'),'CREATE TABLE codex_staging.rollback_probe(id int); SELECT * FROM codex_staging.deliberately_missing;');
+   await writeFile(path.join(temp,'0010_failure.sql'),'CREATE TABLE codex_staging.rollback_probe(id int); SELECT * FROM codex_staging.deliberately_missing;');
    await assert.rejects(()=>migrate(c.migrationDatabase,temp));
    assert.equal((await root.query("SELECT to_regclass('codex_staging.rollback_probe') AS table_name")).rows[0].table_name,null);
-   assert.equal((await root.query('SELECT count(*)::int AS n FROM codex_staging.schema_migrations')).rows[0].n,8);
-   await rm(path.join(temp,'0009_failure.sql'));
+   assert.equal((await root.query('SELECT count(*)::int AS n FROM codex_staging.schema_migrations')).rows[0].n,9);
+   await rm(path.join(temp,'0010_failure.sql'));
   });
   await check('migration checksum drift is rejected',async()=>{
    const name=(await files())[0].name;await writeFile(path.join(temp,name),(await readFile(path.join(temp,name),'utf8'))+'\n-- drift');
@@ -127,7 +127,7 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
   const accounts=JSON.parse(await readFile(credentialsFile,'utf8')).accounts;
   const app=await createApp(c,pool);server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
   const base='http://127.0.0.1:'+server.address().port;
-  const request=(p,{cookie,token,origin=c.origin,method='GET',body,headers={}}={})=>fetch(base+p,{method,redirect:'manual',headers:{...(origin?{Origin:origin}:{}),...(cookie?{Cookie:cookie}:{}),...(token?{'X-Codex-Access-Token':token}:{}),...(body?{'Content-Type':'application/json'}:{}),...headers},body:body?JSON.stringify(body):undefined});
+  const request=(p,{cookie,token,origin=c.origin,method='GET',body,headers={}}={},address=base)=>fetch(address+p,{method,redirect:'manual',headers:{...(origin?{Origin:origin}:{}),...(cookie?{Cookie:cookie}:{}),...(token?{'X-Codex-Access-Token':token}:{}),...(body?{'Content-Type':'application/json'}:{}),...headers},body:body?JSON.stringify(body):undefined});
   const sessions={};
   await check('wrong credentials and SQL-like username denied',async()=>{
    const a=accounts[0];
@@ -351,6 +351,72 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
     assert.equal((await request('/api/staging/tasks',employee)).status,200);
    }finally{
     await root.query('UPDATE codex_staging.iam_assignments SET active=false WHERE id=ANY($1::uuid[])',[grants]);
+   }
+  });
+  await check('employee credentials expire, are single use, and credential changes or suspension revoke sessions',async()=>{
+   const {rows:[cargo]}=await root.query("SELECT id FROM codex_staging.iam_organizations WHERE code='cargo'");
+   const {rows:[farm]}=await root.query("SELECT id FROM codex_staging.iam_organizations WHERE code='farm'");
+   const username='staff_credential_probe',id=randomUUID(),first=randomBytes(24).toString('hex'),second=randomBytes(24).toString('hex');
+   const initial=await bcrypt.hash(randomBytes(24).toString('hex'),12);
+   await root.query("INSERT INTO codex_staging.accounts(id,username,password_hash,role) VALUES($1,$2,$3,'employee')",[id,username,initial]);
+   await root.query("INSERT INTO codex_staging.iam_account_profiles(account_id,organization_id,display_name) VALUES($1,$2,'Credential fixture')",[id,cargo.id]);
+   const {rows:[adminRole,employeeRole]}=await root.query("INSERT INTO codex_staging.iam_roles(organization_id,code,name) VALUES($1,'credential_admin','Credential admin'),($1,'credential_employee','Credential employee') RETURNING id",[cargo.id]);
+   await root.query("INSERT INTO codex_staging.iam_role_permissions VALUES($1,'accounts.credentials'),($1,'accounts.suspend')",[adminRole.id]);
+   const {rows:[grant]}=await root.query("INSERT INTO codex_staging.iam_assignments(account_id,organization_id,role_id) VALUES($1,$2,$3) RETURNING id",[admin.user.id,cargo.id,adminRole.id]);
+   await root.query("INSERT INTO codex_staging.iam_assignments(account_id,organization_id,role_id) VALUES($1,$2,$3)",[id,cargo.id,employeeRole.id]);
+   const local=(await createApp(c,pool)).listen(0,'127.0.0.1');
+   await new Promise(resolve=>local.once('listening',resolve));
+   const call=(p,options)=>request(p,options,'http://127.0.0.1:'+local.address().port);
+   const edit=(action,session=admin,target=id,org=cargo.id)=>call('/api/staging/iam/organizations/'+org+'/accounts/'+target+'/'+action,{...session,method:'POST',body:{}});
+   const issue=async()=>{const r=await edit('password-setup');assert.equal(r.status,201);return r.json()};
+   const setup=(token,password=first,origin=c.origin)=>call('/staging/password/setup',{method:'POST',origin,body:{token,password}});
+   const login=password=>call('/staging/login',{method:'POST',body:{username,password}});
+   const open=async password=>{
+    const r=await login(password);assert.equal(r.status,303);
+    const cookie=r.headers.get('set-cookie').split(';')[0];
+    const {token}=await(await call('/api/staging/session',{cookie})).json();
+    return {cookie,token};
+   };
+   const change=(session,current_password,password)=>call('/api/staging/iam/password/change',{...session,method:'POST',body:{current_password,password}});
+   const assertRevoked=async session=>assert.equal((await call('/api/staging/session',session)).status,401);
+   try{
+    assert.equal((await edit('password-setup',employee)).status,403);
+    assert.equal((await edit('suspend',employee)).status,403);
+    assert.equal((await edit('suspend',admin,admin.user.id)).status,403);
+    assert.equal((await edit('suspend',admin,employee.user.id)).status,404);
+    assert.equal((await edit('password-setup',admin,id,farm.id)).status,403);
+    const expired=await issue();
+    assert.equal(expired.expires_in,900);
+    const {rows:[stored]}=await root.query('SELECT token_hash FROM codex_staging.iam_password_setups WHERE account_id=$1',[id]);
+    assert.equal(stored.token_hash,createHash('sha256').update(expired.token).digest('hex'));
+    await root.query("UPDATE codex_staging.iam_password_setups SET expires_at=now()-interval '1 second' WHERE account_id=$1",[id]);
+    assert.equal((await setup(expired.token)).status,400);
+    const superseded=await issue(),valid=await issue();
+    assert.equal((await setup(superseded.token)).status,400);
+    assert.equal((await setup(valid.token,'too short')).status,400);
+    assert.equal((await setup(valid.token,first,'https://wrong.example')).status,403);
+    assert.equal((await setup(valid.token)).status,200);
+    assert.equal((await setup(valid.token)).status,400);
+    const one=await open(first),two=await open(first);
+    assert.equal((await change(one,'wrong password',second)).status,401);
+    assert.equal((await change(one,first,second)).status,200);
+    await assertRevoked(one);await assertRevoked(two);
+    assert.equal((await login(first)).status,401);
+    const resetTarget=await open(second);
+    const reset=await issue();await assertRevoked(resetTarget);
+    assert.equal((await login(second)).status,401);
+    assert.equal((await setup(reset.token,first)).status,200);
+    const suspended=await open(first);
+    assert.deepEqual(await(await edit('suspend')).json(),{id,active:false});
+    await assertRevoked(suspended);
+    assert.equal((await login(first)).status,401);
+    assert.equal((await edit('password-setup')).status,409);
+    const events=(await root.query("SELECT action,count(*)::int AS count FROM codex_staging.iam_audit_events WHERE subject_id=$1 GROUP BY action ORDER BY action",[id])).rows;
+    assert.deepEqual(events,[{action:'account_password_change',count:1},{action:'account_password_setup',count:2},{action:'account_password_setup_issued',count:4},{action:'account_suspend',count:1}]);
+    await assert.rejects(()=>pool.query('UPDATE codex_staging.iam_password_setups SET expires_at=now()'));
+   }finally{
+    await new Promise(resolve=>local.close(resolve));
+    await root.query('UPDATE codex_staging.iam_assignments SET active=false WHERE id=$1',[grant.id]);
    }
   });
   await check('production realm and expired tokens rejected',async()=>{

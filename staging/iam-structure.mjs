@@ -9,25 +9,84 @@ JOIN codex_staging.iam_organizations o ON o.id=a.organization_id AND o.active
 JOIN codex_staging.iam_roles r ON r.id=a.role_id AND r.organization_id=o.id AND r.active
 JOIN codex_staging.iam_role_permissions p ON p.role_id=r.id
 WHERE a.account_id=$1 AND a.active AND a.department_id IS NULL AND a.position_id IS NULL
-AND p.permission_code IN ('structure.read','structure.manage','roles.read','roles.manage','accounts.read','accounts.manage','accounts.activate','assignments.read','assignments.manage')`;
+AND p.permission_code IN ('structure.read','structure.manage','roles.read','roles.manage','accounts.read','accounts.manage','accounts.activate','accounts.credentials','accounts.suspend','assignments.read','assignments.manage')`;
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const label=v=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=160;
 const code=v=>typeof v==='string'&&/^[a-z][a-z0-9_]{1,39}$/.test(v);
+const digest=value=>createHash('sha256').update(value).digest('hex');
+const validPassword=value=>typeof value==='string'&&[...value].length>=15&&Buffer.byteLength(value)<=72;
+const activationCode=/^[A-Za-z0-9_-]{43}$/;
+const credentialLifetimeSeconds=900;
+const staffAccountSql=`SELECT u.id,u.active,u.password_hash,p.organization_id FROM codex_staging.accounts u
+ JOIN codex_staging.iam_account_profiles p ON p.account_id=u.id
+ WHERE u.id=$1 AND u.role='employee' AND u.username ~ '^staff_[a-z0-9][a-z0-9_.-]{2,63}$'`;
 class Refusal extends Error{constructor(status){super('IAM request refused');this.status=status}}
 async function tx(pool,account,fn){
  const db=await pool.connect();
  try{
   await db.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
-  const{rows:[current]}=await db.query('SELECT u.password_hash,s.credential_tag FROM codex_staging.accounts u JOIN codex_staging.sessions s ON s.account_id=u.id WHERE u.id=$1 AND u.active AND s.token_hash=$2 AND s.expires_at>now() FOR SHARE OF u,s',[account.id,account.token_hash]);
-  if(!current||current.credential_tag!==createHash('sha256').update(current.password_hash).digest('hex'))throw new Refusal(401);
-  const result=await fn(db,(await db.query(scopeSql,[account.id])).rows);
+  let scopes=[];
+  if(account){
+   const{rows:[current]}=await db.query('SELECT u.password_hash,s.credential_tag FROM codex_staging.accounts u JOIN codex_staging.sessions s ON s.account_id=u.id WHERE u.id=$1 AND u.active AND s.token_hash=$2 AND s.expires_at>now() FOR SHARE OF u,s',[account.id,account.token_hash]);
+   if(!current||current.credential_tag!==digest(current.password_hash))throw new Refusal(401);
+   scopes=(await db.query(scopeSql,[account.id])).rows;
+  }
+  const result=await fn(db,scopes);
   await db.query('COMMIT');return result;
  }catch(e){await db.query('ROLLBACK');throw e}finally{db.release()}
 }
 const can=(scopes,id,write=false)=>scopes.some(s=>s.id===id&&(s.permission_code==='structure.manage'||!write&&s.permission_code==='structure.read'));
 const authorize=(scopes,id,write)=>{if(!can(scopes,id,write))throw new Refusal(403)};
+const handle=(wrap,fn)=>wrap(async(req,res)=>{
+ try{
+  const result=await fn(req);
+  if(result.location)return res.redirect(303,result.location);
+  return res.status(result.status||200).json(result.body);
+ }catch(e){
+  if(e instanceof Refusal)return res.sendStatus(e.status);
+  if(['23505','23503','23514','40001','40P01'].includes(e.code))return res.sendStatus(409);
+  throw e;
+ }
+});
+const auditCredential=(db,actor,organization,action,subject)=>db.query(
+ 'INSERT INTO codex_staging.iam_audit_events(actor_id,organization_id,action,subject_id) VALUES($1,$2,$3,$4)',
+ [actor,organization,action,subject]);
+async function replaceVerifier(db,id,verifier,suspend=false){
+ if(suspend)await db.query('UPDATE codex_staging.accounts SET password_hash=$2,active=false WHERE id=$1',[id,verifier]);
+ else await db.query('UPDATE codex_staging.accounts SET password_hash=$2 WHERE id=$1',[id,verifier]);
+ await db.query('DELETE FROM codex_staging.sessions WHERE account_id=$1',[id]);
+ await db.query('DELETE FROM codex_staging.iam_password_setups WHERE account_id=$1',[id]);
+}
+export function registerPasswordSetup(app,pool,wrap){
+ app.post('/staging/password/setup',handle(wrap,req=>tx(pool,null,async db=>{
+  const {token,password}=req.body??{};
+  if(typeof token!=='string'||!activationCode.test(token)||!validPassword(password))throw new Refusal(400);
+  const tokenHash=digest(token);
+  const {rows:[setup]}=await db.query('SELECT account_id FROM codex_staging.iam_password_setups WHERE token_hash=$1 AND expires_at>clock_timestamp()',[tokenHash]);
+  if(!setup)throw new Refusal(400);
+  const {rows:[account]}=await db.query(staffAccountSql+
+   ' AND u.active AND EXISTS(SELECT 1 FROM codex_staging.iam_organizations o WHERE o.id=p.organization_id AND o.active) FOR UPDATE OF u',[setup.account_id]);
+  if(!account)throw new Refusal(400);
+  const verifier=await bcrypt.hash(password,12);
+  const consumed=await db.query('DELETE FROM codex_staging.iam_password_setups WHERE account_id=$1 AND token_hash=$2 AND expires_at>clock_timestamp()',[account.id,tokenHash]);
+  if(!consumed.rowCount)throw new Refusal(400);
+  await replaceVerifier(db,account.id,verifier);
+  await auditCredential(db,account.id,account.organization_id,'account_password_setup',account.id);
+  return req.is('application/x-www-form-urlencoded')?{location:'/staging/login'}:{body:{updated:true}};
+ })));
+}
 export function registerStructureRoutes(app,pool,wrap){
- const run=fn=>wrap(async(req,res)=>{try{const result=await tx(pool,req.account,(db,scopes)=>fn(req,db,scopes));res.status(result.status||200).json(result.body)}catch(e){if(e instanceof Refusal)return res.sendStatus(e.status);if(['23505','23503','23514','40001','40P01'].includes(e.code))return res.sendStatus(409);throw e}});
+ const run=fn=>handle(wrap,req=>tx(pool,req.account,(db,scopes)=>fn(req,db,scopes)));
+ app.post('/api/staging/iam/password/change',run(async(req,db)=>{
+  const {current_password,password}=req.body??{};
+  if(typeof current_password!=='string'||!current_password||Buffer.byteLength(current_password)>72||!validPassword(password)||current_password===password)throw new Refusal(400);
+  const {rows:[account]}=await db.query(staffAccountSql+' AND u.active FOR UPDATE OF u',[req.account.id]);
+  if(!account)throw new Refusal(403);
+  if(!await bcrypt.compare(current_password,account.password_hash))throw new Refusal(401);
+  await replaceVerifier(db,account.id,await bcrypt.hash(password,12));
+  await auditCredential(db,account.id,account.organization_id,'account_password_change',account.id);
+  return{body:{updated:true}};
+ }));
  app.get('/api/staging/iam/organizations',run(async(_req,_db,scopes)=>{
   scopes=scopes.filter(s=>can(scopes,s.id));if(!scopes.length)throw new Refusal(403);
   const map=new Map();for(const s of scopes){const {permission_code,...org}=s;map.set(s.id,{...org,manage:can(scopes,s.id,true)})}
@@ -162,6 +221,37 @@ export function registerStructureRoutes(app,pool,wrap){
   await db.query('INSERT INTO codex_staging.iam_audit_events(actor_id,organization_id,action,subject_id) VALUES($1,$2,$3,$4)',[req.account.id,org,'account_activate',id]);
   return{body:{id,active:true}};
  }));
+ for(const [action,permission] of [['password-setup','accounts.credentials'],['suspend','accounts.suspend']]){
+  app.post('/api/staging/iam/organizations/:org/accounts/:id/'+action,run(async(req,db,scopes)=>{
+   const {org,id}=req.params;
+   if(!uuid(org)||!uuid(id)||req.body&&(Array.isArray(req.body)||Object.keys(req.body).length))throw new Refusal(400);
+   const allowed=organization=>scopes.some(s=>s.id===organization&&s.permission_code===permission);
+   if(id.toLowerCase()===req.account.id||!allowed(org.toLowerCase()))throw new Refusal(403);
+   const {rows:[account]}=await db.query(staffAccountSql+' AND p.organization_id=$2 FOR UPDATE OF u',[id,org]);
+   if(!account)throw new Refusal(404);
+   if(!account.active)throw new Refusal(409);
+   const {rows:assignments}=await db.query(
+    'SELECT organization_id,role_id FROM codex_staging.iam_assignments WHERE account_id=$1 AND active ORDER BY organization_id,role_id,id FOR SHARE',[id]);
+   if(assignments.some(a=>!allowed(a.organization_id)))throw new Refusal(403);
+   const suspend=action==='suspend';
+   if(!suspend){
+    if(!assignments.length)throw new Refusal(409);
+    for(const assignment of assignments){
+     if(!await eligibleRole(db,scopes,assignment.organization_id,assignment.role_id))throw new Refusal(403);
+    }
+   }
+   await replaceVerifier(db,id,await bcrypt.hash(randomBytes(32).toString('base64url'),12),suspend);
+   if(suspend){
+    await auditCredential(db,req.account.id,org,'account_suspend',id);
+    return{body:{id,active:false}};
+   }
+   const token=randomBytes(32).toString('base64url');
+   await db.query("INSERT INTO codex_staging.iam_password_setups(account_id,token_hash,expires_at) VALUES($1,$2,clock_timestamp()+($3*interval '1 second'))",
+    [id,digest(token),credentialLifetimeSeconds]);
+   await auditCredential(db,req.account.id,org,'account_password_setup_issued',id);
+   return{status:201,body:{id,token,expires_in:credentialLifetimeSeconds}};
+  }));
+ }
  app.get('/api/staging/iam/assignment-organizations',run(async(_req,_db,scopes)=>{
   const map=new Map();for(const s of scopes.filter(s=>assignmentCan(scopes,s.id))){const{permission_code,...org}=s;map.set(s.id,{...org,manage:assignmentCan(scopes,s.id,true)})}
   if(!map.size)throw new Refusal(403);return{body:[...map.values()].sort((a,b)=>a.code.localeCompare(b.code))};

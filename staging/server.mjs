@@ -6,7 +6,7 @@ import{readFile}from'node:fs/promises';
 import path from'node:path';
 import{fileURLToPath}from'node:url';
 import{ready}from'./database.mjs';
-import{registerStructureRoutes}from'./iam-structure.mjs';
+import{registerPasswordSetup,registerStructureRoutes}from'./iam-structure.mjs';
 const hash=v=>createHash('sha256').update(v).digest('hex');
 const cookieName='__Host-totag-codex-session';
 const cookieOptions={httpOnly:true,secure:true,sameSite:'strict',path:'/'};
@@ -29,7 +29,9 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
  app.get('/health/live',(_req,res)=>res.json({status:'live'}));
  app.get('/health/ready',wrap(async(_req,res)=>{try{const permit=verifyIsolation?await verifyIsolation():null;await ready(pool,migrationDirectory);if(permit)res.set('X-Codex-Isolation-Generation',permit.generation);res.json({status:'ready'})}catch{res.status(503).json({status:'not_ready'})}}));
  app.use('/staging-assets',express.static(fileURLToPath(new URL('./assets/',import.meta.url)),{fallthrough:false,cacheControl:false,index:false}));
- app.get('/staging/login',(_req,res)=>res.type('html').send(page('Staging sign in','<p>Synthetic accounts only. Legacy ERP writes, payments, email and external integrations are disabled.</p><form method="post" action="/staging/login"><label>Username<input name="username" autocomplete="username" required maxlength="80"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="72"></label><button>Sign in</button></form>')));
+ app.get('/staging/login',(_req,res)=>res.type('html').send(page('Staging sign in','<p>Legacy ERP writes, payments, email and external integrations are disabled.</p><p><a href="/staging/password/setup">Set or reset employee password</a></p><form method="post" action="/staging/login"><label>Username<input name="username" autocomplete="username" required maxlength="80"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="72"></label><button>Sign in</button></form>')));
+ app.get('/staging/password/setup',(_req,res)=>res.type('html').send(page('Set employee password','<form method="post" action="/staging/password/setup"><label>Setup code<input name="token" autocomplete="one-time-code" required minlength="43" maxlength="43"></label><label>New password<input type="password" name="password" autocomplete="new-password" required minlength="15" maxlength="72"></label><button>Save password</button></form>')));
+ registerPasswordSetup(app,pool,wrap);
  app.post('/staging/login',wrap(async(req,res)=>{
   const key=req.socket.remoteAddress||'unknown',now=Date.now();for(const[k,v]of attempts)if(v.until<now)attempts.delete(k);
   const a=attempts.get(key)||{count:0,until:now+900000};if(a.count>=10||attempts.size>=1000)return res.status(429).json({error:'Try again later'});a.count++;attempts.set(key,a);
@@ -39,7 +41,10 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
   if(!valid||!account?.active)return res.status(401).json({error:'Invalid credentials'});
   const token=randomBytes(32).toString('base64url');
   await pool.query('DELETE FROM codex_staging.sessions WHERE expires_at<now()');
-  await pool.query("INSERT INTO codex_staging.sessions VALUES($1,$2,$3,now()+($4 * interval '1 second'))",[hash(token),account.id,hash(account.password_hash),c.ttl]);
+  const created=await pool.query(`INSERT INTO codex_staging.sessions
+   SELECT $1,id,$3,now()+($4*interval '1 second') FROM codex_staging.accounts WHERE id=$2 AND password_hash=$5 AND active`,
+   [hash(token),account.id,hash(account.password_hash),c.ttl,account.password_hash]);
+  if(!created.rowCount)return res.status(401).json({error:'Invalid credentials'});
   await pool.query('INSERT INTO codex_staging.audit_events(actor_id,action) VALUES($1,$2)',[account.id,'login']);
   res.cookie(cookieName,token,{...cookieOptions,maxAge:c.ttl*1000});res.redirect(303,'/staging');
  }));
