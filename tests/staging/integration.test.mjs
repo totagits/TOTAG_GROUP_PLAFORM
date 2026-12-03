@@ -91,6 +91,30 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
    const doc=JSON.parse(await readFile(credentialsFile,'utf8'));assert.equal(doc.accounts.length,roles.length);
    for(const a of doc.accounts){assert.ok(a.password.length>=40);const row=(await root.query('SELECT password_hash FROM codex_staging.accounts WHERE username=$1',[a.username])).rows[0];assert.notEqual(row.password_hash,a.password);assert.ok(await bcrypt.compare(a.password,row.password_hash))}
   });
+  await check('IAM relational constraints reject cross-organization roles departments and positions',async()=>{
+   const client=await root.connect();
+   try{
+    await client.query('BEGIN');
+    const orgs=(await client.query("SELECT id,code FROM codex_staging.iam_organizations WHERE code IN ('cargo','farm')")).rows;
+    const cargo=orgs.find(x=>x.code==='cargo').id,farm=orgs.find(x=>x.code==='farm').id;
+    const account=(await client.query("SELECT id FROM codex_staging.accounts WHERE username='review_employee'")).rows[0].id;
+    const dept=async org=>(await client.query("INSERT INTO codex_staging.iam_departments(organization_id,code,name) VALUES($1,'operations','Synthetic operations') RETURNING id",[org])).rows[0].id;
+    const role=async org=>(await client.query("INSERT INTO codex_staging.iam_roles(organization_id,code,name) VALUES($1,'reviewer','Synthetic reviewer') RETURNING id",[org])).rows[0].id;
+    const cd=await dept(cargo),fd=await dept(farm),cr=await role(cargo),fr=await role(farm);
+    const cp=(await client.query("INSERT INTO codex_staging.iam_positions(organization_id,department_id,title) VALUES($1,$2,'Synthetic position') RETURNING id",[cargo,cd])).rows[0].id;
+    const assign=(org,d,p,r)=>client.query('INSERT INTO codex_staging.iam_assignments(account_id,organization_id,department_id,position_id,role_id) VALUES($1,$2,$3,$4,$5)',[account,org,d,p,r]);
+    const reject=async(fn,code)=>{await client.query('SAVEPOINT iam_probe');try{await assert.rejects(fn,e=>e.code===code)}finally{await client.query('ROLLBACK TO SAVEPOINT iam_probe');await client.query('RELEASE SAVEPOINT iam_probe')}};
+    await reject(()=>assign(cargo,fd,null,cr),'23503');
+    await reject(()=>assign(cargo,cd,null,fr),'23503');
+    await reject(()=>assign(farm,fd,cp,fr),'23503');
+    await reject(()=>assign(cargo,null,cp,cr),'23514');
+    await assign(cargo,cd,cp,cr);await assign(farm,fd,null,fr);
+    await reject(()=>assign(cargo,cd,cp,cr),'23505');
+    await assign(cargo,null,null,cr);
+    await reject(()=>assign(cargo,null,null,cr),'23505');
+    assert.equal((await client.query('SELECT count(DISTINCT organization_id)::int AS n FROM codex_staging.iam_assignments WHERE account_id=$1',[account])).rows[0].n,2);
+   }finally{await client.query('ROLLBACK');client.release()}
+  });
   await check('account inventory is read only and contains no verifier or credential',async()=>{
    const result=await accountStatus(c);assert.equal(result.missing,0);assert.equal(result.accounts.length,6);
    assert.ok(result.accounts.every(a=>a.present&&a.active&&a.roleMatches));
