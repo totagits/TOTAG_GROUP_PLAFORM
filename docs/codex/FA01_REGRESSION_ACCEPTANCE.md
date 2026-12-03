@@ -21,3 +21,6 @@ No merge, deployment, production or live database changes authorized. FA-01 is n
 
 ## Superseding media installation checkpoint
 Three approved JPEGs uploaded and linked. Run 46950454949 at bda664c passed 60 browser checkpoints; run 46950045587 at bb5eb6a passed including source/build checksum verification. Readiness runs 46950454937, 46950045625 and 46949883623 report overall success. Earlier outstanding statements above describe historical checkpoints, not current installation status. See FA01_DEFECT_RESOLUTION_REPORT.md for remaining deferrals and approval gates. No deployment authorized.
+
+## Live correction checkpoint
+Deployed 94cce38 showed intermittent blank homepage and missing images, subsequently rendered in management screenshots; root cause unconfirmed. Corrective branch chatgpt/fa-01-live-corrections: homepage optional intro, greeting suppression, image retry, Solar legacy authentication containment and synthetic Petroleum labeling. Browser run 46998782388 at 67ac1be passed 92 checks including 27 subsidiary/viewport render checks, six review roles and Merchandise retry. Readiness run 46998789219 at 050d9d9 passed all configured steps. Further content corrections bc645dd through 9b3428c and test commit 152930d require fresh CI. Full claim review and live authenticated acceptance remain open. No corrective deployment performed.
