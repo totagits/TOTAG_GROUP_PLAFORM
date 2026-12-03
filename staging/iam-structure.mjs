@@ -8,7 +8,7 @@ JOIN codex_staging.iam_organizations o ON o.id=a.organization_id AND o.active
 JOIN codex_staging.iam_roles r ON r.id=a.role_id AND r.organization_id=o.id AND r.active
 JOIN codex_staging.iam_role_permissions p ON p.role_id=r.id
 WHERE a.account_id=$1 AND a.active AND a.department_id IS NULL AND a.position_id IS NULL
-AND p.permission_code IN ('structure.read','structure.manage')`;
+AND p.permission_code IN ('structure.read','structure.manage','roles.read','roles.manage')`;
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const label=v=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=160;
 const code=v=>typeof v==='string'&&/^[a-z][a-z0-9_]{1,39}$/.test(v);
@@ -28,9 +28,54 @@ const authorize=(scopes,id,write)=>{if(!can(scopes,id,write))throw new Refusal(4
 export function registerStructureRoutes(app,pool,wrap){
  const run=fn=>wrap(async(req,res)=>{try{const result=await tx(pool,req.account,(db,scopes)=>fn(req,db,scopes));res.status(result.status||200).json(result.body)}catch(e){if(e instanceof Refusal)return res.sendStatus(e.status);if(['23505','23503','23514','40001','40P01'].includes(e.code))return res.sendStatus(409);throw e}});
  app.get('/api/staging/iam/organizations',run(async(_req,_db,scopes)=>{
-  if(!scopes.length)throw new Refusal(403);
+  scopes=scopes.filter(s=>can(scopes,s.id));if(!scopes.length)throw new Refusal(403);
   const map=new Map();for(const s of scopes){const {permission_code,...org}=s;map.set(s.id,{...org,manage:can(scopes,s.id,true)})}
   return{body:[...map.values()].sort((a,b)=>a.code.localeCompare(b.code))};
+ }));
+ // Role mutation is intentionally limited to unassigned roles and delegable structure permissions.
+ const roleCan=(scopes,id,write=false)=>scopes.some(s=>s.id===id&&(s.permission_code==='roles.manage'||!write&&s.permission_code==='roles.read'));
+ const roleAuth=(scopes,id,write)=>{if(!roleCan(scopes,id,write))throw new Refusal(403)};
+ const delegable=['structure.read','structure.manage'];
+ app.get('/api/staging/iam/role-organizations',run(async(_req,_db,scopes)=>{
+  const map=new Map();for(const s of scopes.filter(s=>roleCan(scopes,s.id))){const{permission_code,...org}=s;map.set(s.id,{...org,manage:roleCan(scopes,s.id,true)})}
+  if(!map.size)throw new Refusal(403);
+  return{body:[...map.values()].sort((a,b)=>a.code.localeCompare(b.code))};
+ }));
+ app.get('/api/staging/iam/organizations/:org/roles',run(async(req,db,scopes)=>{
+  const org=req.params.org;if(!uuid(org))throw new Refusal(400);roleAuth(scopes,org,false);
+  const roles=(await db.query(`SELECT r.id,r.code,r.name,r.active,
+  ARRAY(SELECT permission_code FROM codex_staging.iam_role_permissions WHERE role_id=r.id ORDER BY permission_code) AS permissions,
+  EXISTS(SELECT 1 FROM codex_staging.iam_assignments WHERE role_id=r.id) AS assigned
+  FROM codex_staging.iam_roles r WHERE r.organization_id=$1 ORDER BY r.code`,[org])).rows;
+  const catalog=(await db.query('SELECT code,description FROM codex_staging.iam_permissions ORDER BY code')).rows;
+  return{body:{roles,catalog,delegable:delegable.filter(p=>can(scopes,org,p==='structure.manage'))}};
+ }));
+ app.post('/api/staging/iam/organizations/:org/roles',run(async(req,db,scopes)=>{
+  const org=req.params.org;if(!uuid(org))throw new Refusal(400);roleAuth(scopes,org,true);
+  const b=req.body;if(!b||typeof b!=='object'||Array.isArray(b))throw new Refusal(400);
+  const {action,id,name,active,permissions}=b;
+  if(!['create','update'].includes(action)||!label(name)||!Array.isArray(permissions)||permissions.length>delegable.length||new Set(permissions).size!==permissions.length||permissions.some(p=>!delegable.includes(p)))throw new Refusal(400);
+  const keys=action==='create'?['action','code','name','permissions']:['action','id','name','active','permissions'];
+  if(Object.keys(b).some(k=>!keys.includes(k))||keys.some(k=>!(k in b)))throw new Refusal(400);
+  if(action==='create'&&!code(b.code)||action==='update'&&(!uuid(id)||typeof active!=='boolean'))throw new Refusal(400);
+  if(permissions.some(p=>!can(scopes,org,p==='structure.manage')))throw new Refusal(403);
+  let roleId;
+  if(action==='create'){
+   roleId=(await db.query('INSERT INTO codex_staging.iam_roles(organization_id,code,name) VALUES($1,$2,$3) RETURNING id',[org,b.code,name.trim()])).rows[0].id;
+  }else{
+   const old=(await db.query('SELECT id FROM codex_staging.iam_roles WHERE organization_id=$1 AND id=$2 FOR UPDATE',[org,id])).rows[0];
+   if(!old)throw new Refusal(404);
+   // Any assignment, including inactive assignments, protects the role.
+   const assigned=(await db.query('SELECT 1 FROM codex_staging.iam_assignments WHERE role_id=$1 LIMIT 1',[id])).rowCount;
+   const previous=(await db.query('SELECT permission_code FROM codex_staging.iam_role_permissions WHERE role_id=$1',[id])).rows;
+   if(assigned||previous.some(p=>!delegable.includes(p.permission_code)||!can(scopes,org,p.permission_code==='structure.manage')))throw new Refusal(403);
+   await db.query('UPDATE codex_staging.iam_roles SET name=$3,active=$4 WHERE organization_id=$1 AND id=$2',[org,id,name.trim(),active]);
+   await db.query('DELETE FROM codex_staging.iam_role_permissions WHERE role_id=$1',[id]);
+   roleId=id;
+  }
+  for(const p of permissions)await db.query('INSERT INTO codex_staging.iam_role_permissions(role_id,permission_code) VALUES($1,$2)',[roleId,p]);
+  await db.query('INSERT INTO codex_staging.iam_audit_events(actor_id,organization_id,action,subject_id) VALUES($1,$2,$3,$4)',[req.account.id,org,'role_'+action,roleId]);
+  return{status:action==='create'?201:200,body:{id:roleId}};
  }));
  app.get('/api/staging/iam/organizations/:org/structure',run(async(req,db,scopes)=>{
   const org=req.params.org;if(!uuid(org))throw new Refusal(400);authorize(scopes,org,false);
