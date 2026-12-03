@@ -370,7 +370,7 @@ export default function CateringPage() {
           <SubsidiaryHeroCarousel
             badge="TOTAG Subsidiary • Institutional & Event Hospitality"
             titleHighlight="Catering & Events Services"
-            subtitle="Premier institutional culinary management, corporate event catering, luxury banquet spreads, HACCP food safety compliance, and professional venue coordination across West Africa."
+            subtitle="Institutional culinary management, corporate event catering, banquet services and venue coordination, with food safety procedures subject to verification."
             slides={[
               { url: "/images/catering/catering_ballroom_luxury.jpg", caption: "TOCEPS Luxury Grand Ballroom & Crystal Centerpiece Setup" },
               { url: "/images/catering/catering_gala_canopy.jpg", caption: "State Banquet & Wedding Gala Draped Canopy Venue" },
@@ -539,7 +539,7 @@ export default function CateringPage() {
                     <Globe className="h-7 w-7 text-blue-700" />
                   </div>
                   <h3 className="text-lg font-semibold mb-2">WHO/Codex GHP</h3>
-                  <p className="text-sm text-gray-600">Codex Alimentarius and WHO Good Hygiene Practices compliance</p>
+                  <p className="text-sm text-gray-600">Food hygiene guidance based on Codex Alimentarius and WHO practices; compliance not independently verified</p>
                 </CardContent>
               </Card>
               <Card className="text-center border-purple-200 bg-purple-50">
