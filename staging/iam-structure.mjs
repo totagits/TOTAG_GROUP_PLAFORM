@@ -1,4 +1,5 @@
-import{createHash}from'node:crypto';
+import{createHash,randomUUID,randomBytes}from'node:crypto';
+import bcrypt from'bcrypt';
 // Only explicit organization-wide assignments qualify for this milestone.
 // Legacy review roles, department-scoped assignments and job titles grant nothing.
 const scopeSql=`SELECT DISTINCT o.id,o.code,o.name,o.kind,p.permission_code
@@ -8,7 +9,7 @@ JOIN codex_staging.iam_organizations o ON o.id=a.organization_id AND o.active
 JOIN codex_staging.iam_roles r ON r.id=a.role_id AND r.organization_id=o.id AND r.active
 JOIN codex_staging.iam_role_permissions p ON p.role_id=r.id
 WHERE a.account_id=$1 AND a.active AND a.department_id IS NULL AND a.position_id IS NULL
-AND p.permission_code IN ('structure.read','structure.manage','roles.read','roles.manage')`;
+AND p.permission_code IN ('structure.read','structure.manage','roles.read','roles.manage','accounts.read','accounts.manage')`;
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const label=v=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=160;
 const code=v=>typeof v==='string'&&/^[a-z][a-z0-9_]{1,39}$/.test(v);
@@ -31,6 +32,47 @@ export function registerStructureRoutes(app,pool,wrap){
   scopes=scopes.filter(s=>can(scopes,s.id));if(!scopes.length)throw new Refusal(403);
   const map=new Map();for(const s of scopes){const {permission_code,...org}=s;map.set(s.id,{...org,manage:can(scopes,s.id,true)})}
   return{body:[...map.values()].sort((a,b)=>a.code.localeCompare(b.code))};
+ }));
+ // Onboarding profiles are not operational identities yet. No login or assignment is enabled here.
+ const accountCan=(scopes,id,write=false)=>scopes.some(s=>s.id===id&&(s.permission_code==='accounts.manage'||!write&&s.permission_code==='accounts.read'));
+ const accountAuth=(scopes,id,write)=>{if(!accountCan(scopes,id,write))throw new Refusal(403)};
+ app.get('/api/staging/iam/account-organizations',run(async(_req,_db,scopes)=>{
+  const map=new Map();for(const s of scopes.filter(s=>accountCan(scopes,s.id))){const{permission_code,...org}=s;map.set(s.id,{...org,manage:accountCan(scopes,s.id,true)})}
+  if(!map.size)throw new Refusal(403);return{body:[...map.values()].sort((a,b)=>a.code.localeCompare(b.code))};
+ }));
+ app.get('/api/staging/iam/organizations/:org/accounts',run(async(req,db,scopes)=>{
+  const org=req.params.org;if(!uuid(org))throw new Refusal(400);accountAuth(scopes,org,false);
+  const q=req.query.q??'';if(typeof q!=='string'||q.length>80)throw new Refusal(400);
+  const rows=(await db.query(`SELECT u.id,u.username,u.active,p.display_name,p.created_at
+  FROM codex_staging.iam_account_profiles p JOIN codex_staging.accounts u ON u.id=p.account_id
+  WHERE p.organization_id=$1 AND (strpos(lower(u.username),lower($2))>0 OR strpos(lower(p.display_name),lower($2))>0)
+  ORDER BY u.username LIMIT 100`,[org,q])).rows;return{body:rows};
+ }));
+ app.post('/api/staging/iam/organizations/:org/accounts',run(async(req,db,scopes)=>{
+  const org=req.params.org;if(!uuid(org))throw new Refusal(400);accountAuth(scopes,org,true);
+  const b=req.body;if(!b||typeof b!=='object'||Array.isArray(b))throw new Refusal(400);
+  const {action,id,display_name,username}=b;
+  const keys=action==='create'?['action','username','display_name']:action==='rename'?['action','id','display_name']:[];
+  if(!keys.length||Object.keys(b).some(k=>!keys.includes(k))||keys.some(k=>!(k in b))||!label(display_name))throw new Refusal(400);
+  let subject;
+  if(action==='create'){
+   if(typeof username!=='string'||!/^staff_[a-z0-9][a-z0-9_.-]{2,63}$/.test(username))throw new Refusal(400);
+   subject=randomUUID();
+   // Unknown random verifier and inactive account: no password issued or returned.
+   const verifier=await bcrypt.hash(randomBytes(32).toString('base64url'),12);
+   await db.query("INSERT INTO codex_staging.accounts(id,username,password_hash,role,active) VALUES($1,$2,$3,'employee',false)",[subject,username,verifier]);
+   await db.query('INSERT INTO codex_staging.iam_account_profiles(account_id,organization_id,display_name) VALUES($1,$2,$3)',[subject,org,display_name.trim()]);
+  }else{
+   if(!uuid(id)||id===req.account.id)throw new Refusal(400);
+   const result=await db.query(`UPDATE codex_staging.iam_account_profiles p SET display_name=$3
+   WHERE p.account_id=$1 AND p.organization_id=$2
+   AND EXISTS(SELECT 1 FROM codex_staging.accounts u WHERE u.id=p.account_id AND NOT u.active AND u.role='employee')
+   AND NOT EXISTS(SELECT 1 FROM codex_staging.iam_assignments a WHERE a.account_id=p.account_id)
+   RETURNING account_id`,[id,org,display_name.trim()]);
+   if(!result.rowCount)throw new Refusal(404);subject=id;
+  }
+  await db.query('INSERT INTO codex_staging.iam_audit_events(actor_id,organization_id,action,subject_id) VALUES($1,$2,$3,$4)',[req.account.id,org,'account_'+action,subject]);
+  return{status:action==='create'?201:200,body:{id:subject}};
  }));
  // Role mutation is intentionally limited to unassigned roles and delegable structure permissions.
  const roleCan=(scopes,id,write=false)=>scopes.some(s=>s.id===id&&(s.permission_code==='roles.manage'||!write&&s.permission_code==='roles.read'));
