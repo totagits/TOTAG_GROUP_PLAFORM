@@ -163,8 +163,11 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
        await page.mouse.move(0,0);
        const hero=page.locator('[aria-roledescription="carousel"]').first();
        await hero.getByRole('button',{name:'Pause slideshow',exact:true}).waitFor();
+       await page.waitForFunction(()=>{const i=document.querySelector('[aria-roledescription="carousel"] img');return !!i&&i.complete&&i.naturalWidth>0});
        const first=await hero.locator('img').getAttribute('src');
+       const started=Date.now();
        await page.waitForFunction(first=>{const i=document.querySelector('[aria-roledescription="carousel"] img');return !!i&&i.getAttribute('src')!==first&&i.complete&&i.naturalWidth>0},first,{timeout:15000});
+       assert.ok(Date.now()-started<4800,'loaded photograph should advance within the three-second dwell plus delivery tolerance');
        await hero.getByRole('button',{name:'Pause slideshow',exact:true}).click();
        await page.mouse.move(0,0);
        const paused=await hero.locator('img').getAttribute('src');
