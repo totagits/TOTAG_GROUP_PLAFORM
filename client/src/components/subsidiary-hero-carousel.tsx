@@ -50,7 +50,7 @@ export default function SubsidiaryHeroCarousel({
   const [playing, setPlaying] = useState(true);
   const [hovered, setHovered] = useState(false);
   const [failedImages, setFailedImages] = useState<Set<string>>(new Set());
-  const [loadedImages, setLoadedImages] = useState<Set<string>>(new Set());
+  const [decoded, setDecoded] = useState<{ current?: string; previous?: string }>({});
   const [retryGeneration, setRetryGeneration] = useState(0);
   const reducedMotion = useReducedMotion();
   // Only local public assets are eligible for the hero. No remote fallback.
@@ -58,7 +58,10 @@ export default function SubsidiaryHeroCarousel({
   const count = availableSlides.length;
   const activeIndex = count ? currentIndex % count : 0;
   const currentSlide = availableSlides[activeIndex];
-  const imageLoaded = !!currentSlide && loadedImages.has(currentSlide.url);
+  const imageLoaded = !!currentSlide && decoded.current === currentSlide.url;
+  const previousPhoto = currentSlide && !reducedMotion && count > 1
+    ? (imageLoaded ? decoded.previous : decoded.current)
+    : undefined;
   const approvedStats = stats?.filter(stat => stat.verified === true) ?? [];
 
   useEffect(() => {
@@ -83,7 +86,10 @@ export default function SubsidiaryHeroCarousel({
     <div className="pt-24 sm:pt-28 pb-4 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div role="region" aria-label={titleHighlight + " hero"} aria-roledescription="carousel" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} onFocusCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPlaying(false); }} className="relative overflow-hidden rounded-3xl border border-white/10 shadow-2xl bg-slate-950 bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 text-white min-h-[380px] sm:min-h-[440px] flex flex-col justify-between">
       
-      {/* Keep the branded background visible until a local image loads. */}
+      {/* Keep the last decoded photograph beneath the incoming image during delivery and dissolve. */}
+      {previousPhoto && previousPhoto !== currentSlide?.url && (
+        <div aria-hidden="true" data-carousel-outgoing="true" className="absolute inset-0 z-0 bg-cover bg-center" style={{ backgroundImage: `url("${previousPhoto}")` }} />
+      )}
       {currentSlide && (
         <motion.img
           key={currentSlide.url + ':' + retryGeneration}
@@ -91,10 +97,10 @@ export default function SubsidiaryHeroCarousel({
           alt=""
           aria-hidden="true"
           className="absolute inset-0 z-0 w-full h-full object-cover object-center"
-          initial={false}
-          animate={{ opacity: imageLoaded ? 1 : 0 }}
-          transition={{ duration: reducedMotion ? 0 : 0.3 }}
-          onLoad={() => setLoadedImages(previous => new Set(previous).add(currentSlide.url))}
+          initial={{ opacity: 0, scale: reducedMotion || count <= 1 ? 1 : 1.045 }}
+          animate={{ opacity: imageLoaded ? 1 : 0, scale: imageLoaded ? 1 : (reducedMotion || count <= 1 ? 1 : 1.045) }}
+          transition={{ opacity: { duration: reducedMotion ? 0 : 0.75, ease: "easeInOut" }, scale: { duration: reducedMotion ? 0 : 1.2, ease: "easeOut" } }}
+          onLoad={() => setDecoded(previous => previous.current === currentSlide.url ? previous : { current: currentSlide.url, previous: previous.current })}
           onError={() => setFailedImages(previous => new Set(previous).add(currentSlide.url))}
         />
       )}
@@ -151,7 +157,7 @@ export default function SubsidiaryHeroCarousel({
           {currentSlide ? (imageLoaded ? (currentSlide.caption || "Photo " + (activeIndex + 1) + " of " + count) : "Loading photograph…") : "Photograph unavailable"}
         </p>
         {failedImages.size > 0 && (
-          <button type="button" onClick={() => { setPlaying(false); setCurrentIndex(0); setFailedImages(new Set()); setLoadedImages(new Set()); setRetryGeneration(value => value + 1); }} className="rounded-lg px-3 min-h-11 bg-white/10 focus-visible:ring-2 focus-visible:ring-emerald-400">Retry photographs</button>
+          <button type="button" onClick={() => { setPlaying(false); setCurrentIndex(0); setFailedImages(new Set()); setDecoded({}); setRetryGeneration(value => value + 1); }} className="rounded-lg px-3 min-h-11 bg-white/10 focus-visible:ring-2 focus-visible:ring-emerald-400">Retry photographs</button>
         )}
         {count > 1 && (
           <div className="flex flex-wrap items-center gap-2">
