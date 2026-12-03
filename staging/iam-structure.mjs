@@ -9,7 +9,7 @@ JOIN codex_staging.iam_organizations o ON o.id=a.organization_id AND o.active
 JOIN codex_staging.iam_roles r ON r.id=a.role_id AND r.organization_id=o.id AND r.active
 JOIN codex_staging.iam_role_permissions p ON p.role_id=r.id
 WHERE a.account_id=$1 AND a.active AND a.department_id IS NULL AND a.position_id IS NULL
-AND p.permission_code IN ('structure.read','structure.manage','roles.read','roles.manage','accounts.read','accounts.manage','accounts.activate','accounts.credentials','accounts.suspend','assignments.read','assignments.manage')`;
+AND p.permission_code IN ('structure.read','structure.manage','roles.read','roles.manage','accounts.read','accounts.manage','accounts.activate','accounts.credentials','accounts.suspend','assignments.read','assignments.manage','assignments.reassign')`;
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const label=v=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=160;
 const code=v=>typeof v==='string'&&/^[a-z][a-z0-9_]{1,39}$/.test(v);
@@ -94,15 +94,17 @@ export function registerStructureRoutes(app,pool,wrap){
  }));
  // Onboarding creates an inactive identity and never issues credentials.
  const accountCan=(scopes,id,write=false)=>scopes.some(s=>s.id===id&&(s.permission_code==='accounts.manage'||!write&&s.permission_code==='accounts.read'));
+ const hasPermission=(scopes,id,permission)=>scopes.some(s=>s.id===id&&s.permission_code===permission);
+ const lifecyclePermissions=['accounts.activate','accounts.credentials','accounts.suspend'];
  const accountAuth=(scopes,id,write)=>{if(!accountCan(scopes,id,write))throw new Refusal(403)};
  app.get('/api/staging/iam/account-organizations',run(async(_req,_db,scopes)=>{
-  const map=new Map();for(const s of scopes.filter(s=>accountCan(scopes,s.id))){const{permission_code,...org}=s;map.set(s.id,{...org,manage:accountCan(scopes,s.id,true)})}
+  const map=new Map();for(const s of scopes.filter(s=>accountCan(scopes,s.id))){const{permission_code,...org}=s;map.set(s.id,{...org,manage:accountCan(scopes,s.id,true),lifecycle:lifecyclePermissions.filter(p=>hasPermission(scopes,s.id,p))})}
   if(!map.size)throw new Refusal(403);return{body:[...map.values()].sort((a,b)=>a.code.localeCompare(b.code))};
  }));
  app.get('/api/staging/iam/organizations/:org/accounts',run(async(req,db,scopes)=>{
   const org=req.params.org;if(!uuid(org))throw new Refusal(400);accountAuth(scopes,org,false);
   const q=req.query.q??'';if(typeof q!=='string'||q.length>80)throw new Refusal(400);
-  const rows=(await db.query(`SELECT u.id,u.username,u.active,p.display_name,p.created_at
+  const rows=(await db.query(`SELECT u.id,u.username,u.active,p.display_name,p.created_at, EXISTS(SELECT 1 FROM codex_staging.iam_assignments a WHERE a.account_id=u.id) AS assigned
   FROM codex_staging.iam_account_profiles p JOIN codex_staging.accounts u ON u.id=p.account_id
   WHERE p.organization_id=$1 AND (strpos(lower(u.username),lower($2))>0 OR strpos(lower(p.display_name),lower($2))>0)
   ORDER BY u.username LIMIT 100`,[org,q])).rows;return{body:rows};
@@ -180,6 +182,7 @@ export function registerStructureRoutes(app,pool,wrap){
  }));
  // Both home and destination authority are required for cross-organization onboarding.
  const assignmentCan=(scopes,id,write=false)=>scopes.some(s=>s.id===id&&(s.permission_code==='assignments.manage'||!write&&s.permission_code==='assignments.read'));
+ const canReassign=(scopes,id)=>assignmentCan(scopes,id,true)&&hasPermission(scopes,id,'assignments.reassign');
  const assignmentAuth=(scopes,id,write)=>{if(!assignmentCan(scopes,id,write))throw new Refusal(403)};
  const eligibleRole=async(db,scopes,org,id)=>{
   const role=(await db.query('SELECT id FROM codex_staging.iam_roles WHERE organization_id=$1 AND id=$2 AND active FOR SHARE',[org,id])).rows[0];
@@ -253,13 +256,13 @@ export function registerStructureRoutes(app,pool,wrap){
   }));
  }
  app.get('/api/staging/iam/assignment-organizations',run(async(_req,_db,scopes)=>{
-  const map=new Map();for(const s of scopes.filter(s=>assignmentCan(scopes,s.id))){const{permission_code,...org}=s;map.set(s.id,{...org,manage:assignmentCan(scopes,s.id,true)})}
+  const map=new Map();for(const s of scopes.filter(s=>assignmentCan(scopes,s.id))){const{permission_code,...org}=s;map.set(s.id,{...org,manage:assignmentCan(scopes,s.id,true),reassign:canReassign(scopes,s.id)})}
   if(!map.size)throw new Refusal(403);return{body:[...map.values()].sort((a,b)=>a.code.localeCompare(b.code))};
  }));
  app.get('/api/staging/iam/organizations/:org/assignments',run(async(req,db,scopes)=>{
   const org=req.params.org;if(!uuid(org))throw new Refusal(400);assignmentAuth(scopes,org,false);
   const homes=[...new Set(scopes.filter(s=>assignmentCan(scopes,s.id)&&accountCan(scopes,s.id)).map(s=>s.id))];
-  const assignments=(await db.query(`SELECT a.id,a.account_id,a.department_id,a.position_id,a.role_id,a.active,
+  const assignments=(await db.query(`SELECT a.id,a.account_id,a.department_id,a.position_id,a.role_id,a.active,p.organization_id AS home_id,u.active AS account_active,
   p.display_name,u.username,r.name AS role_name,d.name AS department_name,t.title AS position_title
   FROM codex_staging.iam_assignments a JOIN codex_staging.iam_account_profiles p ON p.account_id=a.account_id
   JOIN codex_staging.accounts u ON u.id=a.account_id JOIN codex_staging.iam_roles r ON r.id=a.role_id
@@ -272,6 +275,38 @@ export function registerStructureRoutes(app,pool,wrap){
   const departments=(await db.query('SELECT id,name FROM codex_staging.iam_departments WHERE organization_id=$1 AND active ORDER BY name',[org])).rows;
   const positions=(await db.query('SELECT t.id,t.department_id,t.title FROM codex_staging.iam_positions t JOIN codex_staging.iam_departments d ON d.id=t.department_id WHERE t.organization_id=$1 AND t.active AND d.active ORDER BY t.title',[org])).rows;
   return{body:{assignments,accounts,roles,departments,positions}};
+ }));
+ const assignmentLocation=async(db,org,department,position)=>{
+  if(department&&!(await db.query('SELECT 1 FROM codex_staging.iam_departments WHERE id=$1 AND organization_id=$2 AND active FOR SHARE',[department,org])).rowCount)throw new Refusal(404);
+  if(position&&!(await db.query('SELECT 1 FROM codex_staging.iam_positions WHERE id=$1 AND organization_id=$2 AND department_id=$3 AND active FOR SHARE',[position,org,department])).rowCount)throw new Refusal(404);
+ };
+ app.post('/api/staging/iam/organizations/:org/assignments/:id/reassign',run(async(req,db,scopes)=>{
+  const {org,id}=req.params;
+  const b=req.body;
+  if(!uuid(org)||!uuid(id)||!b||Object.keys(b).length!==4)throw new Refusal(400);
+  const {organization_id:destination,role_id:role,department_id:department,position_id:position}=b;
+  if(!uuid(destination)||!uuid(role)||!(department===null||uuid(department))||!(position===null||uuid(position))||position&&!department)throw new Refusal(400);
+  for(const scope of [org,destination])if(!canReassign(scopes,scope.toLowerCase()))throw new Refusal(403);
+  const {rows:[source]}=await db.query('SELECT account_id,role_id FROM codex_staging.iam_assignments WHERE id=$1 AND organization_id=$2 AND active',[id,org]);
+  if(!source)throw new Refusal(404);
+  if(source.account_id===req.account.id)throw new Refusal(403);
+  const {rows:[account]}=await db.query(staffAccountSql+' AND u.active FOR UPDATE OF u',[source.account_id]);
+  if(!account)throw new Refusal(404);
+  if(!canReassign(scopes,account.organization_id)||!accountCan(scopes,account.organization_id,true))throw new Refusal(403);
+  if(!await eligibleRole(db,scopes,org.toLowerCase(),source.role_id)||!await eligibleRole(db,scopes,destination.toLowerCase(),role))throw new Refusal(403);
+  await assignmentLocation(db,destination,department,position);
+  const {rows:[replacement]}=await db.query(`INSERT INTO codex_staging.iam_assignments(account_id,organization_id,department_id,position_id,role_id)
+   VALUES($1,$2,$3,$4,$5)
+   ON CONFLICT(account_id,organization_id,department_id,position_id,role_id)
+   DO UPDATE SET active=true WHERE NOT codex_staging.iam_assignments.active RETURNING id`,
+   [account.id,destination,department,position,role]);
+  if(!replacement)throw new Refusal(409);
+  await db.query('UPDATE codex_staging.iam_assignments SET active=false WHERE id=$1',[id]);
+  await db.query('DELETE FROM codex_staging.sessions WHERE account_id=$1',[account.id]);
+  await db.query('DELETE FROM codex_staging.iam_password_setups WHERE account_id=$1',[account.id]);
+  await auditCredential(db,req.account.id,org,'assignment_transferred_out',id);
+  await auditCredential(db,req.account.id,destination,'assignment_transferred_in',replacement.id);
+  return{body:{id:replacement.id}};
  }));
  app.post('/api/staging/iam/organizations/:org/assignments',run(async(req,db,scopes)=>{
   const org=req.params.org;if(!uuid(org))throw new Refusal(400);assignmentAuth(scopes,org,true);
@@ -294,8 +329,7 @@ export function registerStructureRoutes(app,pool,wrap){
   if(!assignmentCan(scopes,profile.organization_id,true)||!accountCan(scopes,profile.organization_id,true))throw new Refusal(403);
   if(!await eligibleRole(db,scopes,org,role))throw new Refusal(403);
   if(b.action==='create'){
-   if(department&&!(await db.query('SELECT 1 FROM codex_staging.iam_departments WHERE id=$1 AND organization_id=$2 AND active FOR SHARE',[department,org])).rowCount)throw new Refusal(404);
-   if(position&&!(await db.query('SELECT 1 FROM codex_staging.iam_positions WHERE id=$1 AND organization_id=$2 AND department_id=$3 AND active FOR SHARE',[position,org,department])).rowCount)throw new Refusal(404);
+   await assignmentLocation(db,org,department,position);
    subject=(await db.query('INSERT INTO codex_staging.iam_assignments(account_id,organization_id,department_id,position_id,role_id) VALUES($1,$2,$3,$4,$5) RETURNING id',[target,org,department,position,role])).rows[0].id;
   }else await db.query('UPDATE codex_staging.iam_assignments SET active=false WHERE id=$1',[subject]);
   await db.query('INSERT INTO codex_staging.iam_audit_events(actor_id,organization_id,action,subject_id) VALUES($1,$2,$3,$4)',[req.account.id,org,'assignment_'+b.action,subject]);

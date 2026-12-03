@@ -36,7 +36,7 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
   });
   await check('uninitialized database is not ready',()=>assert.rejects(()=>ready(pool)));
   await check('fresh and upgrade migration paths preserve legacy schema and account records',async()=>{
-   const all=await files();assert.equal(all.length,9);
+   const all=await files();assert.equal(all.length,10);
    const legacy=await mkdtemp(path.join(os.tmpdir(),'codex-legacy-'));
    try{
     for(const f of all.slice(0,2))await copyFile(path.join(migrationsDirectory,f.name),path.join(legacy,f.name));
@@ -45,7 +45,7 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
     const accountId=randomUUID(), verifier=await bcrypt.hash(randomBytes(32).toString('hex'),12);
     await root.query("INSERT INTO codex_staging.accounts(id,username,password_hash,role) VALUES($1,$2,$3,'employee')",[accountId,'fa02_upgrade_probe',verifier]);
     await assert.rejects(()=>ready(pool),/Migration state mismatch/);
-    assert.deepEqual(await migrate(c.migrationDatabase),{applied:7,total:9});
+    assert.deepEqual(await migrate(c.migrationDatabase),{applied:8,total:10});
     await ready(pool);
     const account=(await root.query('SELECT password_hash,role,active FROM codex_staging.accounts WHERE id=$1',[accountId])).rows[0];
     assert.deepEqual(account,{password_hash:verifier,role:'employee',active:true});
@@ -62,14 +62,14 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
     assert.deepEqual(p,{read:true,ins:['departments','positions','audit_events','roles','role_permissions','assignments'].includes(table),upd:false,del:table==='role_permissions'});
    }
   });
-  await check('repeat migrations do not change data',async()=>assert.deepEqual(await migrate(c.migrationDatabase),{applied:0,total:9}));
+  await check('repeat migrations do not change data',async()=>assert.deepEqual(await migrate(c.migrationDatabase),{applied:0,total:10}));
   for(const f of await files())await copyFile(path.join(migrationsDirectory,f.name),path.join(temp,f.name));
   await check('failed migration rolls back DDL and journal atomically',async()=>{
-   await writeFile(path.join(temp,'0010_failure.sql'),'CREATE TABLE codex_staging.rollback_probe(id int); SELECT * FROM codex_staging.deliberately_missing;');
+   await writeFile(path.join(temp,'0011_failure.sql'),'CREATE TABLE codex_staging.rollback_probe(id int); SELECT * FROM codex_staging.deliberately_missing;');
    await assert.rejects(()=>migrate(c.migrationDatabase,temp));
    assert.equal((await root.query("SELECT to_regclass('codex_staging.rollback_probe') AS table_name")).rows[0].table_name,null);
-   assert.equal((await root.query('SELECT count(*)::int AS n FROM codex_staging.schema_migrations')).rows[0].n,9);
-   await rm(path.join(temp,'0010_failure.sql'));
+   assert.equal((await root.query('SELECT count(*)::int AS n FROM codex_staging.schema_migrations')).rows[0].n,10);
+   await rm(path.join(temp,'0011_failure.sql'));
   });
   await check('migration checksum drift is rejected',async()=>{
    const name=(await files())[0].name;await writeFile(path.join(temp,name),(await readFile(path.join(temp,name),'utf8'))+'\n-- drift');

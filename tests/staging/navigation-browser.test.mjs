@@ -268,6 +268,83 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
    }finally{await context.close()}
   }
   assert.equal(logins,6,'Navigation must not require duplicate application authentication');
+  const orgs=Object.fromEntries((await root.query("SELECT id,code FROM codex_staging.iam_organizations WHERE code IN ('cargo','farm')")).rows.map(o=>[o.code,o.id]));
+  const reviewer=identities.find(a=>a.role==='staging_admin');
+  const createRole=async(org,code,perms)=>{
+   const {rows:[role]}=await root.query('INSERT INTO codex_staging.iam_roles(organization_id,code,name) VALUES($1,$2,$2) RETURNING id',[org,code]);
+   for(const p of perms)await root.query('INSERT INTO codex_staging.iam_role_permissions VALUES($1,$2)',[role.id,p]);
+   return role.id;
+  };
+  const assign=async(id,org,role)=>{
+   const {rows:[row]}=await root.query('INSERT INTO codex_staging.iam_assignments(account_id,organization_id,role_id) VALUES($1,$2,$3) RETURNING id',[id,org,role]);
+   return row.id;
+  };
+  const cargoAdmin=await createRole(orgs.cargo,'lifecycle_admin',['accounts.manage','accounts.activate','accounts.credentials','accounts.suspend','assignments.manage','assignments.reassign','structure.read']);
+  const farmAdmin=await createRole(orgs.farm,'lifecycle_admin',['accounts.suspend','assignments.manage','assignments.reassign','structure.read']);
+  const cargoRole=await createRole(orgs.cargo,'cargo_reader',['structure.read']),farmRole=await createRole(orgs.farm,'farm_reader',['structure.read']);
+  await assign(reviewer.id,orgs.cargo,cargoAdmin);
+  const fixture=await browser.newContext({ignoreHTTPSErrors:true,httpCredentials:{username:'review',password:gate}});
+  const employeeContext=await browser.newContext({ignoreHTTPSErrors:true,httpCredentials:{username:'review',password:gate}});
+  try{
+   const login=async(page,username,password)=>{
+    await page.goto(origin+'/staging/login');
+    await page.locator('[name=username]').fill(username);await page.locator('[name=password]').fill(password);
+    await Promise.all([page.waitForURL(origin+'/staging'),page.getByRole('button',{name:'Sign in',exact:true}).click()]);
+   };
+   const page=await fixture.newPage();page.on('dialog',dialog=>dialog.accept());
+   const admin=accounts.find(a=>a.role==='staging_admin');
+   await login(page,admin.username,admin.password);
+   await page.goto(origin+'/staging/iam/accounts');
+   await page.getByLabel('Display name',{exact:true}).fill('Lifecycle employee');
+   await page.getByLabel('Username',{exact:true}).fill('staff_browser_lifecycle');
+   await page.getByRole('button',{name:'Register account'}).click();
+   const card=page.locator('article').filter({has:page.getByRole('heading',{name:'Lifecycle employee',exact:true})});
+   await card.waitFor();
+   const {rows:[employee]}=await root.query("SELECT id FROM codex_staging.accounts WHERE username='staff_browser_lifecycle'");
+   const sourceId=await assign(employee.id,orgs.cargo,cargoRole);
+   await card.getByRole('button',{name:'Activate account'}).click();
+   await card.getByRole('button',{name:'Issue setup or reset code'}).click();
+   const code=card.locator('[data-setup-code] code');await code.waitFor();
+   const setupCode=await code.textContent();
+   const staffPage=await employeeContext.newPage();
+   await staffPage.goto(origin+'/staging/password/setup');
+   await staffPage.getByLabel('Setup code').fill(setupCode);
+   const password=secret().slice(0,48);
+   await staffPage.getByLabel('New password').fill(password);
+   await Promise.all([staffPage.waitForURL(origin+'/staging/login'),staffPage.getByRole('button',{name:'Save password'}).click()]);
+   await card.getByRole('button',{name:'Hide code'}).click();
+   assert.equal(await code.count(),0);
+   await login(staffPage,'staff_browser_lifecycle',password);
+   await staffPage.getByRole('heading',{name:'Enterprise employee workspace'}).waitFor();
+   const denied=await page.evaluate(async({sourceId,orgs,farmRole})=>{
+    const {token}=await(await fetch('/api/staging/session')).json();
+    return (await fetch('/api/staging/iam/organizations/'+orgs.cargo+'/assignments/'+sourceId+'/reassign',{
+     method:'POST',headers:{'X-Codex-Access-Token':token,'Content-Type':'application/json'},
+     body:JSON.stringify({organization_id:orgs.farm,role_id:farmRole,department_id:null,position_id:null})
+    })).status;
+   },{sourceId,orgs,farmRole});
+   assert.equal(denied,403);
+   await assign(reviewer.id,orgs.farm,farmAdmin);
+   await page.goto(origin+'/staging/iam/assignments');
+   await page.locator('#assignment-org').selectOption(orgs.cargo);
+   const row=page.locator('article').filter({hasText:'Lifecycle employee'});
+   await row.getByRole('button',{name:'Reassign employee'}).click();
+   await row.getByLabel('Destination organization').selectOption(orgs.farm);
+   await row.getByLabel('Destination role').selectOption(farmRole);
+   await row.getByRole('button',{name:'Transfer assignment'}).click();
+   await page.getByText('Assignment transferred. Employee sessions revoked.',{exact:true}).waitFor();
+   await staffPage.goto(origin+'/staging');await staffPage.waitForURL(origin+'/staging/login');
+   const assignments=(await root.query('SELECT id,organization_id,active FROM codex_staging.iam_assignments WHERE account_id=$1',[employee.id])).rows;
+   assert.equal(assignments.find(a=>a.id===sourceId).active,false);
+   assert.equal(assignments.find(a=>a.organization_id===orgs.farm).active,true);
+   await page.goto(origin+'/staging/iam/accounts');
+   await card.getByRole('button',{name:'Suspend account'}).click();
+   await page.getByText('Account suspended.',{exact:true}).waitFor();
+   assert.equal((await root.query('SELECT active FROM codex_staging.accounts WHERE id=$1',[employee.id])).rows[0].active,false);
+   const audits=(await root.query("SELECT action FROM codex_staging.iam_audit_events WHERE action LIKE 'assignment_transferred_%' ORDER BY action")).rows;
+   assert.deepEqual(audits.map(a=>a.action),['assignment_transferred_in','assignment_transferred_out']);
+   record('FA-02C.5C employee activation, setup, cross-organization reassignment and suspension through the browser');
+  }finally{await fixture.close();await employeeContext.close()}
   const evidence={source:process.env.CODEX_SOURCE_SHA,passed:checks.length,checks,roles,viewports,applicationLogins:logins,scope:'Built website on loopback HTTPS through real Nginx Basic, six generated PostgreSQL16 review accounts; no live hosts or credentials'};
   await writeFile(output+'/evidence.json',JSON.stringify(evidence,null,2)+'\n');console.log('STAGING_NAVIGATION_EVIDENCE '+JSON.stringify(evidence));
  }finally{
