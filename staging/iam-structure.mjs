@@ -1,0 +1,63 @@
+import{createHash}from'node:crypto';
+// Only explicit organization-wide assignments qualify for this milestone.
+// Legacy review roles, department-scoped assignments and job titles grant nothing.
+const scopeSql=`SELECT DISTINCT o.id,o.code,o.name,o.kind,p.permission_code
+FROM codex_staging.iam_assignments a
+JOIN codex_staging.accounts u ON u.id=a.account_id AND u.active
+JOIN codex_staging.iam_organizations o ON o.id=a.organization_id AND o.active
+JOIN codex_staging.iam_roles r ON r.id=a.role_id AND r.organization_id=o.id AND r.active
+JOIN codex_staging.iam_role_permissions p ON p.role_id=r.id
+WHERE a.account_id=$1 AND a.active AND a.department_id IS NULL AND a.position_id IS NULL
+AND p.permission_code IN ('structure.read','structure.manage')`;
+const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+const label=v=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=160;
+const code=v=>typeof v==='string'&&/^[a-z][a-z0-9_]{1,39}$/.test(v);
+class Refusal extends Error{constructor(status){super('IAM request refused');this.status=status}}
+async function tx(pool,account,fn){
+ const db=await pool.connect();
+ try{
+  await db.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
+  const{rows:[current]}=await db.query('SELECT u.password_hash,s.credential_tag FROM codex_staging.accounts u JOIN codex_staging.sessions s ON s.account_id=u.id WHERE u.id=$1 AND u.active AND s.token_hash=$2 AND s.expires_at>now() FOR SHARE OF u,s',[account.id,account.token_hash]);
+  if(!current||current.credential_tag!==createHash('sha256').update(current.password_hash).digest('hex'))throw new Refusal(401);
+  const result=await fn(db,(await db.query(scopeSql,[account.id])).rows);
+  await db.query('COMMIT');return result;
+ }catch(e){await db.query('ROLLBACK');throw e}finally{db.release()}
+}
+const can=(scopes,id,write=false)=>scopes.some(s=>s.id===id&&(s.permission_code==='structure.manage'||!write&&s.permission_code==='structure.read'));
+const authorize=(scopes,id,write)=>{if(!can(scopes,id,write))throw new Refusal(403)};
+export function registerStructureRoutes(app,pool,wrap){
+ const run=fn=>wrap(async(req,res)=>{try{const result=await tx(pool,req.account,(db,scopes)=>fn(req,db,scopes));res.status(result.status||200).json(result.body)}catch(e){if(e instanceof Refusal)return res.sendStatus(e.status);if(['23505','23503','23514','40001','40P01'].includes(e.code))return res.sendStatus(409);throw e}});
+ app.get('/api/staging/iam/organizations',run(async(_req,_db,scopes)=>{
+  if(!scopes.length)throw new Refusal(403);
+  const map=new Map();for(const s of scopes){const {permission_code,...org}=s;map.set(s.id,{...org,manage:can(scopes,s.id,true)})}
+  return{body:[...map.values()].sort((a,b)=>a.code.localeCompare(b.code))};
+ }));
+ app.get('/api/staging/iam/organizations/:org/structure',run(async(req,db,scopes)=>{
+  const org=req.params.org;if(!uuid(org))throw new Refusal(400);authorize(scopes,org,false);
+  const departments=(await db.query('SELECT id,code,name,active FROM codex_staging.iam_departments WHERE organization_id=$1 ORDER BY name,id',[org])).rows;
+  const positions=(await db.query('SELECT id,department_id,title,active FROM codex_staging.iam_positions WHERE organization_id=$1 ORDER BY title,id',[org])).rows;
+  return{body:{departments,positions}};
+ }));
+ app.post('/api/staging/iam/organizations/:org/structure',run(async(req,db,scopes)=>{
+  const org=req.params.org;if(!uuid(org))throw new Refusal(400);authorize(scopes,org,true);
+  const b=req.body;if(!b||typeof b!=='object'||Array.isArray(b))throw new Refusal(400);
+  const {kind,action,id,active}=b;let result;
+  if(!['department','position'].includes(kind)||!['create','update'].includes(action))throw new Refusal(400);
+  const keys=kind==='department'?(action==='create'?['kind','action','code','name']:['kind','action','id','name','active']):(action==='create'?['kind','action','department_id','title']:['kind','action','id','title','active']);
+  if(Object.keys(b).some(k=>!keys.includes(k))||keys.some(k=>!(k in b)))throw new Refusal(400);
+  if(action==='update'&&(!uuid(id)||typeof active!=='boolean'))throw new Refusal(400);
+  if(kind==='department'){
+   if(!label(b.name)||action==='create'&&!code(b.code))throw new Refusal(400);
+   if(action==='create')result=await db.query('INSERT INTO codex_staging.iam_departments(organization_id,code,name) VALUES($1,$2,$3) RETURNING id',[org,b.code,b.name.trim()]);
+   else result=await db.query('UPDATE codex_staging.iam_departments SET name=$3,active=$4 WHERE organization_id=$1 AND id=$2 RETURNING id',[org,id,b.name.trim(),active]);
+  }else{
+   if(!label(b.title)||action==='create'&&!uuid(b.department_id))throw new Refusal(400);
+   if(action==='create')result=await db.query('INSERT INTO codex_staging.iam_positions(organization_id,department_id,title) SELECT organization_id,id,$3 FROM codex_staging.iam_departments WHERE organization_id=$1 AND id=$2 AND active RETURNING id',[org,b.department_id,b.title.trim()]);
+   else result=await db.query('UPDATE codex_staging.iam_positions SET title=$3,active=$4 WHERE organization_id=$1 AND id=$2 AND (NOT $4 OR EXISTS(SELECT 1 FROM codex_staging.iam_departments d WHERE d.id=department_id AND d.organization_id=$1 AND d.active)) RETURNING id',[org,id,b.title.trim(),active]);
+  }
+  if(!result.rowCount)throw new Refusal(404);
+  const subject=result.rows[0].id;
+  await db.query('INSERT INTO codex_staging.iam_audit_events(actor_id,organization_id,action,subject_id) VALUES($1,$2,$3,$4)',[req.account.id,org,kind+'_'+action,subject]);
+  return{status:action==='create'?201:200,body:{id:subject}};
+ }));
+}
