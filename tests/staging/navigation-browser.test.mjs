@@ -168,6 +168,11 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
        const started=Date.now();
        await page.waitForFunction(first=>{const i=document.querySelector('[aria-roledescription="carousel"] img');return !!i&&i.getAttribute('src')!==first&&i.complete&&i.naturalWidth>0},first,{timeout:15000});
        assert.ok(Date.now()-started<4800,'loaded photograph should advance within the three-second dwell plus delivery tolerance');
+       const outgoing=hero.locator('[data-carousel-outgoing="true"]');
+       await outgoing.waitFor({state:'visible'});
+       assert.ok((await outgoing.evaluate(el=>getComputedStyle(el).backgroundImage)).includes(first),'outgoing photograph must remain behind the incoming image');
+       await page.waitForFunction(()=>{const h=document.querySelector('[aria-roledescription="carousel"]');const i=h?.querySelector('img');return !!i&&Number(getComputedStyle(i).opacity)>=0.99},undefined,{timeout:3000});
+       record('FA01 '+href+': cinematic dissolve retains outgoing photograph until incoming image is visible');
        await hero.getByRole('button',{name:'Pause slideshow',exact:true}).click();
        await page.mouse.move(0,0);
        const paused=await hero.locator('img').getAttribute('src');
@@ -188,6 +193,7 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
        await hero.waitFor();
        const image=hero.locator('img');
        await image.waitFor();
+       assert.equal(await hero.locator('[data-carousel-outgoing="true"]').count(),0,'reduced motion must omit the dissolve layer');
        await page.waitForFunction(()=>{const i=document.querySelector('[aria-roledescription="carousel"] img');return !!i&&i.complete&&i.naturalWidth>0});
        const first=await image.getAttribute('src');
        const next=hero.getByRole('button',{name:'Next photo',exact:true});
