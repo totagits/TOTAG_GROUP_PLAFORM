@@ -8,7 +8,7 @@
 
 # Environment Variables Required:
 # - NODE_ENV=production
-# - DATABASE_URL=postgresql://postgres:password@postgres:5432/totaggroup  
+# - DATABASE_URL="<set-the-database-connection-url>"  
 # - SESSION_SECRET=your-super-secure-session-secret
 # - POSTGRES_PASSWORD=your-secure-postgres-password
 # - RESEND_API_KEY=your-resend-api-key (optional)

@@ -1,3 +1,4 @@
+import { testPostgresUrl } from '../fixtures/pg-url.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -95,7 +96,7 @@ test('issuer never returns a credential larger than the verifier accepts', () =>
 
 // Exercise the actual shared SaaS middleware without importing app startup or DB.
 process.env.NODE_ENV = 'test';
-process.env.DATABASE_URL = 'postgresql://synthetic:synthetic@127.0.0.1:55432/totag_codex_test';
+process.env.DATABASE_URL = testPostgresUrl('postgresql://127.0.0.1:55432/totag_codex_test', 'synthetic', 'synthetic');
 process.env.JWT_SECRET = key;
 process.env.ACCESS_TOKEN_TTL_SECONDS = '900';
 const auth = await import('../../server/auth');

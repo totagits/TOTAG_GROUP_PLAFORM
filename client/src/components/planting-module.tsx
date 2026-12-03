@@ -67,7 +67,7 @@ interface CropType {
 interface GrowLocation {
   id: string;
   name: string;
-  type: "Field" | "Greenhouse" | "High Tunnel" | "Garden Bed" | "Container";
+  type: "Field" | "Greenhouse" | "High Tunnel" | "Garden Bed" | "Container" | "Pasture" | "Orchard" | "Other";
   area: number;
   soilType: string;
   drainageStatus: string;

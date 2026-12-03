@@ -386,7 +386,7 @@ export async function seedSaasModules() {
     
     // Calculate pricing ranges
     const prices = SAAS_MODULES.map(m => parseFloat(m.monthlyPrice));
-    const setupFees = SAAS_MODULES.map(m => parseFloat(m.setupFee));
+    const setupFees = SAAS_MODULES.map(m => parseFloat(m.setupFee ?? "0"));
     
     console.log(`\n💰 Pricing Summary:`);
     console.log(`Monthly Price Range: $${Math.min(...prices)} - $${Math.max(...prices)}`);
@@ -431,7 +431,7 @@ export function calculateModulePricing(moduleIds: string[]): {
       id: m.id,
       name: m.name,
       monthlyPrice: parseFloat(m.monthlyPrice),
-      setupFee: parseFloat(m.setupFee)
+      setupFee: parseFloat(m.setupFee ?? "0")
     }))
   };
   

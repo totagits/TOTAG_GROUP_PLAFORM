@@ -320,19 +320,19 @@ export default function FIMSReportingPage() {
               <div className="space-y-2">
                 <div className="flex justify-between">
                   <span className="text-sm">Income Statement</span>
-                  <Badge size="sm">Monthly</Badge>
+                  <Badge>Monthly</Badge>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-sm">Balance Sheet</span>
-                  <Badge size="sm" variant="secondary">Weekly</Badge>
+                  <Badge variant="secondary">Weekly</Badge>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-sm">Cash Flow</span>
-                  <Badge size="sm" variant="outline">Monthly</Badge>
+                  <Badge variant="outline">Monthly</Badge>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-sm">Trial Balance</span>
-                  <Badge size="sm" variant="secondary">Daily</Badge>
+                  <Badge variant="secondary">Daily</Badge>
                 </div>
               </div>
             </div>
@@ -343,19 +343,19 @@ export default function FIMSReportingPage() {
               <div className="space-y-2">
                 <div className="flex justify-between">
                   <span className="text-sm">Executive Summary</span>
-                  <Badge size="sm">Weekly</Badge>
+                  <Badge>Weekly</Badge>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-sm">KPI Dashboard</span>
-                  <Badge size="sm" variant="secondary">Daily</Badge>
+                  <Badge variant="secondary">Daily</Badge>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-sm">Budget Variance</span>
-                  <Badge size="sm" variant="outline">Monthly</Badge>
+                  <Badge variant="outline">Monthly</Badge>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-sm">Profitability</span>
-                  <Badge size="sm" variant="secondary">Monthly</Badge>
+                  <Badge variant="secondary">Monthly</Badge>
                 </div>
               </div>
             </div>
@@ -366,19 +366,19 @@ export default function FIMSReportingPage() {
               <div className="space-y-2">
                 <div className="flex justify-between">
                   <span className="text-sm">Tax Returns</span>
-                  <Badge size="sm">Quarterly</Badge>
+                  <Badge>Quarterly</Badge>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-sm">Audit Package</span>
-                  <Badge size="sm" variant="secondary">Annual</Badge>
+                  <Badge variant="secondary">Annual</Badge>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-sm">Statutory Filings</span>
-                  <Badge size="sm" variant="outline">As Required</Badge>
+                  <Badge variant="outline">As Required</Badge>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-sm">Compliance Check</span>
-                  <Badge size="sm" variant="secondary">Monthly</Badge>
+                  <Badge variant="secondary">Monthly</Badge>
                 </div>
               </div>
             </div>
@@ -389,19 +389,19 @@ export default function FIMSReportingPage() {
               <div className="space-y-2">
                 <div className="flex justify-between">
                   <span className="text-sm">Department P&L</span>
-                  <Badge size="sm">Monthly</Badge>
+                  <Badge>Monthly</Badge>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-sm">Project Costing</span>
-                  <Badge size="sm" variant="secondary">Weekly</Badge>
+                  <Badge variant="secondary">Weekly</Badge>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-sm">Vendor Analysis</span>
-                  <Badge size="sm" variant="outline">Quarterly</Badge>
+                  <Badge variant="outline">Quarterly</Badge>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-sm">User-defined</span>
-                  <Badge size="sm" variant="secondary">15 reports</Badge>
+                  <Badge variant="secondary">15 reports</Badge>
                 </div>
               </div>
             </div>

@@ -1988,7 +1988,7 @@ const [custSurveyForm, setCustSurveyForm] = useState({
                     </div>
                     <div>
                       <Label className="text-slate-700 dark:text-slate-300 font-semibold">Quantity</Label>
-                      <Input type="number" min="1" value={newLoad.qty} onChange={(e) => setNewLoad({ ...newLead, qty: parseInt(e.target.value) || 1 })} className="bg-slate-900 border-slate-200 dark:border-white/10 text-white mt-1" />
+                      <Input type="number" min="1" value={newLoad.qty} onChange={(e) => setNewLoad({ ...newLoad, qty: parseInt(e.target.value) || 1 })} className="bg-slate-900 border-slate-200 dark:border-white/10 text-white mt-1" />
                     </div>
                     <div>
                       <Label className="text-slate-700 dark:text-slate-300 font-semibold">Rated Watts (W)</Label>
@@ -2283,11 +2283,12 @@ const [custSurveyForm, setCustSurveyForm] = useState({
                         EcosystemStateEngine.addSolarAudit({
                           clientName: custSurveyForm.name,
                           location: "Monrovia / Grand Gedeh",
-                          pvSizeKwp: parseFloat(kwp),
-                          batteryStorageKwh: parseFloat(kwh),
-                          annualKwh: parseFloat(kwp) * 4.6 * 365,
-                          estimatedCostUsd: parseFloat(kwp) * 1150 + parseFloat(kwh) * 380,
-                          roiPaybackYears: 3.2
+                          propertyType: "Customer site",
+                          connectedWatts: parseFloat(custSurveyForm.peakLoad || "10") * 1000,
+                          dailyKwh: parseFloat(kwp) * 4.6,
+                          recommendedPvKw: parseFloat(kwp),
+                          recommendedBatteryKwh: parseFloat(kwh),
+                          status: "Site Audit Requested"
                         });
                         setAuditsList(EcosystemStateEngine.getSolarAudits());
                         alert(`✅ Site Survey & Sizing Request Submitted!\n\nEngineered PV Array: ${kwp} kWp\nBattery Storage Sized: ${kwh} kWh LiFePO4\n\nTOTAG Solar EPC engineers have been notified for immediate shading study dispatch.`);
@@ -3172,7 +3173,7 @@ const [custSurveyForm, setCustSurveyForm] = useState({
                       }`}
                     >
                       <span>{cat.name}</span>
-                      {cat.pending ? (
+                      {"pending" in cat && cat.pending ? (
                         <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-500 text-[10px] font-black uppercase animate-pulse">
                           Pending Upload
                         </span>

@@ -60,9 +60,6 @@ export default function ContactForm() {
       return apiRequest("/api/contact", {
         method: "POST",
         body: JSON.stringify(data),
-        headers: {
-          "Content-Type": "application/json",
-        },
       });
     },
     onSuccess: () => {

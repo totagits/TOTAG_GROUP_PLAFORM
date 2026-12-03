@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, timestamp, numeric, varchar, jsonb, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, pgTable, text, serial, integer, boolean, timestamp, numeric, varchar, jsonb, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations } from "drizzle-orm";
@@ -63,7 +63,7 @@ export const employees = pgTable("employees", {
   notes: text("notes"),
   
   // System
-  managerId: integer("manager_id").references(() => employees.id),
+  managerId: integer("manager_id").references((): AnyPgColumn => employees.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (table) => ({
@@ -1074,10 +1074,12 @@ export const insertCreditPaymentSchema = createInsertSchema(creditPayments).pick
   creditorId: true,
   customerId: true,
   paymentAmount: true,
+  remainingBalance: true,
   paymentMethod: true,
   transactionId: true,
   phoneNumber: true,
   notes: true,
+  blockchainHash: true,
   processedBy: true,
 });
 

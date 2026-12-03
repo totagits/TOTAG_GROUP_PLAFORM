@@ -81,7 +81,7 @@ Port: 3000
 ```bash
 NODE_ENV=production
 PORT=3000
-DATABASE_URL=postgresql://username:password@postgres-host:5432/database
+DATABASE_URL="<set-the-database-connection-url>"
 SESSION_SECRET=your-super-secure-session-secret
 RESEND_API_KEY=your-resend-api-key
 ```
@@ -148,7 +148,7 @@ SESSION_SECRET=your-secure-secret     # Session encryption key
 
 ### Database Configuration
 ```bash
-DATABASE_URL=postgresql://user:pass@host:5432/db  # Database connection
+DATABASE_URL="<set-the-database-connection-url>"  # Database connection
 POSTGRES_PASSWORD=secure-password                  # PostgreSQL password
 ```
 

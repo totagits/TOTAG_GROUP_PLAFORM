@@ -31,7 +31,7 @@ export default function CloudInfrastructurePage() {
   const [activeTab, setActiveTab] = useState("overview");
   const [showConsultationDialog, setShowConsultationDialog] = useState(false);
   const [showEstimateDialog, setShowEstimateDialog] = useState(false);
-  const [selectedProject, setSelectedProject] = useState(null);
+  const [selectedProject, setSelectedProject] = useState<(typeof projects)[number] | null>(null);
   
   // Form states
   const [consultationForm, setConsultationForm] = useState({

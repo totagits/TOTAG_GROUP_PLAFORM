@@ -5,7 +5,6 @@
   "compose_file": "coolify-docker-compose.yml",
   "environment": {
     "NODE_ENV": "production",
-    "DATABASE_URL": "postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/totaggroup",
     "SESSION_SECRET": "${SESSION_SECRET}",
     "RESEND_API_KEY": "${RESEND_API_KEY}",
     "POSTGRES_PASSWORD": "${POSTGRES_PASSWORD}"

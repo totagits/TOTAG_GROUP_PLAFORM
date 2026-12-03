@@ -120,6 +120,12 @@ export class SaasStorage {
     return user || null;
   }
 
+  async hasRegisteredEmail(email: string): Promise<boolean> {
+    const [account] = await db.select({ id: saasUsers.id }).from(saasUsers)
+      .where(eq(saasUsers.email, email)).limit(1);
+    return Boolean(account);
+  }
+
   async getSaasUserByEmail(email: string, tenantId: string): Promise<SaasUser | null> {
     const [user] = await db.select().from(saasUsers)
       .where(and(eq(saasUsers.email, email), eq(saasUsers.tenantId, tenantId)));

@@ -1,6 +1,6 @@
 export interface QueuedItem {
   id: string;
-  type: "farmer_enrollment" | "time_clock_in" | "leave_request" | "cargo_inspection" | "weighbridge_intake";
+  type: "farmer_enrollment" | "time_clock_in" | "leave_request" | "cargo_inspection" | "weighbridge_intake" | "crs_hhr_registration" | "crs_itn_distribution" | "crs_waste_stock_card";
   payload: any;
   timestamp: string;
   gpsCoordinates?: { lat: string; lng: string };
@@ -49,6 +49,11 @@ export async function flushOfflineQueue(): Promise<{ syncedCount: number; errors
   let errors = 0;
 
   for (const item of queue) {
+    // CRS records stay on the device until a server confirms receipt.
+    if (item.type.startsWith("crs_")) {
+      errors++;
+      continue;
+    }
     try {
       // Simulate/Trigger API sync
       await new Promise(r => setTimeout(r, 400));

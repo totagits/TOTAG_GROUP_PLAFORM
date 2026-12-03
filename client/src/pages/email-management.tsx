@@ -63,7 +63,7 @@ export default function EmailManagementPage() {
   const fetchEmailHistory = async () => {
     try {
       setIsLoading(true);
-      const response = await apiRequest("GET", "/api/emails/history");
+      const response = await apiRequest("/api/emails/history");
       const data = typeof response?.json === "function" ? await response.json() : response;
       
       if (data && data.success && Array.isArray(data.emails)) {
@@ -94,7 +94,8 @@ export default function EmailManagementPage() {
 
     try {
       setIsSending(true);
-      const response = await apiRequest("POST", "/api/emails/send", {
+      const response = await apiRequest("/api/emails/send", {
+        method: "POST",
         body: JSON.stringify(newEmail),
       });
 

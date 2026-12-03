@@ -1,3 +1,4 @@
+import { testPostgresUrl } from '../fixtures/pg-url.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -12,7 +13,7 @@ const file=path.join(root,'docker-compose.codex-staging.yml');
 const uuid='jdgcokfvxgxdzfowwwelspet';
 const values={NODE_ENV:'production',APP_ENV:'codex-staging',PORT:'3000',HOST:'0.0.0.0',
  PUBLIC_BASE_URL:'https://totag-codex-staging.totaggroup.com',ACCESS_TOKEN_TTL_SECONDS:'900',
- DATABASE_URL:'postgresql://codex_staging_app:'+randomBytes(32).toString('hex')+'@siseonjcvhosevcj6zn89gze:5432/totag_codex_staging',
+ DATABASE_URL:testPostgresUrl('postgresql://siseonjcvhosevcj6zn89gze:5432/totag_codex_staging','codex_staging_app',randomBytes(24).toString('hex')),
  JWT_SECRET:randomBytes(48).toString('hex'),STAGING_DATABASE_HOST:'siseonjcvhosevcj6zn89gze',STAGING_MIGRATION_MODE:'verify',
  CODEX_STAGING_BASIC_AUTH_USERS:'review:'+bcrypt.hashSync(randomBytes(32).toString('hex'),10)};
 

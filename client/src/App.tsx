@@ -99,7 +99,7 @@ import FIMSProjectsPage from "@/pages/saas/modules/fims-projects";
 import FieldWorkerPortal from "@/pages/field/worker-portal";
 
 // Hybrid Location Hook supporting both standard path URLs (/solar), hash routes (/#/solar), and in-page anchor links (/#contact)
-const useHybridLocation = () => {
+const useHybridLocation = (): [string, (to: string) => void] => {
   const getPath = () => {
     if (typeof window === "undefined") return "/";
     const rawHash = window.location.hash;
@@ -152,7 +152,7 @@ const useHybridLocation = () => {
     }
   };
 
-  return [loc, navigate] as const;
+  return [loc, navigate];
 };
 
 function Router() {

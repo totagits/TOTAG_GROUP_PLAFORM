@@ -143,7 +143,7 @@ import {
   type InsertCateringAuditLog,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, inArray, or } from "drizzle-orm";
 
 export interface IStorage {
   // User methods
@@ -1334,39 +1334,22 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteCateringRequest(id: number): Promise<boolean> {
-    try {
-      // 1. Delete associated quotations first to prevent foreign key constraint violations
-      try {
-        await db.delete(cateringQuotations).where(eq(cateringQuotations.requestId, id));
-      } catch (err: any) {
-        console.warn(`Warning deleting quotations for request #${id}:`, err?.message);
-      }
-      // 2. Unlink or delete associated tasks & events
-      try {
-        await db.delete(cateringTasks).where(eq(cateringTasks.requestId, id));
-      } catch (err: any) {
-        console.warn(`Warning deleting tasks for request #${id}:`, err?.message);
-      }
-      try {
-        await db.delete(cateringEvents).where(eq(cateringEvents.requestId, id));
-      } catch (err: any) {
-        console.warn(`Warning deleting events for request #${id}:`, err?.message);
-      }
-      // 3. Raw SQL cleanups for audit logs / invoices if any
-      try {
-        await db.execute(sql`DELETE FROM catering_invoices WHERE request_id = ${id}`);
-      } catch (err: any) {}
-      try {
-        await db.execute(sql`DELETE FROM catering_audit_logs WHERE entity_id = ${id} AND entity_type = 'catering_request'`);
-      } catch (err: any) {}
+    return db.transaction(async (tx) => {
+      const eventIds = tx.select({ id: cateringEvents.id }).from(cateringEvents)
+        .where(eq(cateringEvents.requestId, id));
+      const quotationIds = tx.select({ id: cateringQuotations.id }).from(cateringQuotations)
+        .where(eq(cateringQuotations.requestId, id));
 
-      // 4. Delete the request itself
-      const result = await db.delete(cateringRequests).where(eq(cateringRequests.id, id)).returning();
-      return result.length > 0;
-    } catch (e) {
-      console.error(`Error deleting catering request #${id}:`, e);
-      throw e;
-    }
+      await tx.delete(cateringInvoices)
+        .where(or(eq(cateringInvoices.requestId, id), inArray(cateringInvoices.quotationId, quotationIds)));
+      await tx.delete(cateringQuotations).where(eq(cateringQuotations.requestId, id));
+      await tx.delete(cateringTasks).where(inArray(cateringTasks.eventId, eventIds));
+      await tx.update(cateringIncidents).set({ eventId: null }).where(inArray(cateringIncidents.eventId, eventIds));
+      await tx.delete(cateringEvents).where(eq(cateringEvents.requestId, id));
+
+      const deleted = await tx.delete(cateringRequests).where(eq(cateringRequests.id, id)).returning();
+      return deleted.length > 0;
+    });
   }
 
   async createCateringEvent(event: InsertCateringEvent): Promise<CateringEvent> {

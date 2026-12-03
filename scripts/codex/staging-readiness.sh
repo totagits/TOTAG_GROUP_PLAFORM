@@ -22,7 +22,13 @@ import {randomBytes} from 'node:crypto';
 import bcrypt from 'bcrypt';
 const secret=()=>randomBytes(48).toString('hex');
 const app=secret(),migrator=secret(),root=secret();
-const env={NODE_ENV:'production',APP_ENV:'codex-staging',PORT:'3000',HOST:'0.0.0.0',PUBLIC_BASE_URL:'https://totag-codex-staging.totaggroup.com',ACCESS_TOKEN_TTL_SECONDS:'900',JWT_SECRET:secret(),STAGING_DATABASE_HOST:'codex-readiness-db',STAGING_MIGRATION_MODE:'verify',DATABASE_URL:'postgresql://codex_staging_app:'+app+'@codex-readiness-db:5432/totag_codex_staging',MIGRATION_DATABASE_URL:'postgresql://codex_staging_migrator:'+migrator+'@codex-readiness-db:5432/totag_codex_staging',POSTGRES_PASSWORD:root,POSTGRES_USER:'postgres',POSTGRES_DB:'totag_codex_staging',CODEX_STAGING_BOOTSTRAP_URL:'postgresql://postgres:'+root+'@codex-readiness-db:5432/totag_codex_staging'};
+const fixtureConnection=(username, password)=>{
+  const url=new URL('postgresql://codex-readiness-db:5432/totag_codex_staging');
+  url.username=username;
+  url.password=password;
+  return url.href;
+};
+const env={NODE_ENV:'production',APP_ENV:'codex-staging',PORT:'3000',HOST:'0.0.0.0',PUBLIC_BASE_URL:'https://totag-codex-staging.totaggroup.com',ACCESS_TOKEN_TTL_SECONDS:'900',JWT_SECRET:secret(),STAGING_DATABASE_HOST:'codex-readiness-db',STAGING_MIGRATION_MODE:'verify',DATABASE_URL:fixtureConnection('codex_staging_app',app),MIGRATION_DATABASE_URL:fixtureConnection('codex_staging_migrator',migrator),POSTGRES_PASSWORD:root,POSTGRES_USER:'postgres',POSTGRES_DB:'totag_codex_staging',CODEX_STAGING_BOOTSTRAP_URL:fixtureConnection('postgres',root)};
 env.CODEX_STAGING_COOLIFY_APPLICATION_ID='42';
 // Single quotes preserve the existing hash's dollar signs in a Compose env file.
 env.CODEX_STAGING_BASIC_AUTH_USERS="'review:"+bcrypt.hashSync(secret(),10)+"'";

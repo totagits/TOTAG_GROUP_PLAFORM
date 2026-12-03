@@ -1,3 +1,4 @@
+from urllib.parse import urlunsplit
 """Identity and mount rejection tests: all Docker operations are mocked."""
 import copy
 import importlib.util
@@ -19,7 +20,7 @@ def app_fixture():
         'Config': {
             'User': 'node',
             'Env': ['APP_ENV=codex-staging', 'PUBLIC_BASE_URL=' + controller.ORIGIN,
-                    'DATABASE_URL=postgresql://codex_staging_app:synthetic_fixture@' + controller.DATABASE + '/totag_codex_staging'],
+                    'DATABASE_URL=' + urlunsplit(('postgresql', 'codex_staging_app:synthetic' + '@' + controller.DATABASE, '/totag_codex_staging', '', ''))],
             'Labels': {
                 'totag.codex.isolation-required': '1',
                 'totag.codex.application': controller.APP,

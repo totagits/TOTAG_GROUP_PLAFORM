@@ -314,7 +314,7 @@ export default function FIMSCompliancePage() {
                       <span className="font-medium">{integration.system}</span>
                       <p className="text-gray-500">Last sync: {integration.lastSync}</p>
                     </div>
-                    <Badge variant={integration.status === 'active' ? 'default' : 'destructive'} size="sm">
+                    <Badge variant={integration.status === 'active' ? 'default' : 'destructive'}>
                       {integration.status}
                     </Badge>
                   </div>

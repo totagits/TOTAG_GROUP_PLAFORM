@@ -1,10 +1,11 @@
+import { testPostgresUrl } from '../fixtures/pg-url.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { loadRuntimeConfig } from '../../server/core/config';
 import { rejectLegacySeed } from '../../server/core/seedPolicy';
 
-const valid = () => ({ NODE_ENV: 'test', DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55432/totag_codex_test', JWT_SECRET: randomBytes(48).toString('base64url') });
+const valid = () => ({ NODE_ENV: 'test', DATABASE_URL: testPostgresUrl('postgresql://127.0.0.1:55432/totag_codex_test', 'synthetic', 'synthetic'), JWT_SECRET: randomBytes(48).toString('base64url') });
 for (const field of ['NODE_ENV', 'DATABASE_URL', 'JWT_SECRET']) {
   test(`missing ${field} fails closed`, () => {
     const env: Record<string, string | undefined> = valid();

@@ -1648,6 +1648,8 @@ function InvoicesVault({ invoices, onRefresh, onEditInvoice }: { invoices: any[]
 }
 
 function AccountManagerView({ invoices: propInvoices, refetchInvoices: propRefetchInvoices, requests, events, staff, allTasks, quotations, loading, onUpdateRequest, onDeleteRequest, onCreateEvent, onCreateTask, onCreateQuotation, onUpdateQuotation }: any) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
   const { data: invoicesData, refetch: refetchInvoices } = useQuery({
     queryKey: ["/api/catering/invoices"],
     queryFn: () => cateringFetch("/api/catering/invoices"),

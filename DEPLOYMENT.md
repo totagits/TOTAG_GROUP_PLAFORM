@@ -183,7 +183,7 @@ git push heroku main
 ```bash
 NODE_ENV=production
 PORT=3000
-DATABASE_URL=postgresql://username:password@host:5432/database
+DATABASE_URL="<set-the-database-connection-url>"
 SESSION_SECRET=your-super-secure-session-secret-min-32-chars
 ```
 

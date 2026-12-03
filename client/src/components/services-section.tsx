@@ -5,7 +5,9 @@ import type { Service } from "@shared/schema";
 import { Sparkles, Building2 } from "lucide-react";
 
 // Official 9 TOTAG Group Specialized Subsidiaries Master List
-const defaultSubsidiaries: Service[] = [
+type SubsidiaryCard = Pick<Service, "id" | "name" | "description" | "icon" | "color" | "tags" | "slug" | "isActive">;
+
+const defaultSubsidiaries: SubsidiaryCard[] = [
   {
     id: 1,
     name: "TOTAG Cargo Handling",
@@ -99,7 +101,7 @@ const defaultSubsidiaries: Service[] = [
 ];
 
 export default function ServicesSection() {
-  const [services] = useState<Service[]>(defaultSubsidiaries);
+  const [services] = useState<SubsidiaryCard[]>(defaultSubsidiaries);
 
   return (
     <section id="services" className="py-24 bg-mesh-glass relative">

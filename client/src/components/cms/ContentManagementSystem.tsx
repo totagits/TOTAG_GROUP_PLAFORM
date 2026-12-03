@@ -140,7 +140,7 @@ export default function ContentManagementSystem({ onBack }: ContentManagementSys
 
   // Mutations for Carousel
   const createSlideMutation = useMutation({
-    mutationFn: (slideData: any) => apiRequest("POST", "/api/carousel-slides", slideData),
+    mutationFn: (slideData: any) => apiRequest("/api/carousel-slides", { method: "POST", body: JSON.stringify(slideData) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/carousel-slides"] });
       resetSlideForm();
@@ -152,7 +152,7 @@ export default function ContentManagementSystem({ onBack }: ContentManagementSys
   });
 
   const updateSlideMutation = useMutation({
-    mutationFn: ({ id, ...data }: any) => apiRequest("PUT", `/api/carousel-slides/${id}`, data),
+    mutationFn: ({ id, ...data }: any) => apiRequest(`/api/carousel-slides/${id}`, { method: "PUT", body: JSON.stringify(data) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/carousel-slides"] });
       resetSlideForm();
@@ -164,7 +164,7 @@ export default function ContentManagementSystem({ onBack }: ContentManagementSys
   });
 
   const deleteSlideMutation = useMutation({
-    mutationFn: (id: number) => apiRequest("DELETE", `/api/carousel-slides/${id}`),
+    mutationFn: (id: number) => apiRequest(`/api/carousel-slides/${id}`, { method: "DELETE" }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/carousel-slides"] });
       toast({ title: "Carousel slide deleted successfully!" });
@@ -176,7 +176,7 @@ export default function ContentManagementSystem({ onBack }: ContentManagementSys
 
   // Mutations for Products
   const createProductMutation = useMutation({
-    mutationFn: (productData: any) => apiRequest("POST", "/api/admin/products", productData),
+    mutationFn: (productData: any) => apiRequest("/api/admin/products", { method: "POST", body: JSON.stringify(productData) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/products"] });
       resetProductForm();
@@ -188,7 +188,7 @@ export default function ContentManagementSystem({ onBack }: ContentManagementSys
   });
 
   const updateProductMutation = useMutation({
-    mutationFn: ({ id, ...data }: any) => apiRequest("PUT", `/api/admin/products/${id}`, data),
+    mutationFn: ({ id, ...data }: any) => apiRequest(`/api/admin/products/${id}`, { method: "PUT", body: JSON.stringify(data) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/products"] });
       resetProductForm();
@@ -200,7 +200,7 @@ export default function ContentManagementSystem({ onBack }: ContentManagementSys
   });
 
   const deleteProductMutation = useMutation({
-    mutationFn: (id: number) => apiRequest("DELETE", `/api/admin/products/${id}`),
+    mutationFn: (id: number) => apiRequest(`/api/admin/products/${id}`, { method: "DELETE" }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/products"] });
       toast({ title: "Product deleted successfully!" });
@@ -212,7 +212,7 @@ export default function ContentManagementSystem({ onBack }: ContentManagementSys
 
   // Mutations for Website Content
   const updateWebsiteContentMutation = useMutation({
-    mutationFn: (contentData: ContentFormData) => apiRequest("PUT", "/api/website-content", contentData),
+    mutationFn: (contentData: ContentFormData) => apiRequest("/api/website-content", { method: "PUT", body: JSON.stringify(contentData) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/website-content"] });
       resetContentForm();

@@ -14,7 +14,6 @@ import {
   MapPin,
   Square,
   Home,
-  Barn,
   Tractor,
   Trees,
   Droplets,

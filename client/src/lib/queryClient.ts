@@ -24,6 +24,7 @@ export async function apiRequest(
   options?: {
     method?: string;
     body?: string;
+    signal?: AbortSignal;
   }
 ): Promise<any> {
   const fullUrl = getApiUrl(url);
@@ -40,6 +41,7 @@ export async function apiRequest(
         } : {})
       },
       body: options?.body,
+      signal: options?.signal,
       credentials: "include",
       mode: "cors",
     });

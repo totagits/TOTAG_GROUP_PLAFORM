@@ -1455,7 +1455,7 @@ export default function CargoPage() {
       return;
     }
     if (!contractForm.email.trim() || !contractForm.email.includes("@")) {
-      toast({ title: "Valid Email Address Required", description: "Please provide an official contact email address for onboarding instructions and contract confirmation.", variant: "destructive text-xs" });
+      toast({ title: "Valid Email Address Required", description: "Please provide an official contact email address for onboarding instructions and contract confirmation.", variant: "destructive" });
       return;
     }
     if (!contractForm.phone.trim()) {
@@ -1503,11 +1503,11 @@ export default function CargoPage() {
       email: contractForm.email,
       phone: contractForm.phone,
       tinNumber: contractForm.tinNumber || "LRA-TIN-PENDING",
-      billOfLading: contractForm.billOfLading || "Submitted via Portal",
+      billOfLading: contractForm.blNumber || "Submitted via Portal",
       containerType: contractForm.containerType || "40ft High Cube (40' HQ)",
       cargoCategory: contractForm.cargoCategory || "Standard Dry General Cargo",
-      containersCount: contractForm.containersCount || 1,
-      portOfDischarge: contractForm.portOfDischarge || "Freeport of Monrovia (Berth 2)",
+      containersCount: contractForm.containerCount || 1,
+      portOfDischarge: contractForm.dischargePort || "Freeport of Monrovia (Berth 2)",
       authorizedSignatory: typedSignatoryName,
       isExistingAccount: !isNewCust,
       tempPassword: tempPass,
@@ -1528,11 +1528,11 @@ export default function CargoPage() {
         email: contractForm.email,
         phone: contractForm.phone,
         tinNumber: contractForm.tinNumber || "LRA-TIN-VERIFIED",
-        billOfLading: contractForm.billOfLading || "Submitted",
+        billOfLading: contractForm.blNumber || "Submitted",
         containerType: contractForm.containerType || "40' HQ",
         cargoCategory: contractForm.cargoCategory || "General Cargo",
-        containersCount: contractForm.containersCount || 1,
-        portOfDischarge: contractForm.portOfDischarge || "Freeport of Monrovia (Berth 2)",
+        containersCount: contractForm.containerCount || 1,
+        portOfDischarge: contractForm.dischargePort || "Freeport of Monrovia (Berth 2)",
         authorizedSignatory: typedSignatoryName,
         status: "ACTIVE_VERIFIED",
         executedAt: new Date().toISOString().replace("T", " ").slice(0, 19),
@@ -4203,15 +4203,15 @@ export default function CargoPage() {
                         </div>
                         <div>
                           <span className="text-slate-500 block text-[10px]">BILL OF LADING / AWB:</span>
-                          <strong className="text-sky-700 font-mono text-xs">{contractForm.billOfLading || "On File"}</strong>
+                          <strong className="text-sky-700 font-mono text-xs">{contractForm.blNumber || "On File"}</strong>
                         </div>
                         <div>
                           <span className="text-slate-500 block text-[10px]">CONTAINER SPEC:</span>
-                          <strong className="text-slate-900">{contractForm.containerType} ({contractForm.containersCount} TEU)</strong>
+                          <strong className="text-slate-900">{contractForm.containerType} ({contractForm.containerCount} TEU)</strong>
                         </div>
                         <div>
                           <span className="text-slate-500 block text-[10px]">PORT OF CLEARANCE:</span>
-                          <strong className="text-slate-900">{contractForm.portOfDischarge}</strong>
+                          <strong className="text-slate-900">{contractForm.dischargePort}</strong>
                         </div>
                       </div>
                     </div>

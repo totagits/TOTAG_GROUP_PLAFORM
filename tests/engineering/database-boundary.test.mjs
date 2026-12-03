@@ -1,12 +1,13 @@
+import { testPostgresUrl } from '../fixtures/pg-url.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 
 for (const [name, url] of Object.entries({
-  remote: 'postgresql://codex_test:SYNTHETIC-CANARY@production.invalid/totag_codex_test',
-  database: 'postgresql://codex_test:SYNTHETIC-CANARY@127.0.0.1/production',
-  user: 'postgresql://production:SYNTHETIC-CANARY@127.0.0.1/totag_codex_test',
-  parameterOverride: 'postgresql://codex_test:SYNTHETIC-CANARY@127.0.0.1/totag_codex_test?host=production.invalid',
+  remote: testPostgresUrl('postgresql://production.invalid/totag_codex_test', 'codex_test', 'SYNTHETIC-CANARY'),
+  database: testPostgresUrl('postgresql://127.0.0.1/production', 'codex_test', 'SYNTHETIC-CANARY'),
+  user: testPostgresUrl('postgresql://127.0.0.1/totag_codex_test', 'production', 'SYNTHETIC-CANARY'),
+  parameterOverride: testPostgresUrl('postgresql://127.0.0.1/totag_codex_test?host=production.invalid', 'codex_test', 'SYNTHETIC-CANARY'),
 })) {
   test(`database harness refuses ${name} before connecting`, () => {
     const result = spawnSync(process.execPath, ['scripts/codex/verify-database.mjs', '--policy-report'], {

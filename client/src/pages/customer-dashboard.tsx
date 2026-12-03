@@ -235,7 +235,7 @@ export default function CustomerDashboard() {
       if (result.success) {
         // Calculate correct remaining balance
         const paidAmount = parseFloat(paymentForm.paymentAmount);
-        const previousBalance = parseFloat(selectedAccount.outstandingBalance);
+        const previousBalance = Number(selectedAccount.outstandingBalance);
         const correctRemainingBalance = Math.max(0, previousBalance - paidAmount);
         
         // Store receipt data for the receipt page
@@ -304,7 +304,7 @@ export default function CustomerDashboard() {
       if (result.success) {
         // Calculate correct remaining balance
         const paidAmount = parseFloat(paymentForm.paymentAmount);
-        const previousBalance = parseFloat(selectedAccount.outstandingBalance);
+        const previousBalance = Number(selectedAccount.outstandingBalance);
         const correctRemainingBalance = Math.max(0, previousBalance - paidAmount);
         
         // Store receipt data for the receipt page
@@ -368,7 +368,7 @@ export default function CustomerDashboard() {
       if (result.success) {
         // Calculate correct remaining balance
         const paidAmount = parseFloat(paymentForm.paymentAmount);
-        const previousBalance = parseFloat(selectedAccount.outstandingBalance);
+        const previousBalance = Number(selectedAccount.outstandingBalance);
         const correctRemainingBalance = Math.max(0, previousBalance - paidAmount);
         
         // Store receipt data for the receipt page

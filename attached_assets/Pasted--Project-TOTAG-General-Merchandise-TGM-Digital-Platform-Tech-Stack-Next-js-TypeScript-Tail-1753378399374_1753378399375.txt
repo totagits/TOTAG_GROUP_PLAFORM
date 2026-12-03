@@ -121,7 +121,7 @@ model Logistics {
 
 
 // .env.example
-DATABASE_URL="postgresql://USER:PASSWORD@HOST:PORT/DATABASE"
+DATABASE_URL="<set-the-database-connection-url>"
 
 
 // tailwind.config.js

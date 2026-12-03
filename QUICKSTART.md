@@ -79,7 +79,7 @@ npm start
 Create `.env.production` file:
 ```bash
 NODE_ENV=production
-DATABASE_URL=postgresql://user:password@host:5432/totaggroup
+DATABASE_URL="<set-the-database-connection-url>"
 SESSION_SECRET=your-very-secure-random-string-at-least-32-characters
 ```
 

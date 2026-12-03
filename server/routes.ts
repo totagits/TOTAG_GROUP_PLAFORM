@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { matchesWorkerCredential, publicWorkerProfile } from "./crsCredentials";
 import type { Express } from "express";
 import { createServer, type Server } from "http";
@@ -2371,7 +2372,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Candidate full name and phone number are required." });
       }
 
-      const temporaryPassword = `CRS-${Math.floor(1000 + Math.random() * 9000)}`;
+      const temporaryPassword = randomBytes(16).toString("base64url");
       const badgeCode = `TOT-CRS-${(role || '').includes("HHR") ? "HHR" : (role || '').includes("Supervisor") ? "SUP" : "DP"}-${Math.floor(100 + Math.random() * 900)}`;
 
 
@@ -2514,62 +2515,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // POST /api/crs/resend-credentials
-  app.post("/api/crs/resend-credentials", async (req, res) => {
-    try {
-      const { fullName, phone, email, temporaryPassword, role } = req.body;
-      if (!phone) {
-        return res.status(400).json({ error: "Phone number is required" });
-      }
-
-      const normPhone = normalizePhone(phone);
-      let found = crsWorkersRegistry.get(normPhone) || crsWorkersRegistry.get(phone);
-      if (!found && fullName) {
-        found = {
-          fullName,
-          phone,
-          email,
-          temporaryPassword: temporaryPassword || "CRS-2026",
-          role: role || "HHR Registration Agent"
-        };
-        crsWorkersRegistry.set(normPhone, found);
-      }
-
-      console.log(`🔄 [CRS HRMIS] Resending credentials to ${fullName || phone}`);
-      let emailSent = false;
-      if (email && email.includes("@")) {
-        try {
-          await EmailService.sendEmail({
-            to: email,
-            from: "info@totaggroup.com",
-            subject: `[TOTAG & CRS] Account Login Credentials Reminder - ${fullName || 'Field Staff'}`,
-            html: `
-              <div style="font-family: Arial, sans-serif; background: #0f172a; color: #fff; padding: 20px; border-radius: 12px;">
-                <h2 style="color: #14b8a6;">TOTAG Field App Credentials</h2>
-                <p>Hello <strong>${fullName || 'Field Staff'}</strong>,</p>
-                <p>Here are your login credentials for the TOTAG Field Worker Portal:</p>
-                <div style="background: #1e293b; padding: 15px; border-radius: 8px; font-family: monospace;">
-                  <div><strong>Login Phone:</strong> <span style="color: #facc15;">${phone}</span></div>
-                  <div><strong>Temporary PIN:</strong> <span style="color: #facc15;">${temporaryPassword || found?.temporaryPassword || "CRS-2026"}</span></div>
-                  <div><strong>Portal URL:</strong> <a href="https://totaggroup.com/field#/field" style="color: #38bdf8;">https://totaggroup.com/field</a></div>
-                </div>
-              </div>
-            `,
-            type: "notification"
-          });
-          emailSent = true;
-        } catch (e) {
-          console.error("Resend email failed:", e);
-        }
-      }
-
-      const smsMessage = `TOTAG CRS Reminder: Your Field Login ID is: ${phone}, PIN: ${temporaryPassword || found?.temporaryPassword || "CRS-2026"}. Log in at https://totaggroup.com/field`;
-      return res.status(200).json({ success: true, emailSent, smsSent: true, smsMessage });
-    } catch (e: any) {
-      return res.status(500).json({ error: e.message || "Failed to resend" });
-    }
+  app.post("/api/crs/resend-credentials", (_req, res) => {
+    res.status(503).json({ success: false, error: "Credential resend is unavailable" });
   });
-
 
   // POST /api/chat - Antigravity ADK & MCP Customer Service AI API Endpoint
   app.post("/api/chat", async (req, res) => {

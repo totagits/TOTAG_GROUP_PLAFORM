@@ -1,3 +1,4 @@
+import { generateInvoicePdf, generateQuotationPdf } from "./pdfGenerator";
 import { createCateringAuthenticator, type CateringAuthenticatedRequest as CateringAuthRequest } from "./core/cateringAuth";
 import { issueCateringAccessToken } from "./core/accessTokens";
 import { authenticateStaff } from "./core/staffAuthentication";
@@ -1039,7 +1040,10 @@ router.post("/quotations/:id/send", authenticateCateringStaff, requireCateringRo
     if (!quotation.clientEmail) return res.status(400).json({ success: false, error: "No customer email on this quotation" });
 
     const htmlContent = buildQuotationEmailHtml(quotation);
+    const pdf = await generateQuotationPdf(quotation);
+    const attachments = [{ filename: `${quotation.quotationNumber}.pdf`, content: pdf, contentType: "application/pdf" }];
     const sent = await EmailService.sendEmail({
+      attachments,
       to: quotation.clientEmail,
       from: TOCEPS_FROM,
       subject: `Quotation ${quotation.quotationNumber} from TOCEPS — ${quotation.eventType} on ${quotation.eventDate || "TBD"}`,
@@ -1047,6 +1051,8 @@ router.post("/quotations/:id/send", authenticateCateringStaff, requireCateringRo
       text: `Dear ${quotation.clientName},\n\nPlease find your quotation ${quotation.quotationNumber} from TOTAG Catering & Event Planning Services (TOCEPS).\n\nTotal Amount: ${quotation.currency} ${quotation.totalAmount}\nValid Until: ${quotation.validUntil}\n\nFor acceptance or queries, contact us at toceps@totaggroup.com.\n\nBest regards,\nTOCEPS Operations Team\nTOTAG Group of Companies Ltd`,
       type: "notification" as const,
     });
+
+    if (!sent) return res.status(502).json({ success: false, error: "Quotation email could not be delivered" });
 
     // Mark quotation as sent
     await storage.updateCateringQuotation(quotation.id, { status: "sent" });
@@ -1309,7 +1315,7 @@ router.post("/invoices/:id/send", authenticateCateringStaff, requireCateringRole
     const htmlContent = buildInvoiceEmailHtml(invoice);
     let pdfBuffer: Buffer | null = null;
     try {
-      pdfBuffer = await generateInvoicePdf(invoice);
+      pdfBuffer = await generateInvoicePdf({ ...invoice, clientEmail: invoice.clientEmail });
     } catch (pdfErr: any) {
       console.warn("Could not generate PDF attachment:", pdfErr.message);
     }

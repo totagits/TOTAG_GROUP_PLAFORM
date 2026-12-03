@@ -71,12 +71,13 @@ class ZohoEmailService {
       });
 
       if (response.data && response.data.access_token && typeof response.data.access_token === 'string') {
-        this.accessToken = response.data.access_token;
+        const token: string = response.data.access_token;
+        this.accessToken = token;
         // Set expiry to 5 minutes before actual expiry for safety
         this.tokenExpiry = Date.now() + (response.data.expires_in - 300) * 1000;
         
         console.log('✅ Zoho access token refreshed successfully');
-        return this.accessToken;
+        return token;
       } else {
         // Log Zoho's actual error so it's visible in deployment logs
         const zohoError = response.data?.error || response.data?.message || JSON.stringify(response.data);
@@ -152,6 +153,8 @@ class ZohoEmailService {
       }
     }
 
+    if (options.attachments?.length) return false;
+
     if (!this.clientId || !this.clientSecret || !this.refreshToken) {
       console.log('📧 Email skipped (no credentials configured):', {
         to: options.to,
@@ -179,7 +182,7 @@ class ZohoEmailService {
         });
       } catch (error) {
         // If 401, try once more with fresh token
-        if (error.response?.status === 401) {
+        if (axios.isAxiosError(error) && error.response?.status === 401) {
           console.log('🔄 401 error, forcing token refresh');
           this.accessToken = null;
           this.tokenExpiry = 0;
@@ -223,7 +226,7 @@ class ZohoEmailService {
         );
       } catch (error) {
         // If 401, try once more with fresh token
-        if (error.response?.status === 401) {
+        if (axios.isAxiosError(error) && error.response?.status === 401) {
           console.log('🔄 401 error on send, forcing token refresh');
           this.accessToken = null;
           this.tokenExpiry = 0;
@@ -252,7 +255,7 @@ class ZohoEmailService {
       });
       return true;
     } catch (error) {
-      console.error('❌ Failed to send email via Zoho:', error.response?.status || error.message);
+      console.error('Zoho delivery failed', axios.isAxiosError(error) ? error.response?.status : undefined);
       return false;
     }
   }
@@ -439,17 +442,18 @@ export function generateTrainingEmail(data: {
 }
 
 // Zoho email sending function for SaaS
-export async function sendSaaSEmail(options: { to: string; subject: string; htmlContent: string; }): Promise<boolean> {
+export async function sendSaaSEmail(options: EmailOptions): Promise<boolean> {
   return await zohoEmailService.sendEmail(options);
 }
 
 export interface EmailData {
   to: string;
-  from: string;
+  from?: string;
   subject: string;
   html: string;
   text?: string;
-  type: 'order_confirmation' | 'contact_inquiry' | 'notification' | 'marketing';
+  attachments?: EmailAttachment[];
+  type?: 'order_confirmation' | 'contact_inquiry' | 'notification' | 'marketing';
 }
 
 export class EmailService {
@@ -468,6 +472,7 @@ export class EmailService {
             html: emailData.html,
             text: emailData.text,
             from: emailData.from,
+            attachments: emailData.attachments,
           });
 
           if (success) {

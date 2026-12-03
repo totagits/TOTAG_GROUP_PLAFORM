@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import { randomBytes, createHmac } from 'crypto';
 import { getSaasStorage, isUsingMemoryStorage } from './saasStorageFactory';
+import { SaasStorage } from './saasStorage';
 
 // Global type declarations for pending registrations
 declare global {
@@ -63,11 +64,10 @@ function generateTenantSlug(companyName: string): string {
 
 router.post('/auth/register-tenant', async (req: Request, res: Response) => {
   try {
-    console.log('🚀 Tenant registration attempt:', req.body);
     const frontendData = frontendRegistrationSchema.parse(req.body);
     
     // Check if user already exists
-    const existingUser = await saasStorage.getSaasUserByEmail(frontendData.representativeEmail);
+    const existingUser = await saasStorage.hasRegisteredEmail(frontendData.representativeEmail);
     if (existingUser) {
       return res.status(400).json({
         success: false,
@@ -525,12 +525,9 @@ router.post('/auth/login', async (req: Request, res: Response) => {
     }
 
     // Verify password
-    console.log(`🔍 Verifying password for user: ${user.email}`);
     const isValidPassword = await verifyPassword(password, user.password);
-    console.log(`🔐 Password verification result: ${isValidPassword}`);
     
     if (!isValidPassword) {
-      console.log(`❌ Password verification failed for user: ${user.email}`);
       return res.status(401).json({
         success: false,
         error: 'Invalid credentials'
@@ -647,7 +644,6 @@ router.post('/auth/change-password', async (req: Request, res: Response) => {
     });
 
   } catch (error) {
-    console.error('Change password error:', error);
     res.status(400).json({
       success: false,
       error: error instanceof z.ZodError ? error.errors : 'Password change failed'
@@ -1880,363 +1876,374 @@ router.get('/subscription/status',
   }
 );
 
+function withOperationalStorage(handler: (req: AuthenticatedRequest, res: Response, storage: SaasStorage) => Promise<unknown>) {
+  return async (req: AuthenticatedRequest, res: Response) => {
+    if (!(saasStorage instanceof SaasStorage)) {
+      return res.status(503).json({ success: false, error: 'Persistent SaaS storage required' });
+    }
+    return handler(req, res, saasStorage);
+  };
+}
+
 // ==== HR MODULE ENDPOINTS ====
 
 // Employees CRUD
 router.get('/hr/employees',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const employees = await saasStorage.listEmployees(tenantId);
+      const employees = await operationalStorage.listEmployees(tenantId);
       res.json({ success: true, data: employees });
     } catch (error) {
       console.error('List employees error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch employees' });
     }
-  }
+  })
 );
 
 router.post('/hr/employees',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const employeeData = { ...req.body, tenantId };
-      const employee = await saasStorage.createEmployee(employeeData);
+      const employee = await operationalStorage.createEmployee(employeeData);
       res.json({ success: true, data: employee });
     } catch (error) {
       console.error('Create employee error:', error);
       res.status(500).json({ success: false, error: 'Failed to create employee' });
     }
-  }
+  })
 );
 
 router.patch('/hr/employees/:id',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const employeeId = req.params.id;
-      const employee = await saasStorage.updateEmployee(tenantId, employeeId, req.body);
+      const employee = await operationalStorage.updateEmployee(tenantId, employeeId, req.body);
       res.json({ success: true, data: employee });
     } catch (error) {
       console.error('Update employee error:', error);
       res.status(500).json({ success: false, error: 'Failed to update employee' });
     }
-  }
+  })
 );
 
 // Departments CRUD
 router.get('/hr/departments',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const departments = await saasStorage.listDepartments(tenantId);
+      const departments = await operationalStorage.listDepartments(tenantId);
       res.json({ success: true, data: departments });
     } catch (error) {
       console.error('List departments error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch departments' });
     }
-  }
+  })
 );
 
 router.post('/hr/departments',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const departmentData = { ...req.body, tenantId, id: crypto.randomUUID() };
-      const department = await saasStorage.createDepartment(departmentData);
+      const department = await operationalStorage.createDepartment(departmentData);
       res.json({ success: true, data: department });
     } catch (error) {
       console.error('Create department error:', error);
       res.status(500).json({ success: false, error: 'Failed to create department' });
     }
-  }
+  })
 );
 
 // Documents CRUD
 router.get('/hr/documents',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const category = req.query.category as string | undefined;
-      const documents = await saasStorage.listDocuments(tenantId, category);
+      const documents = await operationalStorage.listDocuments(tenantId, category);
       res.json({ success: true, data: documents });
     } catch (error) {
       console.error('List documents error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch documents' });
     }
-  }
+  })
 );
 
 router.post('/hr/documents',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const userId = (req as TenantScopedRequest).userId;
+      const userId = req.user?.id;
+      if (!userId) return res.status(401).json({ success: false, error: 'Authenticated user required' });
       const documentData = { ...req.body, tenantId, id: crypto.randomUUID(), uploadedBy: userId };
-      const document = await saasStorage.createDocument(documentData);
+      const document = await operationalStorage.createDocument(documentData);
       res.json({ success: true, data: document });
     } catch (error) {
       console.error('Create document error:', error);
       res.status(500).json({ success: false, error: 'Failed to create document' });
     }
-  }
+  })
 );
 
 // Workflows CRUD
 router.get('/hr/workflows',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const workflows = await saasStorage.listWorkflows(tenantId);
+      const workflows = await operationalStorage.listWorkflows(tenantId);
       res.json({ success: true, data: workflows });
     } catch (error) {
       console.error('List workflows error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch workflows' });
     }
-  }
+  })
 );
 
 router.post('/hr/workflows',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const userId = (req as TenantScopedRequest).userId;
+      const userId = req.user?.id;
+      if (!userId) return res.status(401).json({ success: false, error: 'Authenticated user required' });
       const workflowData = { ...req.body, tenantId, id: crypto.randomUUID(), createdBy: userId };
-      const workflow = await saasStorage.createWorkflow(workflowData);
+      const workflow = await operationalStorage.createWorkflow(workflowData);
       res.json({ success: true, data: workflow });
     } catch (error) {
       console.error('Create workflow error:', error);
       res.status(500).json({ success: false, error: 'Failed to create workflow' });
     }
-  }
+  })
 );
 
 // Applicants CRUD (Recruitment)
 router.get('/hr/applicants',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const status = req.query.status as string | undefined;
-      const applicants = await saasStorage.listApplicants(tenantId, status);
+      const applicants = await operationalStorage.listApplicants(tenantId, status);
       res.json({ success: true, data: applicants });
     } catch (error) {
       console.error('List applicants error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch applicants' });
     }
-  }
+  })
 );
 
 router.post('/hr/applicants',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const applicantData = { ...req.body, tenantId, id: crypto.randomUUID() };
-      const applicant = await saasStorage.createApplicant(applicantData);
+      const applicant = await operationalStorage.createApplicant(applicantData);
       res.json({ success: true, data: applicant });
     } catch (error) {
       console.error('Create applicant error:', error);
       res.status(500).json({ success: false, error: 'Failed to create applicant' });
     }
-  }
+  })
 );
 
 router.patch('/hr/applicants/:id',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const applicantId = req.params.id;
-      const applicant = await saasStorage.updateApplicant(tenantId, applicantId, req.body);
+      const applicant = await operationalStorage.updateApplicant(tenantId, applicantId, req.body);
       res.json({ success: true, data: applicant });
     } catch (error) {
       console.error('Update applicant error:', error);
       res.status(500).json({ success: false, error: 'Failed to update applicant' });
     }
-  }
+  })
 );
 
 // Training Programs CRUD
 router.get('/hr/training',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const programs = await saasStorage.listTrainingPrograms(tenantId);
+      const programs = await operationalStorage.listTrainingPrograms(tenantId);
       res.json({ success: true, data: programs });
     } catch (error) {
       console.error('List training programs error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch training programs' });
     }
-  }
+  })
 );
 
 router.post('/hr/training',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const programData = { ...req.body, tenantId, id: crypto.randomUUID() };
-      const program = await saasStorage.createTrainingProgram(programData);
+      const program = await operationalStorage.createTrainingProgram(programData);
       res.json({ success: true, data: program });
     } catch (error) {
       console.error('Create training program error:', error);
       res.status(500).json({ success: false, error: 'Failed to create training program' });
     }
-  }
+  })
 );
 
 // Attendance
 router.get('/hr/attendance',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const date = req.query.date as string | undefined;
-      const attendance = await saasStorage.listAttendance(tenantId, date);
+      const attendance = await operationalStorage.listAttendance(tenantId, date);
       res.json({ success: true, data: attendance });
     } catch (error) {
       console.error('List attendance error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch attendance' });
     }
-  }
+  })
 );
 
 router.post('/hr/attendance',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const attendanceData = req.body;
-      const attendance = await saasStorage.recordAttendance(attendanceData);
+      const attendance = await operationalStorage.recordAttendance(attendanceData);
       res.json({ success: true, data: attendance });
     } catch (error) {
       console.error('Record attendance error:', error);
       res.status(500).json({ success: false, error: 'Failed to record attendance' });
     }
-  }
+  })
 );
 
 // Leave Requests
 router.get('/hr/leave-requests',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const status = req.query.status as string | undefined;
-      const leaveRequests = await saasStorage.listLeaveRequests(tenantId, status);
+      const leaveRequests = await operationalStorage.listLeaveRequests(tenantId, status);
       res.json({ success: true, data: leaveRequests });
     } catch (error) {
       console.error('List leave requests error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch leave requests' });
     }
-  }
+  })
 );
 
 router.patch('/hr/leave-requests/:id',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const requestId = parseInt(req.params.id);
-      const result = await saasStorage.updateLeaveRequest(tenantId, requestId, req.body);
+      const result = await operationalStorage.updateLeaveRequest(tenantId, requestId, req.body);
       res.json({ success: true, data: result });
     } catch (error) {
       console.error('Update leave request error:', error);
       res.status(500).json({ success: false, error: 'Failed to update leave request' });
     }
-  }
+  })
 );
 
 // Payroll
 router.get('/hr/payroll',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const period = req.query.period as string | undefined;
-      const payroll = await saasStorage.listPayroll(tenantId, period);
+      const payroll = await operationalStorage.listPayroll(tenantId, period);
       res.json({ success: true, data: payroll });
     } catch (error) {
       console.error('List payroll error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch payroll' });
     }
-  }
+  })
 );
 
 router.post('/hr/payroll/process',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const payrollData = { ...req.body, tenantId };
-      const result = await saasStorage.processPayroll(payrollData);
+      const result = await operationalStorage.processPayroll(payrollData);
       res.json({ success: true, data: result });
     } catch (error) {
       console.error('Process payroll error:', error);
       res.status(500).json({ success: false, error: 'Failed to process payroll' });
     }
-  }
+  })
 );
 
 // Performance Reviews
 router.get('/hr/performance-reviews',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const reviews = await saasStorage.listPerformanceReviews(tenantId);
+      const reviews = await operationalStorage.listPerformanceReviews(tenantId);
       res.json({ success: true, data: reviews });
     } catch (error) {
       console.error('List performance reviews error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch performance reviews' });
     }
-  }
+  })
 );
 
 router.post('/hr/performance-reviews',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const reviewData = req.body;
-      const review = await saasStorage.createPerformanceReview(reviewData);
+      const review = await operationalStorage.createPerformanceReview(reviewData);
       res.json({ success: true, data: review });
     } catch (error) {
       console.error('Create performance review error:', error);
       res.status(500).json({ success: false, error: 'Failed to create performance review' });
     }
-  }
+  })
 );
 
 // ==== FIMS MODULE ENDPOINTS ====
@@ -2245,504 +2252,512 @@ router.post('/hr/performance-reviews',
 router.get('/fims/vendors',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const vendors = await saasStorage.listVendors(tenantId);
+      const vendors = await operationalStorage.listVendors(tenantId);
       res.json({ success: true, data: vendors });
     } catch (error) {
       console.error('List vendors error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch vendors' });
     }
-  }
+  })
 );
 
 router.post('/fims/vendors',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const vendorData = { ...req.body, tenantId, id: crypto.randomUUID() };
-      const vendor = await saasStorage.createVendor(vendorData);
+      const vendor = await operationalStorage.createVendor(vendorData);
       res.json({ success: true, data: vendor });
     } catch (error) {
       console.error('Create vendor error:', error);
       res.status(500).json({ success: false, error: 'Failed to create vendor' });
     }
-  }
+  })
 );
 
 // Purchase Orders CRUD
 router.get('/fims/purchase-orders',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const status = req.query.status as string | undefined;
-      const purchaseOrders = await saasStorage.listPurchaseOrders(tenantId, status);
+      const purchaseOrders = await operationalStorage.listPurchaseOrders(tenantId, status);
       res.json({ success: true, data: purchaseOrders });
     } catch (error) {
       console.error('List purchase orders error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch purchase orders' });
     }
-  }
+  })
 );
 
 router.post('/fims/purchase-orders',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const userId = (req as TenantScopedRequest).userId;
+      const userId = req.user?.id;
+      if (!userId) return res.status(401).json({ success: false, error: 'Authenticated user required' });
       const poData = { ...req.body, tenantId, id: crypto.randomUUID(), createdBy: userId };
-      const purchaseOrder = await saasStorage.createPurchaseOrder(poData);
+      const purchaseOrder = await operationalStorage.createPurchaseOrder(poData);
       res.json({ success: true, data: purchaseOrder });
     } catch (error) {
       console.error('Create purchase order error:', error);
       res.status(500).json({ success: false, error: 'Failed to create purchase order' });
     }
-  }
+  })
 );
 
 router.patch('/fims/purchase-orders/:id',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const poId = req.params.id;
-      const purchaseOrder = await saasStorage.updatePurchaseOrder(tenantId, poId, req.body);
+      const purchaseOrder = await operationalStorage.updatePurchaseOrder(tenantId, poId, req.body);
       res.json({ success: true, data: purchaseOrder });
     } catch (error) {
       console.error('Update purchase order error:', error);
       res.status(500).json({ success: false, error: 'Failed to update purchase order' });
     }
-  }
+  })
 );
 
 // Expenses CRUD
 router.get('/fims/expenses',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const status = req.query.status as string | undefined;
       const category = req.query.category as string | undefined;
-      const expenses = await saasStorage.listExpenses(tenantId, status, category);
+      const expenses = await operationalStorage.listExpenses(tenantId, status, category);
       res.json({ success: true, data: expenses });
     } catch (error) {
       console.error('List expenses error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch expenses' });
     }
-  }
+  })
 );
 
 router.post('/fims/expenses',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const userId = (req as TenantScopedRequest).userId;
+      const userId = req.user?.id;
+      if (!userId) return res.status(401).json({ success: false, error: 'Authenticated user required' });
       const expenseData = { ...req.body, tenantId, id: crypto.randomUUID(), createdBy: userId };
-      const expense = await saasStorage.createExpense(expenseData);
+      const expense = await operationalStorage.createExpense(expenseData);
       res.json({ success: true, data: expense });
     } catch (error) {
       console.error('Create expense error:', error);
       res.status(500).json({ success: false, error: 'Failed to create expense' });
     }
-  }
+  })
 );
 
 router.patch('/fims/expenses/:id',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const expenseId = req.params.id;
-      const expense = await saasStorage.updateExpense(tenantId, expenseId, req.body);
+      const expense = await operationalStorage.updateExpense(tenantId, expenseId, req.body);
       res.json({ success: true, data: expense });
     } catch (error) {
       console.error('Update expense error:', error);
       res.status(500).json({ success: false, error: 'Failed to update expense' });
     }
-  }
+  })
 );
 
 // Procurement Records CRUD
 router.get('/fims/procurement-records',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const recordType = req.query.recordType as string | undefined;
       const status = req.query.status as string | undefined;
-      const records = await saasStorage.listProcurementRecords(tenantId, recordType, status);
+      const records = await operationalStorage.listProcurementRecords(tenantId, recordType, status);
       res.json({ success: true, data: records });
     } catch (error) {
       console.error('List procurement records error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch procurement records' });
     }
-  }
+  })
 );
 
 router.post('/fims/procurement-records',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const userId = (req as TenantScopedRequest).userId;
+      const userId = req.user?.id;
+      if (!userId) return res.status(401).json({ success: false, error: 'Authenticated user required' });
       const recordData = { ...req.body, tenantId, id: crypto.randomUUID(), createdBy: userId, createdAt: new Date().toISOString() };
-      const record = await saasStorage.createProcurementRecord(recordData);
+      const record = await operationalStorage.createProcurementRecord(recordData);
       res.json({ success: true, data: record });
     } catch (error) {
       console.error('Create procurement record error:', error);
       res.status(500).json({ success: false, error: 'Failed to create procurement record' });
     }
-  }
+  })
 );
 
 router.patch('/fims/procurement-records/:id',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const recordId = req.params.id;
-      const record = await saasStorage.updateProcurementRecord(tenantId, recordId, req.body);
+      const record = await operationalStorage.updateProcurementRecord(tenantId, recordId, req.body);
       res.json({ success: true, data: record });
     } catch (error) {
       console.error('Update procurement record error:', error);
       res.status(500).json({ success: false, error: 'Failed to update procurement record' });
     }
-  }
+  })
 );
 
 // Assets CRUD
 router.get('/fims/assets',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const category = req.query.category as string | undefined;
       const status = req.query.status as string | undefined;
-      const assets = await saasStorage.listAssets(tenantId, category, status);
+      const assets = await operationalStorage.listAssets(tenantId, category, status);
       res.json({ success: true, data: assets });
     } catch (error) {
       console.error('List assets error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch assets' });
     }
-  }
+  })
 );
 
 router.post('/fims/assets',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const assetData = { ...req.body, tenantId, id: crypto.randomUUID() };
-      const asset = await saasStorage.createAsset(assetData);
+      const asset = await operationalStorage.createAsset(assetData);
       res.json({ success: true, data: asset });
     } catch (error) {
       console.error('Create asset error:', error);
       res.status(500).json({ success: false, error: 'Failed to create asset' });
     }
-  }
+  })
 );
 
 router.patch('/fims/assets/:id',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const assetId = req.params.id;
-      const asset = await saasStorage.updateAsset(tenantId, assetId, req.body);
+      const asset = await operationalStorage.updateAsset(tenantId, assetId, req.body);
       res.json({ success: true, data: asset });
     } catch (error) {
       console.error('Update asset error:', error);
       res.status(500).json({ success: false, error: 'Failed to update asset' });
     }
-  }
+  })
 );
 
 // Asset Maintenance
 router.post('/fims/assets/:id/maintenance',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const assetId = req.params.id;
       const maintenanceData = { ...req.body, tenantId, id: crypto.randomUUID(), assetId };
-      const maintenance = await saasStorage.createAssetMaintenance(maintenanceData);
+      const maintenance = await operationalStorage.createAssetMaintenance(maintenanceData);
       res.json({ success: true, data: maintenance });
     } catch (error) {
       console.error('Create asset maintenance error:', error);
       res.status(500).json({ success: false, error: 'Failed to create asset maintenance' });
     }
-  }
+  })
 );
 
 // Bank Accounts CRUD (Treasury)
 router.get('/fims/bank-accounts',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const bankAccounts = await saasStorage.listBankAccounts(tenantId);
+      const bankAccounts = await operationalStorage.listBankAccounts(tenantId);
       res.json({ success: true, data: bankAccounts });
     } catch (error) {
       console.error('List bank accounts error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch bank accounts' });
     }
-  }
+  })
 );
 
 router.post('/fims/bank-accounts',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const accountData = { ...req.body, tenantId, id: crypto.randomUUID() };
-      const bankAccount = await saasStorage.createBankAccount(accountData);
+      const bankAccount = await operationalStorage.createBankAccount(accountData);
       res.json({ success: true, data: bankAccount });
     } catch (error) {
       console.error('Create bank account error:', error);
       res.status(500).json({ success: false, error: 'Failed to create bank account' });
     }
-  }
+  })
 );
 
 // Bank Transactions
 router.get('/fims/bank-accounts/:id/transactions',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const accountId = req.params.id;
-      const transactions = await saasStorage.listBankTransactions(tenantId, accountId);
+      const transactions = await operationalStorage.listBankTransactions(tenantId, accountId);
       res.json({ success: true, data: transactions });
     } catch (error) {
       console.error('List bank transactions error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch bank transactions' });
     }
-  }
+  })
 );
 
 router.post('/fims/bank-accounts/:id/transactions',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const accountId = req.params.id;
       const transactionData = { ...req.body, tenantId, id: crypto.randomUUID(), bankAccountId: accountId };
-      const transaction = await saasStorage.createBankTransaction(transactionData);
+      const transaction = await operationalStorage.createBankTransaction(transactionData);
       res.json({ success: true, data: transaction });
     } catch (error) {
       console.error('Create bank transaction error:', error);
       res.status(500).json({ success: false, error: 'Failed to create bank transaction' });
     }
-  }
+  })
 );
 
 // General Ledger Entries
 router.get('/fims/general-ledger',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const entries = await saasStorage.listGeneralLedgerEntries(tenantId);
+      const entries = await operationalStorage.listGeneralLedgerEntries(tenantId);
       res.json({ success: true, data: entries });
     } catch (error) {
       console.error('List GL entries error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch GL entries' });
     }
-  }
+  })
 );
 
 router.post('/fims/general-ledger',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const userId = (req as TenantScopedRequest).userId;
+      const userId = req.user?.id;
+      if (!userId) return res.status(401).json({ success: false, error: 'Authenticated user required' });
       const entryData = { ...req.body, tenantId, id: crypto.randomUUID(), createdBy: userId };
-      const entry = await saasStorage.createGeneralLedgerEntry(entryData);
+      const entry = await operationalStorage.createGeneralLedgerEntry(entryData);
       res.json({ success: true, data: entry });
     } catch (error) {
       console.error('Create GL entry error:', error);
       res.status(500).json({ success: false, error: 'Failed to create GL entry' });
     }
-  }
+  })
 );
 
 // Accounts Payable
 router.get('/fims/accounts-payable',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const status = req.query.status as string | undefined;
-      const payables = await saasStorage.listAccountsPayable(tenantId, status);
+      const payables = await operationalStorage.listAccountsPayable(tenantId, status);
       res.json({ success: true, data: payables });
     } catch (error) {
       console.error('List accounts payable error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch accounts payable' });
     }
-  }
+  })
 );
 
 router.post('/fims/accounts-payable',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const userId = (req as TenantScopedRequest).userId;
+      const userId = req.user?.id;
+      if (!userId) return res.status(401).json({ success: false, error: 'Authenticated user required' });
       const payableData = { ...req.body, tenantId, id: crypto.randomUUID(), createdBy: userId };
-      const payable = await saasStorage.createAccountsPayable(payableData);
+      const payable = await operationalStorage.createAccountsPayable(payableData);
       res.json({ success: true, data: payable });
     } catch (error) {
       console.error('Create accounts payable error:', error);
       res.status(500).json({ success: false, error: 'Failed to create accounts payable' });
     }
-  }
+  })
 );
 
 // Accounts Receivable
 router.get('/fims/accounts-receivable',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const status = req.query.status as string | undefined;
-      const receivables = await saasStorage.listAccountsReceivable(tenantId, status);
+      const receivables = await operationalStorage.listAccountsReceivable(tenantId, status);
       res.json({ success: true, data: receivables });
     } catch (error) {
       console.error('List accounts receivable error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch accounts receivable' });
     }
-  }
+  })
 );
 
 router.post('/fims/accounts-receivable',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const userId = (req as TenantScopedRequest).userId;
+      const userId = req.user?.id;
+      if (!userId) return res.status(401).json({ success: false, error: 'Authenticated user required' });
       const receivableData = { ...req.body, tenantId, id: crypto.randomUUID(), createdBy: userId };
-      const receivable = await saasStorage.createAccountsReceivable(receivableData);
+      const receivable = await operationalStorage.createAccountsReceivable(receivableData);
       res.json({ success: true, data: receivable });
     } catch (error) {
       console.error('Create accounts receivable error:', error);
       res.status(500).json({ success: false, error: 'Failed to create accounts receivable' });
     }
-  }
+  })
 );
 
 // Budgets CRUD
 router.get('/fims/budgets',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const year = req.query.year ? parseInt(req.query.year as string) : undefined;
-      const budgets = await saasStorage.listBudgets(tenantId, year);
+      const budgets = await operationalStorage.listBudgets(tenantId, year);
       res.json({ success: true, data: budgets });
     } catch (error) {
       console.error('List budgets error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch budgets' });
     }
-  }
+  })
 );
 
 router.post('/fims/budgets',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const userId = (req as TenantScopedRequest).userId;
+      const userId = req.user?.id;
+      if (!userId) return res.status(401).json({ success: false, error: 'Authenticated user required' });
       const budgetData = { ...req.body, tenantId, id: crypto.randomUUID(), createdBy: userId };
-      const budget = await saasStorage.createBudget(budgetData);
+      const budget = await operationalStorage.createBudget(budgetData);
       res.json({ success: true, data: budget });
     } catch (error) {
       console.error('Create budget error:', error);
       res.status(500).json({ success: false, error: 'Failed to create budget' });
     }
-  }
+  })
 );
 
 // Cash Flow
 router.get('/fims/cash-flow',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const category = req.query.category as string | undefined;
-      const entries = await saasStorage.listCashFlowEntries(tenantId, category);
+      const entries = await operationalStorage.listCashFlowEntries(tenantId, category);
       res.json({ success: true, data: entries });
     } catch (error) {
       console.error('List cash flow entries error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch cash flow entries' });
     }
-  }
+  })
 );
 
 router.post('/fims/cash-flow',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
-      const userId = (req as TenantScopedRequest).userId;
+      const userId = req.user?.id;
+      if (!userId) return res.status(401).json({ success: false, error: 'Authenticated user required' });
       const entryData = { ...req.body, tenantId, id: crypto.randomUUID(), createdBy: userId };
-      const entry = await saasStorage.createCashFlowEntry(entryData);
+      const entry = await operationalStorage.createCashFlowEntry(entryData);
       res.json({ success: true, data: entry });
     } catch (error) {
       console.error('Create cash flow entry error:', error);
       res.status(500).json({ success: false, error: 'Failed to create cash flow entry' });
     }
-  }
+  })
 );
 
 // Audit Logs
 router.get('/fims/audit-logs',
   authenticateToken,
   enforceStrictTenantIsolation,
-  async (req: AuthenticatedRequest, res: Response) => {
+  withOperationalStorage(async (req, res, operationalStorage) => {
     try {
       const tenantId = (req as TenantScopedRequest).tenantId;
       const resourceType = req.query.resourceType as string | undefined;
-      const logs = await saasStorage.listAuditLogs(tenantId, resourceType);
+      const logs = await operationalStorage.listAuditLogs(tenantId, resourceType);
       res.json({ success: true, data: logs });
     } catch (error) {
       console.error('List audit logs error:', error);
       res.status(500).json({ success: false, error: 'Failed to fetch audit logs' });
     }
-  }
+  })
 );
 
 export default router;

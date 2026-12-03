@@ -258,7 +258,7 @@ export default function AdminDashboard() {
 
   const fetchEmailHistory = async () => {
     try {
-      const response = await apiRequest("GET", "/api/emails/history");
+      const response = await apiRequest("/api/emails/history");
       const data = await response.json();
       
       if (data.success) {

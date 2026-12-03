@@ -35,15 +35,7 @@ export class MemSaasStorage {
   private auditLogs = new Map<string, AuditLog>();
 
   constructor() {
-    this.initializeSampleData();
-  }
-
-  private initializeSampleData() {
-    // Initialize modules with the 14 FIMS/HRMIS modules
     this.initializeModules();
-    
-    // Initialize sample tenant and users
-    this.initializeSampleTenant();
   }
 
   private initializeModules() {
@@ -421,163 +413,16 @@ export class MemSaasStorage {
     console.log('✅ MemSaasStorage initialized with', SAAS_MODULES.length, 'modules');
   }
 
-  private initializeSampleTenant() {
-    // Sample tenant
-    const tenantId = 'demo-tenant-001';
-    const customerId = 'customer-001';
-    const now = new Date();
-    const futureDate = new Date();
-    futureDate.setMonth(futureDate.getMonth() + 1);
-
-    const tenant: Tenant = {
-      id: tenantId,
-      customerId,
-      name: 'Acme Corporation',
-      slug: 'acme-corp',
-      domain: null,
-      logo: null,
-      contactEmail: 'admin@acme-corp.com',
-      contactPhone: '+231-123-456-789',
-      address: '123 Business District, Monrovia',
-      country: 'Liberia',
-      timezone: 'Africa/Monrovia',
-      currency: 'LRD',
-      status: 'active',
-      provisioningSource: 'totag_it_services',
-      slaTier: 'standard',
-      createdAt: now,
-      updatedAt: now
-    };
-
-    this.tenants.set(tenantId, tenant);
-
-    // Sample admin user
-    const adminUserId = 'admin-user-001';
-    const adminUser: SaasUser = {
-      id: adminUserId,
-      tenantId,
-      email: 'admin@acme-corp.com',
-      password: '$2b$12$plpFRnFLofBMbyfwFqdxE.rKqhFR5Pq.8oMTAG3D2bARGSvhMvMe6', // hashed: "password123" - corrected hash
-      firstName: 'John',
-      lastName: 'Admin',
-      phone: '+231-123-456-789',
-      avatar: null,
-      role: 'admin',
-      permissions: ['tenant_admin', 'user_management', 'billing_read', 'billing_write'],
-      isActive: true,
-      isTenantAdmin: true,
-      mspManaged: false,
-      lastLoginAt: null,
-      emailVerifiedAt: now,
-      createdAt: now,
-      updatedAt: now
-    };
-
-    this.saasUsers.set(adminUserId, adminUser);
-
-    // Create TOTAG user for the actual user
-    const totagUserId = 'totag-user-001';
-    const totagUser: SaasUser = {
-      id: totagUserId,
-      tenantId,
-      email: 'totagfarm@gmail.com',
-      password: '$2b$12$rAnCTz8VQfT.VMevwri4NOMh8Wr7jb30Vh0zqEwGN7y4mVu285Ebu', // hashed: "Zwedru4gedeh"
-      firstName: 'TOTAG',
-      lastName: 'User',
-      phone: '+231-987-654-321',
-      avatar: null,
-      role: 'admin',
-      permissions: ['tenant_admin', 'user_management', 'billing_read', 'billing_write'],
-      isActive: true,
-      isTenantAdmin: true,
-      mspManaged: false,
-      lastLoginAt: null,
-      emailVerifiedAt: now,
-      createdAt: now,
-      updatedAt: now
-    };
-
-    this.saasUsers.set(totagUserId, totagUser);
-
-    // Sample subscription with core modules
-    const subscriptionId = 'subscription-001';
-    const subscription: Subscription = {
-      id: subscriptionId,
-      tenantId,
-      status: 'active',
-      currentPeriodStart: now,
-      currentPeriodEnd: futureDate,
-      billingCycle: 'monthly',
-      totalAmount: '240.00', // hr_core (45) + hr_self_service (35) + fims_general_ledger (60) + fims_accounts_payable (55) + fims_reporting (60) = 255, but using 240 for round number
-      currency: 'LRD',
-      paymentMethod: 'mobile_money',
-      lastPaymentDate: now,
-      nextPaymentDate: futureDate,
-      gracePeriodEnds: null,
-      externalSubscriptionId: 'totag-sub-001',
-      externalProvider: 'totag_billing',
-      createdAt: now,
-      updatedAt: now
-    };
-
-    this.subscriptions.set(subscriptionId, subscription);
-
-    // Sample tenant modules (starter pack)
-    const starterModules = ['hr_core', 'hr_self_service', 'fims_general_ledger', 'fims_accounts_payable', 'fims_reporting'];
-    
-    starterModules.forEach(moduleId => {
-      const module = this.modules.get(moduleId);
-      if (module) {
-        const tenantModuleId = uuidv4();
-        const tenantModule: TenantModule = {
-          id: tenantModuleId,
-          tenantId,
-          moduleId,
-          subscriptionId,
-          status: 'active',
-          subscribedAt: now,
-          suspendedAt: null,
-          monthlyPrice: module.monthlyPrice,
-          setupFee: module.setupFee,
-          createdAt: now
-        };
-        this.tenantModules.set(tenantModuleId, tenantModule);
-      }
-    });
-
-    // Sample invoice
-    const invoiceId = 'invoice-001';
-    const invoice: Invoice = {
-      id: invoiceId,
-      tenantId,
-      subscriptionId,
-      invoiceNumber: 'INV-2024-001',
-      status: 'paid',
-      subtotal: '240.00',
-      taxAmount: '0.00',
-      total: '240.00',
-      currency: 'LRD',
-      issuedDate: now,
-      dueDate: futureDate,
-      paidDate: now,
-      paymentMethod: 'mobile_money',
-      stripeInvoiceId: null,
-      notes: 'First month subscription payment',
-      externalInvoiceId: 'totag-inv-001',
-      createdAt: now
-    };
-
-    this.invoices.set(invoiceId, invoice);
-
-    console.log('✅ MemSaasStorage initialized with demo tenant:', tenant.name);
-  }
-
   // ==== TENANT MANAGEMENT ====
   
   async createTenant(data: InsertTenant): Promise<Tenant> {
     const id = data.id || uuidv4();
     const now = new Date();
     const tenant: Tenant = {
+      domain: null, logo: null, contactPhone: null, address: null,
+      country: "Liberia", timezone: "Africa/Monrovia", currency: "LRD", status: "active",
+      portalType: "none", subscriptionStatus: "trial", subscriptionStartDate: null, subscriptionEndDate: null,
+      stripeCustomerId: null, stripeSubscriptionId: null, onboardedAt: now,
       ...data,
       id,
       createdAt: data.createdAt || now,
@@ -636,6 +481,9 @@ export class MemSaasStorage {
     const id = data.id || uuidv4();
     const now = new Date();
     const user: SaasUser = {
+      phone: null, avatar: null, role: "user", permissions: [], isActive: true,
+      isTenantAdmin: false, mustChangePassword: false, lastLoginAt: null, emailVerifiedAt: null,
+      passwordResetToken: null, passwordResetExpires: null, invitedBy: null, invitedAt: null, acceptedInviteAt: null,
       ...data,
       id,
       createdAt: data.createdAt || now,
@@ -647,6 +495,10 @@ export class MemSaasStorage {
 
   async getSaasUserById(id: string): Promise<SaasUser | null> {
     return this.saasUsers.get(id) || null;
+  }
+
+  async hasRegisteredEmail(email: string): Promise<boolean> {
+    return Array.from(this.saasUsers.values()).some(user => user.email === email);
   }
 
   async getSaasUserByEmail(email: string, tenantId: string): Promise<SaasUser | null> {
@@ -700,6 +552,7 @@ export class MemSaasStorage {
     const id = data.id;
     const now = new Date();
     const module: Module = {
+      setupFee: "0", isActive: true, sortOrder: 0,
       ...data,
       createdAt: data.createdAt || now
     };
@@ -732,6 +585,7 @@ export class MemSaasStorage {
     const id = data.id || uuidv4();
     const now = new Date();
     const subscription: Subscription = {
+      status: "active", billingCycle: "monthly", currency: "LRD", paymentMethod: null, lastPaymentDate: null, gracePeriodEnds: null,
       ...data,
       id,
       createdAt: data.createdAt || now,
@@ -772,6 +626,7 @@ export class MemSaasStorage {
     const id = data.id || uuidv4();
     const now = new Date();
     const tenantModule: TenantModule = {
+      status: "active", setupFee: "0", suspendedAt: null,
       ...data,
       id,
       subscribedAt: data.subscribedAt || now,
@@ -829,6 +684,7 @@ export class MemSaasStorage {
     const id = data.id || uuidv4();
     const now = new Date();
     const invoice: Invoice = {
+      status: "pending", taxAmount: "0", currency: "LRD", issuedDate: now, paidDate: null, paymentMethod: null, stripeInvoiceId: null, notes: null,
       ...data,
       id,
       createdAt: data.createdAt || now
@@ -872,6 +728,7 @@ export class MemSaasStorage {
     const id = data.id || uuidv4();
     const now = new Date();
     const account: ChartOfAccount = {
+      parentAccountId: null, level: 1, isActive: true, isSystemAccount: false, description: null,
       ...data,
       id,
       createdAt: data.createdAt || now,
@@ -904,10 +761,11 @@ export class MemSaasStorage {
     const id = data.id || uuidv4();
     const now = new Date();
     const entry: GeneralLedgerEntry = {
+      debitAmount: "0", creditAmount: "0", currency: "LRD", exchangeRate: "1", baseDebitAmount: "0", baseCreditAmount: "0",
+      status: "draft", reversalId: null, approvedBy: null, approvedAt: null,
       ...data,
       id,
-      createdAt: data.createdAt || now,
-      updatedAt: data.updatedAt || now
+      createdAt: data.createdAt || now
     };
     this.generalLedgerEntries.set(id, entry);
     return entry;
@@ -934,8 +792,7 @@ export class MemSaasStorage {
 
     const updatedEntry: GeneralLedgerEntry = {
       ...entry,
-      ...data,
-      updatedAt: new Date()
+      ...data
     };
     this.generalLedgerEntries.set(id, updatedEntry);
     return updatedEntry;
@@ -947,6 +804,7 @@ export class MemSaasStorage {
     const id = data.id || uuidv4();
     const now = new Date();
     const log: AuditLog = {
+      userId: null, resourceId: null, oldValues: null, newValues: null, ipAddress: null, userAgent: null,
       ...data,
       id,
       timestamp: data.timestamp || now

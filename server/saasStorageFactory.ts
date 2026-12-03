@@ -76,12 +76,12 @@ class SaasStorageFactory {
         const value = Reflect.get(target, prop, receiver);
         
         if (typeof value === 'function') {
-          return function(...args: any[]) {
+          return (...args: any[]) => {
             console.log(`📊 SaasStorage.${String(prop)}(${args.length > 0 ? '...' : ''})`);
             const start = Date.now();
             
             try {
-              const result = value.apply(this, args);
+              const result = value.apply(target, args);
               
               // Handle both sync and async results
               if (result && typeof result.then === 'function') {
@@ -131,4 +131,4 @@ export function resetStorageInstance(): void {
 }
 
 // Export storage config for external use
-export { StorageConfig, getStorageConfig };
+export { getStorageConfig };

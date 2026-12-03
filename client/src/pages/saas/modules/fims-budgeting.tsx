@@ -103,7 +103,7 @@ export default function FIMSBudgetingPage() {
                         item.status === 'approved' ? 'default' :
                         item.status === 'review' ? 'secondary' :
                         item.status === 'submitted' ? 'outline' : 'destructive'
-                      } size="sm">
+                      }>
                         {item.status}
                       </Badge>
                     </div>

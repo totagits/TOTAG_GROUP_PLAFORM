@@ -108,7 +108,7 @@ export default function GeneralMerchandisePage() {
   const products = (productsData as any)?.products || [];
 
   // Categories for filtering - dynamically generated from products
-  const categories = Array.from(new Set(products.map((product: any) => product.category).filter(Boolean)));
+  const categories = Array.from(new Set<string>(products.flatMap((product: { category?: unknown }) => typeof product.category === "string" && product.category ? [product.category] : [])));
 
   // Payment methods for Liberia
   const paymentMethods = [
@@ -287,7 +287,7 @@ export default function GeneralMerchandisePage() {
       const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 second timeout
 
       try {
-        const response = await apiRequest("POST", "/api/orders", orderData);
+        const response = await apiRequest("/api/orders", { method: "POST", body: JSON.stringify(orderData), signal: controller.signal });
         clearTimeout(timeoutId);
         
         console.log("✅ API Response received");

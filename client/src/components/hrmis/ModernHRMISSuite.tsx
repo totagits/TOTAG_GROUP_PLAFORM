@@ -82,6 +82,7 @@ import {
   SecurityRoleTier, 
   DualScopeRole, 
   CorporateDelegationGrant,
+  CRSTemporaryWorker,
   BiometricAttendancePunch
 } from "@/types/corporate-hrmis-types";
 import { 
@@ -281,7 +282,7 @@ export function ModernHRMISSuite() {
   const [showWorkerDossierModal, setShowWorkerDossierModal] = useState<boolean>(false);
   const [supervisorNote, setSupervisorNote] = useState<string>("");
   const [showCrsRecruitModal, setShowCrsRecruitModal] = useState(false);
-  const [recruitedWorkerSuccess, setRecruitedWorkerSuccess] = useState<CRSTemporaryWorker | null>(null);
+  const [recruitedWorkerSuccess, setRecruitedWorkerSuccess] = useState<(CRSTemporaryWorker & { temporaryPassword?: string; credentialsDispatchedEmail?: boolean }) | null>(null);
   const [showRecruitSuccessModal, setShowRecruitSuccessModal] = useState(false);
   const [showCrsPhoneContractModal, setShowCrsPhoneContractModal] = useState(false);
   const [showCrsQuotaModal, setShowCrsQuotaModal] = useState(false);
@@ -392,37 +393,8 @@ export function ModernHRMISSuite() {
 
   // Submit Clock In
   // Handle Recruitment Submit
-  const handleResendCredentials = async (worker: CRSTemporaryWorker) => {
-    try {
-      const res = await fetch(getApiUrl("/api/crs/resend-credentials"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fullName: worker.fullName,
-          phone: worker.phone,
-          email: worker.email,
-          temporaryPassword: worker.temporaryPassword || "CRS-2026",
-          role: worker.role
-        })
-      });
-      const data = await res.json();
-      if (data.emailSent) {
-        toast({
-          title: "✓ Email & SMS Dispatched",
-          description: `Login credentials resent to ${worker.email || worker.phone}. Temp PIN: ${worker.temporaryPassword || 'CRS-2026'}`
-        });
-      } else {
-        toast({
-          title: "✓ Credentials Generated",
-          description: `Login Phone: ${worker.phone} | Temp PIN: ${worker.temporaryPassword || 'CRS-2026'}`
-        });
-      }
-    } catch (err) {
-      toast({
-        title: "Credentials Details",
-        description: `Login Phone: ${worker.phone} | Temp PIN: ${worker.temporaryPassword || 'CRS-2026'}`
-      });
-    }
+  const handleResendCredentials = () => {
+    toast({ title: "Credential resend unavailable", description: "Contact the account administrator to request a reset.", variant: "destructive" });
   };
 
   const handleResetCrsData = () => {
@@ -447,46 +419,6 @@ export function ModernHRMISSuite() {
       return;
     }
 
-    const tempPin = `CRS-${Math.floor(1000 + Math.random() * 9000)}`;
-    const badgeCode = `TOT-CRS-${(newCrsWorkerForm.role || '').includes("HHR") ? "HHR" : (newCrsWorkerForm.role || '').includes("Supervisor") ? "SUP" : "DP"}-${100 + crsWorkers.length + 1}`;
-
-    let createdWorker: CRSTemporaryWorker = {
-      id: `CRS-W-${String(crsWorkers.length + 1).padStart(3, '0')}`,
-      badgeCode,
-      fullName: newCrsWorkerForm.fullName,
-      phone: newCrsWorkerForm.phone,
-      email: newCrsWorkerForm.email,
-      nationalId: newCrsWorkerForm.nationalId || "LR-PENDING-00",
-      role: newCrsWorkerForm.role,
-      county: newCrsWorkerForm.county,
-      district: newCrsWorkerForm.district,
-      healthFacilityCatchment: newCrsWorkerForm.healthFacilityCatchment,
-      contractWindowDays: Number(newCrsWorkerForm.contractWindowDays),
-      contractStartDate: "2026-11-23",
-      contractEndDate: "2026-12-02",
-      dailyRateUsd: Number(newCrsWorkerForm.dailyRateUsd),
-      totalContractValueUsd: Number(newCrsWorkerForm.contractWindowDays) * Number(newCrsWorkerForm.dailyRateUsd),
-      momoCarrier: newCrsWorkerForm.momoCarrier,
-      momoWalletNumber: newCrsWorkerForm.momoWalletNumber || newCrsWorkerForm.phone,
-      momoKycVerified: true,
-      byodPhoneModel: newCrsWorkerForm.byodPhoneModel,
-      byodPhoneImei: newCrsWorkerForm.byodPhoneImei || "IMEI-PENDING-CHECK",
-      byodConsentSigned: false,
-      pseaCodeOfConductSigned: true,
-      dailyHhrTarget: (newCrsWorkerForm.role || '').includes("HHR") ? 25 : 0,
-      actualHhrCompleted: 0,
-      dailyItnTarget: (newCrsWorkerForm.role || '').includes("Distribution") ? 50 : 0,
-      actualItnDistributed: 0,
-      performanceRatio: 100,
-      materialsReturnedStatus: "Pending Campaign Completion",
-      disbursementStatus: "Daily Staged",
-      loginPhone: newCrsWorkerForm.phone,
-      temporaryPassword: tempPin,
-      isFirstLogin: true,
-      credentialsDispatchedSms: true,
-      credentialsDispatchedEmail: false
-    };
-
     // Call live backend API to dispatch official Zoho email & SMS
     try {
       const res = await fetch(getApiUrl("/api/crs/recruit-worker"), {
@@ -509,22 +441,20 @@ export function ModernHRMISSuite() {
         })
       });
       const data = await res.json();
-      if (data.worker) {
-        createdWorker = data.worker;
+      if (!res.ok || !data.success || !data.worker) {
+        toast({ title: "Worker registration was refused", variant: "destructive" });
+        return;
       }
-    } catch (e) {
-      console.error("Recruitment API call error:", e);
+
+      const { temporaryPassword, permanentPassword, ...profile } = data.worker;
+      setCrsWorkers(prev => [profile, ...prev]);
+      setShowCrsRecruitModal(false);
+      setRecruitedWorkerSuccess({ ...profile, temporaryPassword, credentialsDispatchedEmail: data.emailSent === true });
+      setShowRecruitSuccessModal(true);
+      toast({ title: "Worker registered", description: data.emailSent ? "The onboarding email was sent." : "Share the one-time credential privately." });
+    } catch {
+      toast({ title: "Worker registration unavailable", variant: "destructive" });
     }
-
-    setCrsWorkers(prev => [createdWorker, ...prev]);
-    setShowCrsRecruitModal(false);
-    setRecruitedWorkerSuccess(createdWorker);
-    setShowRecruitSuccessModal(true);
-
-    toast({
-      title: "✓ Candidate Successfully Recruited!",
-      description: `Dispatched credentials to ${createdWorker.phone}${createdWorker.email ? " & " + createdWorker.email : ""}. Login ID: ${createdWorker.phone} | Temp PIN: ${createdWorker.temporaryPassword}`
-    });
   };
 
   const handleSignPhoneContract = (e: React.FormEvent) => {
@@ -2541,7 +2471,7 @@ export function ModernHRMISSuite() {
       {/* ========================================================================= */}
       {/* MODAL: ONBOARDING SUCCESS & CREDENTIALS CONFIRMATION */}
       {/* ========================================================================= */}
-      <Dialog open={showRecruitSuccessModal} onOpenChange={setShowRecruitSuccessModal}>
+      <Dialog open={showRecruitSuccessModal} onOpenChange={open => { setShowRecruitSuccessModal(open); if (!open) setRecruitedWorkerSuccess(null); }}>
         <DialogContent className="max-w-md rounded-3xl bg-slate-950 text-white border border-teal-500/50 p-6">
           <DialogHeader>
             <div className="w-12 h-12 rounded-2xl bg-teal-500/20 border border-teal-500/40 flex items-center justify-center text-teal-400 mb-2">
@@ -2563,19 +2493,11 @@ export function ModernHRMISSuite() {
                 <div><strong>Temporary PIN:</strong> <span className="text-amber-300 font-bold text-sm">{recruitedWorkerSuccess.temporaryPassword}</span></div>
                 <div><strong>Assigned Role:</strong> {recruitedWorkerSuccess.role}</div>
                 <div><strong>Catchment:</strong> {recruitedWorkerSuccess.healthFacilityCatchment}</div>
-                <div><strong>Email Status:</strong> {recruitedWorkerSuccess.email ? "✅ Dispatched to " + recruitedWorkerSuccess.email : "⚠️ No email provided"}</div>
+                <div><strong>Email Status:</strong> {recruitedWorkerSuccess.credentialsDispatchedEmail ? "Sent to " + recruitedWorkerSuccess.email : "⚠️ No email provided"}</div>
                 <div><strong>Field App URL:</strong> <span className="text-sky-400">totaggroup.com/field</span></div>
               </div>
 
               <div className="flex flex-col gap-2">
-                <a
-                  href={`https://api.whatsapp.com/send?phone=${recruitedWorkerSuccess.phone.replace(/[^0-9]/g, '')}&text=${encodeURIComponent('Hello ' + recruitedWorkerSuccess.fullName + ', your TOTAG Field App credentials are: Login ID: ' + recruitedWorkerSuccess.phone + ', Temp PIN: ' + recruitedWorkerSuccess.temporaryPassword + '. Sign in at https://totaggroup.com/field')}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5"
-                >
-                  <Share2 className="w-4 h-4" /> 📲 Send Credentials via WhatsApp / SMS
-                </a>
 
                 <Button
                   onClick={() => {
@@ -2589,7 +2511,7 @@ export function ModernHRMISSuite() {
                 </Button>
 
                 <Button
-                  onClick={() => setShowRecruitSuccessModal(false)}
+                  onClick={() => { setShowRecruitSuccessModal(false); setRecruitedWorkerSuccess(null); }}
                   className="w-full rounded-xl bg-teal-600 hover:bg-teal-500 text-slate-950 font-black text-xs"
                 >
                   Done
