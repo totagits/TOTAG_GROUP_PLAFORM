@@ -471,7 +471,7 @@ export default function GeneralMerchandisePage() {
       <SubsidiaryHeroCarousel
         badge="TOTAG Subsidiary • Wholesale & Retail Distribution"
         titleHighlight="General Merchandise"
-        subtitle="Leading wholesale and retail distributor across West Africa, providing FMCG goods, industrial supplies, multi-outlet management, and nationwide supply chain logistics."
+        subtitle="Wholesale and retail distribution services for FMCG goods and industrial supplies, with supply chain solutions."
         slides={[{ url: "/images/fa01/warehouse-goods.jpg", caption: "Illustrative warehouse distribution operations — third-party photograph" }]}
         stats={[
           { label: "Active SKUs", value: "14,500+" },
@@ -493,7 +493,7 @@ export default function GeneralMerchandisePage() {
                 Comprehensive <span className="text-purple-600">Wholesale & Retail</span> Solutions
               </h2>
               <p className="text-xl text-gray-600 mb-8 leading-relaxed max-w-4xl mx-auto">
-                TOTAG General Merchandise operates as a leading wholesale and retail distributor across West Africa, 
+                TOTAG General Merchandise focuses on wholesale and retail distribution, 
                 providing comprehensive supply chain solutions, multi-outlet retail management, and strategic partnerships 
                 that drive business growth.
               </p>
@@ -1070,8 +1070,8 @@ export default function GeneralMerchandisePage() {
                     <span className="font-medium text-blue-900">Blockchain Transparency</span>
                   </div>
                   <p className="text-sm text-blue-800">
-                    Your order will be recorded on our blockchain ledger for complete transparency and traceability. 
-                    This ensures supply chain integrity and enables you to track your products from source to delivery.
+                    Blockchain recording is not verified or enabled in this demonstration. 
+                    No operational traceability guarantee is made.
                   </p>
                 </div>
 
@@ -1189,8 +1189,8 @@ export default function GeneralMerchandisePage() {
             <div>
               <h3 className="text-lg font-semibold mb-4">TGM Storefront</h3>
               <p className="text-gray-400">
-                Your trusted partner for quality products across West Africa with blockchain transparency 
-                and mobile money convenience.
+                Wholesale and retail product solutions 
+                with payment options subject to verification.
               </p>
             </div>
             
