@@ -9,7 +9,7 @@ JOIN codex_staging.iam_organizations o ON o.id=a.organization_id AND o.active
 JOIN codex_staging.iam_roles r ON r.id=a.role_id AND r.organization_id=o.id AND r.active
 JOIN codex_staging.iam_role_permissions p ON p.role_id=r.id
 WHERE a.account_id=$1 AND a.active AND a.department_id IS NULL AND a.position_id IS NULL
-AND p.permission_code IN ('structure.read','structure.manage','roles.read','roles.manage','accounts.read','accounts.manage','assignments.read','assignments.manage')`;
+AND p.permission_code IN ('structure.read','structure.manage','roles.read','roles.manage','accounts.read','accounts.manage','accounts.activate','assignments.read','assignments.manage')`;
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const label=v=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=160;
 const code=v=>typeof v==='string'&&/^[a-z][a-z0-9_]{1,39}$/.test(v);
@@ -33,7 +33,7 @@ export function registerStructureRoutes(app,pool,wrap){
   const map=new Map();for(const s of scopes){const {permission_code,...org}=s;map.set(s.id,{...org,manage:can(scopes,s.id,true)})}
   return{body:[...map.values()].sort((a,b)=>a.code.localeCompare(b.code))};
  }));
- // Onboarding profiles are not operational identities yet. No login or assignment is enabled here.
+ // Onboarding creates an inactive identity and never issues credentials.
  const accountCan=(scopes,id,write=false)=>scopes.some(s=>s.id===id&&(s.permission_code==='accounts.manage'||!write&&s.permission_code==='accounts.read'));
  const accountAuth=(scopes,id,write)=>{if(!accountCan(scopes,id,write))throw new Refusal(403)};
  app.get('/api/staging/iam/account-organizations',run(async(_req,_db,scopes)=>{
@@ -128,6 +128,40 @@ export function registerStructureRoutes(app,pool,wrap){
   const perms=(await db.query('SELECT permission_code FROM codex_staging.iam_role_permissions WHERE role_id=$1',[id])).rows;
   return perms.every(p=>delegable.includes(p.permission_code)&&can(scopes,org,p.permission_code==='structure.manage'));
  };
+ app.post('/api/staging/iam/organizations/:org/accounts/:id/activate',run(async(req,db,scopes)=>{
+  const {org,id}=req.params;
+  if(!uuid(org)||!uuid(id)||req.body&&(Array.isArray(req.body)||Object.keys(req.body).length))throw new Refusal(400);
+  const mayActivate=organization=>scopes.some(s=>s.id===organization&&s.permission_code==='accounts.activate');
+  if(id.toLowerCase()===req.account.id||!mayActivate(org.toLowerCase()))throw new Refusal(403);
+  const account=(await db.query(`SELECT u.active FROM codex_staging.accounts u
+   JOIN codex_staging.iam_account_profiles p ON p.account_id=u.id
+   JOIN codex_staging.iam_organizations home ON home.id=p.organization_id AND home.active
+   WHERE u.id=$1 AND home.id=$2 AND u.role='employee'
+    AND u.username ~ '^staff_[a-z0-9][a-z0-9_.-]{2,63}$'
+   FOR UPDATE OF u`,[id,org])).rows[0];
+  if(!account)throw new Refusal(404);
+  if(account.active)throw new Refusal(409);
+  const assignments=(await db.query(`SELECT a.organization_id,a.role_id,
+    o.active AND (a.department_id IS NULL OR d.active IS TRUE)
+             AND (a.position_id IS NULL OR t.active IS TRUE) AS eligible
+   FROM codex_staging.iam_assignments a
+   JOIN codex_staging.iam_organizations o ON o.id=a.organization_id
+   LEFT JOIN codex_staging.iam_departments d ON d.id=a.department_id
+    AND d.organization_id=a.organization_id
+   LEFT JOIN codex_staging.iam_positions t ON t.id=a.position_id
+    AND t.organization_id=a.organization_id AND t.department_id=a.department_id
+   WHERE a.account_id=$1 AND a.active
+   ORDER BY a.organization_id,a.role_id,a.id FOR SHARE OF a`,[id])).rows;
+  if(!assignments.length)throw new Refusal(409);
+  if(assignments.some(a=>!mayActivate(a.organization_id)))throw new Refusal(403);
+  for(const assignment of assignments){
+   if(!assignment.eligible)throw new Refusal(409);
+   if(!await eligibleRole(db,scopes,assignment.organization_id,assignment.role_id))throw new Refusal(403);
+  }
+  await db.query('UPDATE codex_staging.accounts SET active=true WHERE id=$1',[id]);
+  await db.query('INSERT INTO codex_staging.iam_audit_events(actor_id,organization_id,action,subject_id) VALUES($1,$2,$3,$4)',[req.account.id,org,'account_activate',id]);
+  return{body:{id,active:true}};
+ }));
  app.get('/api/staging/iam/assignment-organizations',run(async(_req,_db,scopes)=>{
   const map=new Map();for(const s of scopes.filter(s=>assignmentCan(scopes,s.id))){const{permission_code,...org}=s;map.set(s.id,{...org,manage:assignmentCan(scopes,s.id,true)})}
   if(!map.size)throw new Refusal(403);return{body:[...map.values()].sort((a,b)=>a.code.localeCompare(b.code))};
