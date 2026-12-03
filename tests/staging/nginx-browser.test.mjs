@@ -21,7 +21,11 @@ test('Chromium native forms, real Nginx Basic, secure cookie and separate JWT he
  let session,server,nginx,browser;const seen=[];
  const pool={async query(sql,values){
   if(sql.startsWith('SELECT * FROM codex_staging.accounts'))return {rows:values[0]===account.username?[account]:[]};
-  if(sql.startsWith('INSERT INTO codex_staging.sessions'))session={token_hash:values[0],credential_tag:values[2]};
+  if(sql.startsWith('INSERT INTO codex_staging.sessions')){
+   if(values[1]!==account.id||values[4]!==account.password_hash||!account.active)return {rowCount:0};
+   session={token_hash:values[0],credential_tag:values[2]};
+   return {rowCount:1};
+  }
   if(sql.startsWith('SELECT a.*,s.token_hash'))return {rows:session&&session.token_hash===values[0]?[{...account,...session}]:[]};
   return {rows:[]};
  }};
