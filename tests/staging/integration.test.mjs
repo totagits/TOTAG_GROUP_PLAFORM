@@ -342,7 +342,11 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
     assert.equal((await request('/api/staging/tasks',session)).status,403);
     assert.equal((await request('/api/staging/tasks',{...session,method:'POST',body:{title:'Boundary fixture',area:'general'}})).status,403);
     assert.equal((await request('/api/staging/audit',session)).status,403);
-    assert.equal((await request('/api/staging/iam/organizations',session)).status,403);
+    const allowed=await request('/api/staging/iam/organizations',session);
+    assert.equal(allowed.status,200);
+    assert.deepEqual((await allowed.json()).map(organization=>organization.id),[orgs.farm]);
+    assert.equal((await request('/api/staging/iam/organizations/'+orgs.farm+'/structure',session)).status,200);
+    assert.equal((await request('/api/staging/iam/organizations/'+orgs.cargo+'/structure',session)).status,403);
     assert.equal((await activate(session)).status,403);
     assert.equal((await request('/api/staging/tasks',employee)).status,200);
    }finally{
