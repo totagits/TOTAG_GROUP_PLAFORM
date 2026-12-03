@@ -62,10 +62,10 @@ export default function SubsidiaryHeroCarousel({
   const approvedStats = stats?.filter(stat => stat.verified === true) ?? [];
 
   useEffect(() => {
-    if (!playing || hovered || reducedMotion || count <= 1) return;
-    const timer = window.setInterval(() => setCurrentIndex(prev => (prev + 1) % count), 5000);
-    return () => window.clearInterval(timer);
-  }, [playing, hovered, reducedMotion, count]);
+    if (!playing || hovered || reducedMotion || count <= 1 || !imageLoaded) return;
+    const timer = window.setTimeout(() => setCurrentIndex(prev => (prev + 1) % count), 3000);
+    return () => window.clearTimeout(timer);
+  }, [playing, hovered, reducedMotion, count, activeIndex, imageLoaded, currentSlide?.url]);
 
   const selectSlide = (index: number) => {
     setPlaying(false);
