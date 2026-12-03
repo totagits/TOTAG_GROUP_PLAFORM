@@ -303,9 +303,9 @@ export default function ITServicesPortal() {
       <main className="pb-20">
         {/* Standardized Photo Carousel Hero Section */}
         <SubsidiaryHeroCarousel
-          badge="TOTAG Subsidiary • Managed IT Services & 14 FIMS/HRMIS SaaS Modules"
+          badge="TOTAG Subsidiary • Managed IT Services & FIMS/HRMIS SaaS"
           titleHighlight="IT Services & SaaS Platform"
-          subtitle="Empowering digital transformation with 14 modular enterprise SaaS solutions ($35-$75/mo), custom software engineering, cybersecurity, and cloud infrastructure."
+          subtitle="Custom software engineering, cybersecurity, cloud infrastructure and enterprise SaaS solutions. Module availability and pricing are subject to verification."
           slides={[{ url: "/images/fa01/server-racks.jpg", caption: "Illustrative data center server infrastructure — third-party photograph" }]}
           stats={[
             { label: "SaaS Modules", value: "14 Suite" },
