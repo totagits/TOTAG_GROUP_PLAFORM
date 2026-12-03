@@ -515,8 +515,8 @@ export default function FarmHome() {
     if (PROVENANCE_DATABASE[query]) {
       setActiveProvenance(PROVENANCE_DATABASE[query]);
       toast({
-        title: "Seed-to-Shelf Provenance Verified!",
-        description: `Located tamper-evident batch ${query}. Blockchain hash verified.`
+        title: "Demonstration batch found",
+        description: `Located sample batch ${query}. No blockchain verification was performed.`
       });
     } else {
       toast({
@@ -756,12 +756,12 @@ export default function FarmHome() {
                         <QrCode className="w-6 h-6" />
                       </div>
                       <div>
-                        <h3 className="text-xl font-bold">Public Seed-to-Shelf Batch Provenance Verifier</h3>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">Scan consumer QR code or enter product lot batch number</p>
+                        <h3 className="text-xl font-bold">Demonstration Seed-to-Shelf Batch Lookup</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">Sample records only — not evidence of real provenance or certification</p>
                       </div>
                     </div>
                     <Badge className="bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[10px]">
-                      Hyperledger Immutable Log
+                      Synthetic records
                     </Badge>
                   </div>
 
@@ -773,7 +773,7 @@ export default function FarmHome() {
                       className="bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-white/10 text-slate-900 dark:text-white rounded-xl text-sm font-mono font-bold"
                     />
                     <Button type="submit" className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl px-6">
-                      Verify Lot
+                      Look up sample lot
                     </Button>
                   </form>
 
@@ -781,7 +781,7 @@ export default function FarmHome() {
                     <div className="bg-slate-50 dark:bg-slate-950 p-5 rounded-2xl border border-slate-200 dark:border-white/10 space-y-4 text-xs">
                       <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/10 pb-3">
                         <div>
-                          <span className="text-[10px] text-slate-400 block font-bold">VERIFIED COMMODITY BATCH</span>
+                          <span className="text-[10px] text-slate-400 block font-bold">DEMONSTRATION COMMODITY BATCH</span>
                           <span className="font-bold text-emerald-600 dark:text-emerald-400 text-base">{activeProvenance.cropVariety}</span>
                         </div>
                         <Badge className="bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30">
@@ -795,19 +795,17 @@ export default function FarmHome() {
                         <div><span className="text-slate-400">Seed Lot & Non-GMO:</span> <strong className="text-slate-900 dark:text-white block">{activeProvenance.seedLotNumber} ({activeProvenance.germinationRatePct}% Germination)</strong></div>
                         <div><span className="text-slate-400">Harvest Date & Yield:</span> <strong className="text-slate-900 dark:text-white block">{activeProvenance.harvestDate} ({activeProvenance.harvestYieldKg.toLocaleString()} kg)</strong></div>
                         <div><span className="text-slate-400">Cold Chain Storage:</span> <strong className="text-sky-600 dark:text-sky-400 block">{activeProvenance.coldStorageTempC}°C in {activeProvenance.coldStorageRoom}</strong></div>
-                        <div><span className="text-slate-400">Phytosanitary Cert #:</span> <strong className="text-emerald-600 dark:text-emerald-400 block font-mono">{activeProvenance.phytosanitaryCertId}</strong></div>
+                        <div><span className="text-slate-400">Sample certificate reference:</span> <strong className="text-emerald-600 dark:text-emerald-400 block font-mono">{activeProvenance.phytosanitaryCertId}</strong></div>
                       </div>
 
                       <div className="pt-2 border-t border-slate-200 dark:border-white/10 flex items-center justify-between">
-                        <span className="text-[10px] text-slate-400 font-mono">Hash: {activeProvenance.blockchainHash.slice(0, 24)}...</span>
+                        <span className="text-[10px] text-slate-400 font-mono">Sample hash: {activeProvenance.blockchainHash.slice(0, 24)}...</span>
                         <Button 
-                          onClick={() => {
-                            toast({ title: "Certificate Downloaded", description: `Saved Phytosanitary & Provenance Certificate for ${activeProvenance.batchNumber}` });
-                          }}
+                          disabled
                           className="bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white hover:bg-emerald-500 hover:text-slate-950 font-bold rounded-xl text-xs px-3 py-1.5 flex items-center space-x-1"
                         >
                           <FileDown className="w-3.5 h-3.5 mr-1" />
-                          <span>Download Export Cert PDF</span>
+                          <span>Certificate unavailable</span>
                         </Button>
                       </div>
                     </div>
