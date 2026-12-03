@@ -249,13 +249,12 @@ export class SaasStorage {
   }
 
   async getTenantInvoices(tenantId: string, status?: string): Promise<Invoice[]> {
-    const query = db.select().from(invoices).where(eq(invoices.tenantId, tenantId));
-    
-    if (status) {
-      query.where(and(eq(invoices.tenantId, tenantId), eq(invoices.status, status)));
-    }
-    
-    return await query.orderBy(desc(invoices.issuedDate));
+    return db.select().from(invoices)
+      .where(and(
+        eq(invoices.tenantId, tenantId),
+        status ? eq(invoices.status, status) : undefined,
+      ))
+      .orderBy(desc(invoices.issuedDate));
   }
 
   async updateInvoice(id: string, data: Partial<InsertInvoice>): Promise<Invoice | null> {
@@ -299,17 +298,13 @@ export class SaasStorage {
   }
 
   async getGeneralLedgerEntries(tenantId: string, accountId?: string, status?: string): Promise<GeneralLedgerEntry[]> {
-    let query = db.select().from(generalLedgerEntries).where(eq(generalLedgerEntries.tenantId, tenantId));
-    
-    if (accountId) {
-      query = query.where(and(eq(generalLedgerEntries.tenantId, tenantId), eq(generalLedgerEntries.accountId, accountId)));
-    }
-    
-    if (status) {
-      query = query.where(and(eq(generalLedgerEntries.tenantId, tenantId), eq(generalLedgerEntries.status, status)));
-    }
-    
-    return await query.orderBy(desc(generalLedgerEntries.transactionDate));
+    return db.select().from(generalLedgerEntries)
+      .where(and(
+        eq(generalLedgerEntries.tenantId, tenantId),
+        accountId ? eq(generalLedgerEntries.accountId, accountId) : undefined,
+        status ? eq(generalLedgerEntries.status, status) : undefined,
+      ))
+      .orderBy(desc(generalLedgerEntries.transactionDate));
   }
 
   async updateGeneralLedgerEntry(id: string, tenantId: string, data: Partial<InsertGeneralLedgerEntry>): Promise<GeneralLedgerEntry | null> {
@@ -328,17 +323,13 @@ export class SaasStorage {
   }
 
   async getAuditLogs(tenantId: string, userId?: string, action?: string): Promise<AuditLog[]> {
-    let query = db.select().from(auditLogs).where(eq(auditLogs.tenantId, tenantId));
-    
-    if (userId) {
-      query = query.where(and(eq(auditLogs.tenantId, tenantId), eq(auditLogs.userId, userId)));
-    }
-    
-    if (action) {
-      query = query.where(and(eq(auditLogs.tenantId, tenantId), eq(auditLogs.action, action)));
-    }
-    
-    return await query.orderBy(desc(auditLogs.timestamp)).limit(1000);
+    return db.select().from(auditLogs)
+      .where(and(
+        eq(auditLogs.tenantId, tenantId),
+        userId ? eq(auditLogs.userId, userId) : undefined,
+        action ? eq(auditLogs.action, action) : undefined,
+      ))
+      .orderBy(desc(auditLogs.timestamp)).limit(1000);
   }
 
   // ==== UTILITY FUNCTIONS ====

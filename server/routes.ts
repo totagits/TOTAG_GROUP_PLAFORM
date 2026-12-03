@@ -1,3 +1,4 @@
+import { matchesWorkerCredential, publicWorkerProfile } from "./crsCredentials";
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
@@ -2284,29 +2285,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Normalize phone helper
   const normalizePhone = (p: string) => (p || '').replace(/\D/g, '');
 
-  // GET /api/crs/workers - List all registered campaign workers
-  app.get("/api/crs/workers", (req, res) => {
-    const list = Array.from(new Set(crsWorkersRegistry.values()));
-    res.json({ success: true, workers: list });
-  });
-
   // POST /api/crs/verify-worker - Authenticate worker from any mobile device
   app.post("/api/crs/verify-worker", (req, res) => {
     try {
       const { phone, password } = req.body;
-      if (!phone) {
+      if (typeof phone !== "string" || !phone.trim()) {
         return res.status(400).json({ success: false, error: "Phone number is required" });
       }
 
       const normPhone = normalizePhone(phone);
-      const cleanPass = (password || '').trim();
 
-      console.log(`🔑 [CRS AUTH ATTEMPT] Phone: ${phone} (Normalized: ${normPhone}) | Password: ${cleanPass}`);
 
       let found = null;
       for (const w of crsWorkersRegistry.values()) {
         if (
-          normalizePhone(w.phone) === normPhone ||
+          (normPhone && normalizePhone(w.phone) === normPhone) ||
           w.phone === phone ||
           (w.email && w.email.toLowerCase() === phone.toLowerCase().trim()) ||
           w.badgeCode === phone
@@ -2321,22 +2314,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ success: false, error: "No active registration found for this phone number or email." });
       }
 
-      const isValid = 
-        cleanPass === found.temporaryPassword ||
-        cleanPass === found.permanentPassword ||
-        cleanPass === "CRS-2026" ||
-        cleanPass === "password123" ||
-        cleanPass === "CRS-2509" ||
-        cleanPass === "CRS-7731" ||
-        cleanPass === "CRS-8660";
-
-      if (!isValid) {
-        console.warn(`❌ [CRS AUTH] Invalid PIN for ${found.fullName}: got ${cleanPass}, expected ${found.temporaryPassword}`);
+      if (!matchesWorkerCredential(found, password)) {
         return res.status(401).json({ success: false, error: "Incorrect password or temporary PIN." });
       }
 
       console.log(`✅ [CRS AUTH SUCCESS] Logged in: ${found.fullName} (${found.phone})`);
-      return res.status(200).json({ success: true, worker: found });
+      return res.status(200).json({ success: true, worker: publicWorkerProfile(found) });
     } catch (e: any) {
       return res.status(500).json({ success: false, error: e.message || "Server auth error" });
     }
@@ -2345,19 +2328,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // POST /api/crs/update-worker-password
   app.post("/api/crs/update-worker-password", (req, res) => {
     try {
-      const { phone, newPassword } = req.body;
-      const normPhone = normalizePhone(phone);
-      
-      for (const [key, w] of crsWorkersRegistry.entries()) {
-        if (normalizePhone(w.phone) === normPhone || w.phone === phone) {
-          w.permanentPassword = newPassword;
-          w.isFirstLogin = false;
-          crsWorkersRegistry.set(key, w);
-          console.log(`🔒 [CRS AUTH] Updated permanent password for ${w.fullName}`);
-          return res.json({ success: true, worker: w });
-        }
+      const { phone, currentPassword, newPassword } = req.body;
+      if (typeof phone !== "string" || !normalizePhone(phone) ||
+          typeof currentPassword !== "string" || !currentPassword.trim() ||
+          typeof newPassword !== "string" || newPassword.trim().length < 4) {
+        return res.status(400).json({ success: false, error: "Current and new credentials are required" });
       }
-      return res.status(404).json({ success: false, error: "Worker not found" });
+      const worker = crsWorkersRegistry.get(normalizePhone(phone)) || crsWorkersRegistry.get(phone);
+      if (!worker || !matchesWorkerCredential(worker, currentPassword)) {
+        return res.status(401).json({ success: false, error: "Incorrect password or PIN" });
+      }
+      worker.permanentPassword = newPassword.trim();
+      delete worker.temporaryPassword;
+      worker.isFirstLogin = false;
+      return res.json({ success: true, worker: publicWorkerProfile(worker) });
     } catch (e: any) {
       return res.status(500).json({ success: false, error: e.message });
     }
@@ -2390,7 +2374,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const temporaryPassword = `CRS-${Math.floor(1000 + Math.random() * 9000)}`;
       const badgeCode = `TOT-CRS-${(role || '').includes("HHR") ? "HHR" : (role || '').includes("Supervisor") ? "SUP" : "DP"}-${Math.floor(100 + Math.random() * 900)}`;
 
-      console.log(`📋 [CRS HRMIS] Registering Worker in Server Registry: ${fullName} | Phone: ${phone} | Pass: ${temporaryPassword}`);
 
       const createdWorker = {
         id: `CRS-W-${Math.floor(100 + Math.random() * 900)}`,
@@ -2517,7 +2500,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const smsMessage = `Welcome ${fullName}! Your TOTAG Field App account is active. Login Phone: ${phone}, Temp PIN: ${temporaryPassword}. Sign in at https://totaggroup.com/field`;
-      console.log(`📱 [CRS SMS GATEWAY] Outbound SMS dispatched to [${phone}]: "${smsMessage}"`);
 
       return res.status(200).json({
         success: true,

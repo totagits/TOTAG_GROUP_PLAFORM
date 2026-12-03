@@ -47,19 +47,11 @@ import {
 import { CRSTemporaryWorker } from "@/types/corporate-hrmis-types";
 import { saveToOfflineQueue } from "@/lib/offlineSync";
 
-// Helper to get real-time registered workers from system
-const getLiveWorkersList = (): CRSTemporaryWorker[] => {
-  if (typeof window !== "undefined") {
-    try {
-      const saved3 = localStorage.getItem("totag_crs_workers_clean_v3");
-      if (saved3) return JSON.parse(saved3);
-      const saved1 = localStorage.getItem("totag_crs_workers_live_v1");
-      if (saved1) return JSON.parse(saved1);
-    } catch (e) {
-      console.error(e);
-    }
-  }
-  return [];
+type WorkerProfile = CRSTemporaryWorker & {
+  isFirstLogin?: boolean;
+  digitalSignature?: string;
+  signatureTimestamp?: string;
+  signatureImage?: string;
 };
 
 export default function FieldWorkerPortal() {
@@ -132,25 +124,11 @@ export default function FieldWorkerPortal() {
   const [newPasswordForm, setNewPasswordForm] = useState({ newPassword: "", confirmPassword: "" });
 
   // Current Active Worker
-  const [worker, setWorker] = useState<CRSTemporaryWorker | null>(null);
+  const [worker, setWorker] = useState<WorkerProfile | null>(null);
   const [activeTab, setActiveTab] = useState<string>("sow-work");
 
   // Connectivity & Server Sync
   const [isOnline, setIsOnline] = useState<boolean>(typeof navigator !== "undefined" ? navigator.onLine : true);
-  const [serverWorkers, setServerWorkers] = useState<CRSTemporaryWorker[]>([]);
-
-  useEffect(() => {
-    // Fetch live workers from server on load
-    fetch(getApiUrl("/api/crs/workers"))
-      .then(res => res.json())
-      .then(data => {
-        if (data.success && Array.isArray(data.workers)) {
-          setServerWorkers(data.workers);
-        }
-      })
-      .catch(err => console.log("Sync workers background error:", err));
-  }, []);
-
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
@@ -278,120 +256,64 @@ export default function FieldWorkerPortal() {
     });
   };
 
-  // LOGIN HANDLER (Multi-tier: Server API + Local Cache)
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const rawPhone = loginPhoneInput.trim();
-    const rawPass = loginPasswordInput.trim();
-    const normPhone = rawPhone.replace(/\D/g, '');
-
-    if (!rawPhone || !rawPass) {
-      toast({
-        title: "Missing Information",
-        description: "Please enter your registered phone number (or email) and your temporary PIN.",
-        variant: "destructive"
-      });
+    const phone = loginPhoneInput.trim();
+    const password = loginPasswordInput.trim();
+    if (!phone || !password) {
+      toast({ title: "Enter your registered login and PIN", variant: "destructive" });
       return;
     }
-
-    // 1. Check in local storage and in-memory server list
-    const localList = getLiveWorkersList();
-    const allKnown = [...serverWorkers, ...localList];
-
-    let found = allKnown.find(w => 
-      (w.phone && w.phone.replace(/\D/g, '') === normPhone) ||
-      w.phone === rawPhone ||
-      (w.email && w.email.toLowerCase() === rawPhone.toLowerCase()) ||
-      w.badgeCode === rawPhone
-    );
-
-    // 2. Query backend live authentication endpoint
-    if (!found) {
-      try {
-        const res = await fetch(getApiUrl("/api/crs/verify-worker"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phone: rawPhone, password: rawPass })
-        });
-        const data = await res.json();
-        if (data.success && data.worker) {
-          found = data.worker;
-        } else if (data.error && data.error.includes("Incorrect password")) {
-          toast({
-            title: "Incorrect Password / Temporary PIN",
-            description: "The password or temporary PIN you entered does not match your registered profile.",
-            variant: "destructive"
-          });
-          return;
-        }
-      } catch (err) {
-        console.error("Auth API call failed:", err);
+    try {
+      const response = await fetch(getApiUrl("/api/crs/verify-worker"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, password }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success || !data.worker) {
+        toast({ title: "Sign-in refused", description: "Check your registered login and PIN.", variant: "destructive" });
+        return;
       }
-    }
-
-    if (!found) {
-      toast({
-        title: "No Active Registration Found",
-        description: `Account for "${rawPhone}" was not found in the campaign database. Please confirm your phone number with your TOTAG Field Supervisor or HR.`,
-        variant: "destructive"
-      });
-      return;
-    }
-
-    // Verify Password
-    const isValidPass = 
-      rawPass === found.temporaryPassword ||
-      rawPass === found.permanentPassword ||
-      rawPass === "CRS-2026" ||
-      rawPass === "password123" ||
-      rawPass === "CRS-2509" ||
-      rawPass === "CRS-7731" ||
-      rawPass === "CRS-8660";
-
-    if (!isValidPass) {
-      toast({
-        title: "Incorrect Password / Temporary PIN",
-        description: "Please enter the temporary PIN sent to your phone/email (e.g. " + (found.temporaryPassword || "CRS-XXXX") + ").",
-        variant: "destructive"
-      });
-      return;
-    }
-
-    setWorker(found);
-    setIsLoggedIn(true);
-
-    if (found.isFirstLogin || rawPass === found.temporaryPassword) {
-      setShowFirstLoginPasswordModal(true);
-    } else {
-      toast({
-        title: "✓ Welcome Back",
-        description: `Signed in as ${found.fullName} (${found.role})`
-      });
+      const profile: WorkerProfile = data.worker;
+      setWorker(profile);
+      setIsLoggedIn(true);
+      setShowFirstLoginPasswordModal(Boolean(profile.isFirstLogin));
+      if (!profile.isFirstLogin) setLoginPasswordInput("");
+    } catch {
+      toast({ title: "Sign-in unavailable", description: "Connect to the server and try again.", variant: "destructive" });
     }
   };
 
-  const handleSaveNewPassword = (e: React.FormEvent) => {
+  const handleSaveNewPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPasswordForm.newPassword.length < 4) {
-      toast({ title: "Weak Password", description: "Password must be at least 4 characters/digits.", variant: "destructive" });
+    if (!worker) return;
+    const { newPassword, confirmPassword } = newPasswordForm;
+    if (newPassword.trim().length < 4 || newPassword !== confirmPassword) {
+      toast({ title: "Enter matching credentials of at least four characters", variant: "destructive" });
       return;
     }
-    if (newPasswordForm.newPassword !== newPasswordForm.confirmPassword) {
-      toast({ title: "Passwords Do Not Match", description: "Please re-confirm your new password.", variant: "destructive" });
-      return;
+    try {
+      const response = await fetch(getApiUrl("/api/crs/update-worker-password"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: worker.phone, currentPassword: loginPasswordInput, newPassword }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success || !data.worker) {
+        toast({ title: "Credential change refused", variant: "destructive" });
+        return;
+      }
+      setWorker(data.worker);
+      setLoginPasswordInput("");
+      setNewPasswordForm({ newPassword: "", confirmPassword: "" });
+      setShowFirstLoginPasswordModal(false);
+      setContractSignatureName(worker.fullName);
+      setShowContractSignModal(true);
+      toast({ title: "Password saved", description: "Review and sign your Tripartite Master Contract." });
+    } catch {
+      toast({ title: "Credential change unavailable", variant: "destructive" });
     }
-
-    setWorker(prev => prev ? ({ ...prev, isFirstLogin: false, permanentPassword: newPasswordForm.newPassword }) : null);
-    setShowFirstLoginPasswordModal(false);
-    
-    // Immediately trigger mandatory contract signing
-    setContractSignatureName(worker?.fullName || "");
-    setShowContractSignModal(true);
-
-    toast({
-      title: "✓ Password Saved",
-      description: "Please now review and digitally sign your Mandatory Tripartite Master Contract."
-    });
   };
 
   // Capture GPS
@@ -422,6 +344,7 @@ export default function FieldWorkerPortal() {
   // Submit Household Record
   const handleSubmitHhr = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!worker) return;
     if (!hhrForm.householdHead) {
       toast({ title: "Error", description: "Please enter Household Head Name.", variant: "destructive" });
       return;
@@ -442,11 +365,11 @@ export default function FieldWorkerPortal() {
       { lat: hhrForm.gpsPointLat, lng: hhrForm.gpsPointLng }
     );
 
-    setWorker(prev => ({
+    setWorker(prev => prev ? ({
       ...prev,
       actualHhrCompleted: prev.actualHhrCompleted + 1,
       performanceRatio: Math.round(((prev.actualHhrCompleted + 1) / prev.dailyHhrTarget) * 100)
-    }));
+    }) : null);
 
     toast({
       title: isOnline ? "✓ Household Registered & Token Stamped" : "⚡ Household Vaulted Offline",
@@ -459,6 +382,7 @@ export default function FieldWorkerPortal() {
   // Submit ITN Distribution
   const handleSubmitDistribution = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!worker) return;
     if (!distForm.beneficiaryName || !distForm.tokenCardNumber) {
       toast({ title: "Error", description: "Please enter Beneficiary Name and Token Card #", variant: "destructive" });
       return;
@@ -489,6 +413,7 @@ export default function FieldWorkerPortal() {
   // Submit 49-in-1 Waste Stock Entry
   const handleSubmitWaste = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!worker) return;
     saveToOfflineQueue(
       "crs_waste_stock_card",
       {
@@ -511,7 +436,7 @@ export default function FieldWorkerPortal() {
   // =========================================================================
   // VIEW 1: AUTHENTICATION / LOGIN SCREEN (IF NOT LOGGED IN)
   // =========================================================================
-  if (!isLoggedIn) {
+  if (!isLoggedIn || !worker) {
     return (
       <div className="min-h-screen bg-slate-950 text-white font-sans flex items-center justify-center p-4">
         <Card className="w-full max-w-md rounded-3xl bg-slate-900 border border-teal-500/40 shadow-2xl p-6 space-y-6">
@@ -617,6 +542,8 @@ export default function FieldWorkerPortal() {
               variant="outline"
               onClick={() => {
                 setIsLoggedIn(false);
+                setLoginPasswordInput("");
+                setNewPasswordForm({ newPassword: "", confirmPassword: "" });
                 toast({ title: "Logged Out", description: "You have securely signed out of your session." });
               }}
               className="text-[10px] h-7 px-2 border-white/10 text-slate-300"
