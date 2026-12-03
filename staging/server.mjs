@@ -46,13 +46,17 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
  app.use(wrap(async(req,res,next)=>{
   const token=req.headers.cookie?.split(';').map(s=>s.trim()).find(s=>s.startsWith(cookieName+'='))?.slice(cookieName.length+1);
   if(token&&/^[\w-]{43}$/.test(token)){
-   const{rows:[a]}=await pool.query('SELECT a.*,s.token_hash,s.credential_tag FROM codex_staging.sessions s JOIN codex_staging.accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.active',[hash(token)]);
+   const{rows:[a]}=await pool.query('SELECT a.*,s.token_hash,s.credential_tag,EXISTS(SELECT 1 FROM codex_staging.iam_account_profiles p WHERE p.account_id=a.id) AS enterprise_staff FROM codex_staging.sessions s JOIN codex_staging.accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.active',[hash(token)]);
    if(a&&a.credential_tag===hash(a.password_hash))req.account=a;
   }
   if(!req.account)return req.path.startsWith('/api/')?res.status(401).json({error:'Staging session required'}):res.redirect(303,'/staging/login');
   next();
  }));
  app.post('/staging/logout',wrap(async(req,res)=>{await pool.query('DELETE FROM codex_staging.sessions WHERE token_hash=$1',[req.account.token_hash]);res.clearCookie(cookieName,cookieOptions);res.redirect(303,'/staging/login')}));
+ app.get('/staging', (req,res,next)=>{
+  if(!req.account.enterprise_staff)return next();
+  return res.type('html').send(page('Enterprise employee workspace','<p>Restricted enterprise identity review. Access is determined by explicit organizational assignments. Operational ERP modules remain quarantined.</p><nav><a href="/">Inspect website</a><a href="/staging/iam">Authorized organization structure</a><form method="post" action="/staging/logout"><button>Sign out</button></form></nav>'));
+ });
  app.get('/staging',(_req,res)=>res.type('html').send(page('Synthetic review workspace','<p>This candidate supports deployment and role-workflow review. Full enterprise modules remain under rehabilitation. Payments, email and external integrations are disabled.</p><nav><a href="/">Inspect website</a><a href="/staging/iam">Organization administration</a><a href="/staging/iam/roles">Role administration</a><a href="/staging/iam/accounts">Account administration</a><a href="/staging/iam/assignments">Staff assignments</a><form method="post" action="/staging/logout"><button>Sign out</button></form></nav><p id="identity"></p><form id="task-form"><h2>Create a review task</h2><label>Title<input id="title" required maxlength="160"></label><label>Area<select id="area"><option>general</option><option>finance</option><option>hr</option><option>catering</option></select></label><button>Create synthetic task</button></form><p id="message" role="status"></p><section id="tasks"></section><script src="/staging-assets/workspace.js" defer></script>')));
  app.get('/api/staging/session',(req,res)=>res.json({token:jwt.sign({token_use:'staging_access',sid:req.account.token_hash},c.secret,{algorithm:'HS256',subject:req.account.id,issuer:c.origin+'/staging',audience:'totag-codex-staging-api',expiresIn:c.ttl}),user:{id:req.account.id,username:req.account.username,role:req.account.role}}));
  app.use('/api/staging',(req,res,next)=>{
@@ -69,6 +73,11 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
  app.get('/staging/iam/roles',(_req,res)=>res.type('html').send(page('Enterprise role administration','<p>Restricted staging review. Assigned and privileged roles are protected. Only authorized structure permissions can be delegated.</p><nav><a href="/staging">Review workspace</a><a href="/staging/iam">Organization administration</a></nav><p id="role-status" role="status"></p><label>Authorized organization<select id="role-org" disabled></select></label><div id="role-panel"></div><script src="/staging-assets/iam-roles.js" defer></script>')));
  app.get('/staging/iam/accounts',(_req,res)=>res.type('html').send(page('Enterprise account administration','<p>Restricted staging onboarding. Accounts remain inactive; no passwords or privileges are issued.</p><nav><a href="/staging">Review workspace</a><a href="/staging/iam">Organization administration</a><a href="/staging/iam/roles">Role administration</a></nav><p id="account-status" role="status"></p><label>Authorized organization<select id="account-org" disabled></select></label><form id="account-search-form"><label>Search staff<input id="account-search" maxlength="80"></label><button>Search</button></form><div id="account-panel"></div><script src="/staging-assets/iam-accounts.js" defer></script>')));
  app.get('/staging/iam/assignments',(_req,res)=>res.type('html').send(page('Enterprise staff assignments','<p>Restricted staging onboarding. Assignments do not activate accounts. Home and destination authority are required.</p><nav><a href="/staging">Review workspace</a><a href="/staging/iam/accounts">Account administration</a><a href="/staging/iam/roles">Role administration</a></nav><p id="assignment-status" role="status"></p><label>Destination organization<select id="assignment-org" disabled></select></label><div id="assignment-panel"></div><script src="/staging-assets/iam-assignments.js" defer></script>')));
+ // Enterprise onboarding identities must never inherit synthetic review privileges.
+ app.use(['/api/staging/tasks','/api/staging/audit'],(req,res,next)=>{
+  if(req.account.enterprise_staff)return res.sendStatus(403);
+  next();
+ });
  const areaFor={finance_reviewer:'finance',hr_manager:'hr',catering_manager:'catering'};
  app.get('/api/staging/tasks',wrap(async(req,res)=>{
   const a=req.account;const{rows}=await pool.query('SELECT id,owner_id,area,title,status,approved_by FROM codex_staging.review_tasks WHERE $1 OR owner_id=$2 OR area=$3 ORDER BY created_at,id',[['staging_admin','auditor'].includes(a.role),a.id,areaFor[a.role]||'__none__']);res.json(rows);
