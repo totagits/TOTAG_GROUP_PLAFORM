@@ -1,9 +1,10 @@
+import { randomBytes } from "node:crypto";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcrypt';
 import { hashPassword, verifyPassword } from '../../server/core/passwords';
 
-const password = 'SYNTHETIC-INDIVIDUAL-PASSWORD';
+const password = randomBytes(24).toString("base64url");
 const hash = await hashPassword(password);
 test('new credentials use salted bcrypt at cost twelve', async () => {
   assert.notEqual(hash, password);

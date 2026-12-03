@@ -5,95 +5,60 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Lock, User, AlertCircle, CheckCircle2, ShieldCheck } from "lucide-react";
+import { Lock, User, AlertCircle, ShieldCheck } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-
-// MOCK DEMO ACCOUNTS FOR INSTANT CLIENT & SERVER AUTHENTICATION
-const DEMO_ACCOUNTS: Record<string, { username: string; name: string; role: string; email: string }> = {
-  admin: { username: "admin", name: "Dr. K. Sannoh (Lead Farm Administrator)", role: "Farm Administrator", email: "admin@totaggroup.com" },
-  manager: { username: "manager", name: "Emmanuel Kamara (Agronomy Operations Director)", role: "Department Manager", email: "manager@totaggroup.com" },
-  staff: { username: "staff", name: "Samuel Tubman (Field Specialist)", role: "Farm Staff", email: "staff@totaggroup.com" }
-};
 
 export default function FarmLogin() {
   const [formData, setFormData] = useState({
-    username: "admin",
-    password: "password123"
+    username: "",
+    password: ""
   });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
   const { toast } = useToast();
 
-  const handleSelectDemoAccount = (username: string) => {
-    setFormData({
-      username: username,
-      password: "password123"
-    });
-    setError("");
-    toast({
-      title: "Demo Credentials Selected",
-      description: `Loaded ${username} / password123. Click Sign In to access dashboard.`
-    });
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
-    setIsLoading(true);
-
-    const inputUser = formData.username.trim().toLowerCase();
-    const inputPass = formData.password.trim();
-
-    if (!inputUser || !inputPass) {
-      setError("Please enter both username and password");
-      setIsLoading(false);
+    const username = formData.username.trim();
+    const { password } = formData;
+    if (!username || !password) {
+      setError("Please enter your username and password.");
       return;
     }
 
+    setIsLoading(true);
+    localStorage.removeItem("farm_user");
     try {
-      // 1. TRY BACKEND API FIRST
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: inputUser, password: inputPass }),
+        body: JSON.stringify({ username, password }),
       });
-
-      const contentType = response.headers.get("content-type");
-      if (response.ok && contentType && contentType.includes("application/json")) {
-        const data = await response.json();
-        localStorage.setItem("farm_user", JSON.stringify(data.user || data));
-        toast({
-          title: "Login Successful",
-          description: `Welcome back, ${data.user?.name || data.user?.username || inputUser}!`,
-        });
-        window.location.href = "/farm/dashboard";
+      if (response.status === 401) {
+        setError("Invalid username or password.");
         return;
       }
-    } catch (err) {
-      console.warn("Backend auth offline or non-JSON fallback, using client authentication engine.");
-    }
+      if (!response.ok) throw new Error("Sign-in unavailable");
 
-    // 2. CLIENT DEMO AUTHENTICATION FALLBACK
-    const demoUser = DEMO_ACCOUNTS[inputUser] || {
-      username: inputUser,
-      name: `${inputUser.charAt(0).toUpperCase() + inputUser.slice(1)} (Authenticated User)`,
-      role: "Farm Administrator",
-      email: `${inputUser}@totaggroup.com`
-    };
+      const data = await response.json();
+      if (data.success !== true || typeof data.user?.id !== "number") {
+        throw new Error("Invalid sign-in response");
+      }
+      if (data.user.department !== "farm") {
+        setError("This account does not have Farm access.");
+        return;
+      }
 
-    localStorage.setItem("farm_user", JSON.stringify(demoUser));
-    
-    setIsLoading(false);
-
-    toast({
-      title: "Authenticated Successfully!",
-      description: `Logged in as ${demoUser.name} (${demoUser.role}). Redirecting to Operations Dashboard...`
-    });
-
-    setTimeout(() => {
+      localStorage.setItem("farm_user", JSON.stringify(data.user));
+      toast({ title: "Signed in" });
       window.location.href = "/farm/dashboard";
-    }, 500);
+    } catch {
+      setError("Sign-in is unavailable. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -191,53 +156,6 @@ export default function FarmLogin() {
                 </Button>
               </form>
 
-              {/* Clickable Interactive Demo Credentials Box */}
-              <div className="mt-6 p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-xs text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-                    Click to Autofill Demo Credentials
-                  </h3>
-                  <span className="text-[10px] text-slate-400">Click Role</span>
-                </div>
-
-                <div className="space-y-1.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => handleSelectDemoAccount("manager")}
-                    className="w-full p-2 bg-white dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-white/10 text-left hover:border-emerald-500 transition-colors flex items-center justify-between"
-                  >
-                    <div>
-                      <strong className="text-slate-900 dark:text-white font-bold block">Farm Manager</strong>
-                      <span className="text-[10px] text-slate-400 font-mono">manager / password123</span>
-                    </div>
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleSelectDemoAccount("staff")}
-                    className="w-full p-2 bg-white dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-white/10 text-left hover:border-emerald-500 transition-colors flex items-center justify-between"
-                  >
-                    <div>
-                      <strong className="text-slate-900 dark:text-white font-bold block">Staff Member</strong>
-                      <span className="text-[10px] text-slate-400 font-mono">staff / password123</span>
-                    </div>
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleSelectDemoAccount("admin")}
-                    className="w-full p-2 bg-white dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-white/10 text-left hover:border-emerald-500 transition-colors flex items-center justify-between"
-                  >
-                    <div>
-                      <strong className="text-slate-900 dark:text-white font-bold block">Farm Administrator</strong>
-                      <span className="text-[10px] text-slate-400 font-mono">admin / password123</span>
-                    </div>
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                  </button>
-                </div>
-              </div>
             </CardContent>
           </Card>
 

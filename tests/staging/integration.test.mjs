@@ -131,8 +131,8 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
   const sessions={};
   await check('wrong credentials and SQL-like username denied',async()=>{
    const a=accounts[0];
-   assert.equal((await request('/staging/login',{method:'POST',body:{username:a.username,password:'invalid'}})).status,401);
-   assert.equal((await request('/staging/login',{method:'POST',body:{username:"' OR 1=1 --",password:'invalid'}})).status,401);
+   assert.equal((await request('/staging/login',{method:'POST',body:{username:a.username,password:randomBytes(24).toString("base64url")}})).status,401);
+   assert.equal((await request('/staging/login',{method:'POST',body:{username:"' OR 1=1 --",password:randomBytes(24).toString("base64url")}})).status,401);
   });
   await check('anonymous health endpoints200 and application gate redirect',async()=>{
    assert.equal((await request('/health/live',{origin:null})).status,200);assert.equal((await request('/health/ready',{origin:null})).status,200);
@@ -525,7 +525,7 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
   });
   await check('login throttle remains bounded behind proxy',async()=>{
    const a=accounts[0];let status;
-   for(let i=0;i<4;i++)status=(await request('/staging/login',{method:'POST',body:{username:a.username,password:'invalid'}})).status;
+   for(let i=0;i<4;i++)status=(await request('/staging/login',{method:'POST',body:{username:a.username,password:randomBytes(24).toString("base64url")}})).status;
    assert.equal(status,429);
   });
   await check('logout revokes session server-side',async()=>{assert.equal((await request('/staging/logout',{...admin,method:'POST'})).status,303);assert.equal((await request('/api/staging/tasks',admin)).status,401)});

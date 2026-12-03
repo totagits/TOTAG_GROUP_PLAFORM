@@ -3,12 +3,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { Building2, UserCircle, Lock, ArrowLeft } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useMutation } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
 import tgmLogo from "@assets/Logo for TGM_1753450516331.png";
 
 interface LoginCredentials {
@@ -27,7 +25,7 @@ interface LoginResponse {
     department: string;
     isActive: boolean;
   };
-  token: string;
+  token?: string;
 }
 
 export default function TGMEnterpriseLogin() {
@@ -52,12 +50,17 @@ export default function TGMEnterpriseLogin() {
         throw new Error("Login failed");
       }
       
-      return response.json();
+      const result: LoginResponse = await response.json();
+      if (result.success !== true || typeof result.user?.id !== "number") {
+        throw new Error("Invalid sign-in response");
+      }
+      return result;
     },
     onSuccess: (data) => {
       // Store user session data
       localStorage.setItem("tgm_user", JSON.stringify(data.user));
-      localStorage.setItem("tgm_token", data.token);
+      localStorage.removeItem("tgm_token");
+      if (data.token) localStorage.setItem("tgm_token", data.token);
       
       toast({
         title: "Login Successful",
@@ -99,17 +102,6 @@ export default function TGMEnterpriseLogin() {
       [field]: e.target.value
     }));
   };
-
-  // Demo accounts for different roles
-  const demoAccounts = [
-    { role: "General Manager", username: "gm_admin", department: "Management" },
-    { role: "Wholesale Head", username: "wholesale_head", department: "Wholesale Operations" },
-    { role: "Retail Head", username: "retail_head", department: "Retail & Merchandising" },
-    { role: "Inventory Manager", username: "inventory_mgr", department: "Inventory & Procurement" },
-    { role: "Logistics Manager", username: "logistics_mgr", department: "Logistics & Distribution" },
-    { role: "Sales Team", username: "sales_team", department: "Sales & Customer Relations" },
-    { role: "Finance/HR", username: "finance_hr", department: "Finance, HR & Administration" },
-  ];
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-green-50">
@@ -203,11 +195,7 @@ export default function TGMEnterpriseLogin() {
                   </Button>
                 </form>
 
-                <Alert className="mt-4">
-                  <AlertDescription className="text-sm text-gray-600">
-                    For demo purposes, use any username from the role list with password: <code className="bg-gray-100 px-1 rounded">demo123</code>
-                  </AlertDescription>
-                </Alert>
+
               </CardContent>
             </Card>
           </div>
@@ -221,27 +209,6 @@ export default function TGMEnterpriseLogin() {
               <p className="text-lg text-gray-600 mb-6">
                 Our comprehensive platform provides specialized access based on your role within TGM operations.
               </p>
-            </div>
-
-            <div className="grid gap-4">
-              {demoAccounts.map((account, index) => (
-                <div 
-                  key={index}
-                  className="bg-white rounded-lg border border-gray-200 p-4 hover:shadow-md transition-shadow cursor-pointer"
-                  onClick={() => setCredentials({ username: account.username, password: "demo123" })}
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="font-semibold text-gray-900">{account.role}</h3>
-                      <p className="text-sm text-gray-600">{account.department}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-mono text-emerald-600">{account.username}</p>
-                      <p className="text-xs text-gray-500">Click to auto-fill</p>
-                    </div>
-                  </div>
-                </div>
-              ))}
             </div>
 
             <div className="bg-emerald-50 rounded-lg p-4">
