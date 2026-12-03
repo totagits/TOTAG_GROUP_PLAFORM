@@ -47,7 +47,7 @@ export default function SubsidiaryHeroCarousel({
   stats
 }: SubsidiaryHeroProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(true);
   const [hovered, setHovered] = useState(false);
   const [failedImages, setFailedImages] = useState<Set<string>>(new Set());
   const [loadedImages, setLoadedImages] = useState<Set<string>>(new Set());
@@ -81,7 +81,7 @@ export default function SubsidiaryHeroCarousel({
 
   return (
     <div className="pt-24 sm:pt-28 pb-4 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div role="region" aria-label={titleHighlight + " hero"} aria-roledescription="carousel" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} onFocusCapture={() => setPlaying(false)} className="relative overflow-hidden rounded-3xl border border-white/10 shadow-2xl bg-slate-950 bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 text-white min-h-[380px] sm:min-h-[440px] flex flex-col justify-between">
+      <div role="region" aria-label={titleHighlight + " hero"} aria-roledescription="carousel" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} onFocusCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPlaying(false); }} className="relative overflow-hidden rounded-3xl border border-white/10 shadow-2xl bg-slate-950 bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 text-white min-h-[380px] sm:min-h-[440px] flex flex-col justify-between">
       
       {/* Keep the branded background visible until a local image loads. */}
       {currentSlide && (
@@ -155,7 +155,7 @@ export default function SubsidiaryHeroCarousel({
         )}
         {count > 1 && (
           <div className="flex flex-wrap items-center gap-2">
-            {!reducedMotion && <button type="button" onClick={() => setPlaying(value => !value)} className="rounded-lg px-3 min-h-11 bg-white/10 focus-visible:ring-2 focus-visible:ring-emerald-400">{playing ? "Pause" : "Play"} slideshow</button>}
+            {!reducedMotion && <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => setPlaying(value => !value)} className="rounded-lg px-3 min-h-11 bg-white/10 focus-visible:ring-2 focus-visible:ring-emerald-400">{playing ? "Pause" : "Play"} slideshow</button>}
             <button type="button" onClick={() => selectSlide(activeIndex - 1)} aria-label="Previous photo" className="min-h-11 min-w-11 rounded-full bg-white/10 focus-visible:ring-2 focus-visible:ring-emerald-400"><ChevronLeft className="w-5 h-5 mx-auto" aria-hidden="true" /></button>
             {availableSlides.map((_, index) => (
               <button key={index} type="button" onClick={() => selectSlide(index)} aria-label={"Go to slide " + (index + 1)} aria-current={activeIndex === index ? "true" : undefined} className="min-w-11 min-h-11 rounded-full focus-visible:ring-2 focus-visible:ring-emerald-400 flex items-center justify-center"><span className={activeIndex === index ? "w-5 h-2 rounded-full bg-emerald-400" : "w-2 h-2 rounded-full bg-white/50"} /></button>
