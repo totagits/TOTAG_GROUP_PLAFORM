@@ -1,7 +1,7 @@
 name: Codex independent verification
 on:
   push:
-    branches: [codex/enterprise-platform]
+    branches: [codex/enterprise-platform, chatgpt/fa-02-identity-rbac]
   workflow_dispatch:
 permissions:
   contents: read
