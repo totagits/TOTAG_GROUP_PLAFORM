@@ -155,6 +155,27 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
      await page.waitForTimeout(3200);
      assert.equal(await page.getByText('Hello! 👋 How may I assist you today?',{exact:true}).count(),0);
      record('FA01 unsolicited chatbot greeting absent');
+     // Verify normal-motion autoplay separately from existing reduced-motion navigation checks.
+     await page.emulateMedia({reducedMotion:'no-preference'});
+     try{
+      for(const href of ['/catering','/solar']){
+       await page.goto(origin+href);
+       await page.mouse.move(0,0);
+       const hero=page.locator('[aria-roledescription="carousel"]').first();
+       await hero.getByRole('button',{name:'Pause slideshow',exact:true}).waitFor();
+       const first=await hero.locator('img').getAttribute('src');
+       await page.waitForFunction(first=>{const i=document.querySelector('[aria-roledescription="carousel"] img');return !!i&&i.getAttribute('src')!==first&&i.complete&&i.naturalWidth>0},first,{timeout:15000});
+       await hero.getByRole('button',{name:'Pause slideshow',exact:true}).click();
+       await page.mouse.move(0,0);
+       const paused=await hero.locator('img').getAttribute('src');
+       await page.waitForTimeout(5500);
+       assert.equal(await hero.locator('img').getAttribute('src'),paused);
+       await hero.getByRole('button',{name:'Play slideshow',exact:true}).click();
+       await page.mouse.move(0,0);
+       await page.waitForFunction(paused=>{const i=document.querySelector('[aria-roledescription="carousel"] img');return !!i&&i.getAttribute('src')!==paused&&i.complete&&i.naturalWidth>0},paused,{timeout:15000});
+       record('FA01 '+href+': automatic playback, pause and resume under normal motion');
+      }
+     }finally{await page.emulateMedia({reducedMotion:'reduce'})}
      // Dedicated media checks use the same isolated HTTPS fixture and real built pages.
      for(const viewport of viewports){
       await page.setViewportSize(viewport);
