@@ -1089,7 +1089,7 @@ export default function SolarPage() {
       </tr>
       <tr>
         <td class="table-key">Compliance Certifications</td>
-        <td class="table-val">${item.certifications || 'CE, VDE-AR-N 4105, NRS 097-2-1, IEC 62109-1/-2, UL1741, IEEE 1547'}</td>
+        <td class="table-val">${item.certifications || 'Not documented'} (unverified; consult manufacturer documentation)</td>
       </tr>
     </tbody>
   </table>
@@ -1100,7 +1100,7 @@ export default function SolarPage() {
       <div>Monrovia Plaza, Montserrado, Liberia | Email: sales@totaggroup.com | Web: www.totaggroup.com</div>
     </div>
     <div class="stamp">
-      ✔ TOTAG AUTHORIZED DATASHEET
+      ✔ ILLUSTRATIVE SPECIFICATION — VERIFY WITH MANUFACTURER
     </div>
   </div>
 
@@ -1219,7 +1219,7 @@ const [custSurveyForm, setCustSurveyForm] = useState({
     const mppt = item.mppt || "2/3/4 MPPT High-Efficiency Trackers";
     const batterySupport = item.batterySupport || (item.specs?.includes("HV") ? "High-Voltage (160V-800V) LiFePO4" : "48V Low-Voltage (40V-60V) LiFePO4 & Lead-Acid");
     const dimensions = item.dimensions || "420 x 670 x 233 mm (32.0 kg Net Weight)";
-    const certifications = item.certifications || "IEC/EN 62109-1/2, IEC/EN 61000-6-1/2/3/4, UL1741, IEEE 1547, CSA C22.2, IP65, CE, ISO 9001";
+    const certifications = (item.certifications || "Not documented") + " — unverified; consult manufacturer documentation";
     const description = item.description || "State-of-the-art Deye hybrid inverter engineered for off-grid, grid-tied, and microgrid solar energy systems with seamless battery management and generator synchronization.";
     
     const photos = item.photos && item.photos.length > 0 
@@ -1468,13 +1468,13 @@ const [custSurveyForm, setCustSurveyForm] = useState({
           <SubsidiaryHeroCarousel
             badge="TOTAG Subsidiary • Solar EPC, Remote NOC & 18-Stage Lifecycle"
             titleHighlight="Solar Energy & Smart Power"
-            subtitle="Turnkey solar PV EPC, lithium storage microgrids, automated BOQ costing, serialized inventory ledger, and 24/7 NOC remote monitoring telemetry."
+            subtitle="Solar PV design and installation, lithium storage and microgrid solutions. Inventory and remote monitoring features are under review."
             slides={[
               { url: "/images/solar/solar_engineer_deye_inverter.jpg", caption: "Senior Solar Engineer & Dual Deye Hybrid Inverter Power Room" },
               { url: "/images/solar/solar_deye_inverter_room.jpg", caption: "Enterprise Microgrid Power Room with Deye Inverters & Lithium Storage" },
               { url: "/images/solar/solar_roof_installation_green.jpg", caption: "Rooftop Commercial Solar Array Installation (Green Metal Roof)" },
               { url: "/images/solar/solar_roof_installation_blue.jpg", caption: "Commercial & Residential Rooftop Solar Panel Array Mount" },
-              { url: "/images/solar/solar_techs_mounting_panels.jpg", caption: "Certified Solar Technicians Mounting High-Efficiency PV Modules" }
+              { url: "/images/solar/solar_techs_mounting_panels.jpg", caption: "Solar technicians mounting PV modules" }
             ]}
             stats={[
               { label: "Installed Capacity", value: "18.5 MWp" },
