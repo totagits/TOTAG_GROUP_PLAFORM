@@ -209,6 +209,25 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
      await retry.click();
      await page.waitForFunction(()=>{const h=document.querySelector('[aria-roledescription="carousel"]');const i=h?.querySelector('img');return !!i&&i.complete&&i.naturalWidth>0&&h.textContent.includes('third-party photograph')});
      record('FA01 Merchandise: retry after interrupted asset delivery restores photograph');
+     for(const [href,file] of [['/it-services','server-racks.jpg'],['/petroleum','fuel-storage.jpg']]){
+      const pattern='**/images/fa01/'+file;
+      await page.route(pattern,route=>route.abort());
+      try{
+       await page.goto(origin+href);
+       await page.getByRole('button',{name:'Retry photographs',exact:true}).waitFor();
+      }finally{await page.unroute(pattern)}
+      await page.getByRole('button',{name:'Retry photographs',exact:true}).click();
+      await page.waitForFunction(file=>{const h=document.querySelector('[aria-roledescription="carousel"]');const i=h?.querySelector('img');return !!i&&i.getAttribute('src')==='/images/fa01/'+file&&i.complete&&i.naturalWidth>0&&h.textContent.includes('third-party photograph')},file);
+      record('FA01 '+href+': retry after interrupted delivery restores photograph');
+     }
+     await page.goto(origin+'/farm');
+     await page.getByText('Demonstration Seed-to-Shelf Batch Lookup',{exact:true}).waitFor();
+     await page.getByPlaceholder('Enter Batch ID (e.g. BATCH-2026-RICE-091)').fill('BATCH-2026-RICE-091');
+     await page.getByRole('button',{name:'Look up sample lot',exact:true}).click();
+     await page.getByText('DEMONSTRATION COMMODITY BATCH',{exact:true}).waitFor();
+     assert.ok(await page.getByRole('button',{name:'Certificate unavailable'}).isDisabled());
+     record('FA01 FARM: sample provenance explicitly identified; unsupported certificate download disabled');
+
 
 
     }
