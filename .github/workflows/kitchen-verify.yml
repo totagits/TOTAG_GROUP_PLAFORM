@@ -1,0 +1,79 @@
+name: TOTAG Kitchen verification
+
+on:
+  push:
+    branches:
+      - feat/totag-kitchen-ordering-operations
+      - codex/catering-kitchen-staging
+  pull_request:
+    paths:
+      - 'client/src/pages/catering/**'
+      - 'client/src/pages/catering.tsx'
+      - 'client/src/App.tsx'
+      - 'shared/kitchenCatalog.ts'
+      - 'server/kitchenRoutes.ts'
+      - 'server/cateringRoutes.ts'
+      - 'server/index.ts'
+      - 'server/routes.ts'
+
+jobs:
+  typecheck-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: kitchen_test
+          POSTGRES_PASSWORD: kitchen_test_password
+          POSTGRES_DB: kitchen_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kitchen_test -d kitchen_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://kitchen_test:kitchen_test_password@localhost:5432/kitchen_test
+      JWT_SECRET: test-only-kitchen-secret-with-over-32-characters
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install dependencies
+        id: install
+        run: npm ci --no-audit --no-fund
+      - name: Verify Kitchen published prices
+        run: npx tsx --test tests/kitchen-catalog.test.ts
+      - name: Verify official CBL rate parsing and conversion
+        run: npx tsx --test tests/kitchen-cbl.test.ts
+      - name: PostgreSQL order and security smoke tests
+        run: npx tsx --test tests/kitchen-orders.integration.test.ts
+      - name: PostgreSQL Kitchen inventory and RBAC lifecycle tests
+        run: npx tsx --test tests/kitchen-inventory.integration.test.ts
+      - name: Diagnostic - check live CBL accessibility (non-blocking)
+        continue-on-error: true
+        run: npx tsx -e 'import {getOfficialCblRate} from "./server/cblRates.ts"; (async()=>{const r=await getOfficialCblRate(); console.log("CBL source",r.sourceUrl,"date",r.date,"selling",r.selling);})().catch(e=>{console.error("CBL source cannot be verified:",e.message); process.exit(1);});'
+      - name: Verify signed SoXara test checkout
+        run: node --import tsx --test tests/soxara-kitchen*.test.ts
+      - name: Production build (independent of legacy typing errors)
+        if: always() && steps.install.outcome == 'success'
+        run: npm run build
+      - name: Run the Kitchen staging image against disposable PostgreSQL
+        run: |
+          docker build --file Dockerfile.catering-staging --tag catering-staging-check .
+          container=$(docker run --detach --network host \
+            --env DATABASE_URL --env JWT_SECRET --env PORT=3087 \
+            --env KITCHEN_STAGING_DATABASE_HOST=localhost catering-staging-check)
+          trap 'docker logs "$container"; docker rm -f "$container" >/dev/null' EXIT
+          origin=http://127.0.0.1:3087
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 "$origin/health/ready" |
+            jq -e '.ready and .application == "catering-staging"'
+          curl --fail --silent --show-error "$origin/catering/kitchen" | grep -q '<html'
+          curl --fail --silent --show-error "$origin/api/kitchen/catalog" |
+            jq -e '(.products | length) > 0 and .payments.soxaraSandbox == false'
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$origin/api/kitchen/staff/orders")" = 401

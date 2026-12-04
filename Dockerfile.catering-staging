@@ -1,0 +1,18 @@
+FROM node:24-alpine AS builder
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+RUN npm run build:staging \
+    && ./node_modules/.bin/esbuild server/catering-staging.ts --bundle --platform=node --packages=external --format=esm --outfile=dist/catering-staging.mjs \
+    && npm prune --omit=dev --no-audit --no-fund
+
+FROM node:24-alpine
+WORKDIR /app
+ENV NODE_ENV=production APP_ENV=codex-staging HOST=0.0.0.0 PORT=3000
+COPY --from=builder --chown=node:node /app/node_modules ./node_modules
+COPY --from=builder --chown=node:node /app/dist ./dist
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 CMD node -e 'fetch("http://127.0.0.1:" + process.env.PORT + "/health/ready").then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))'
+CMD ["node","dist/catering-staging.mjs"]
