@@ -1,3 +1,4 @@
+import { nextKitchenStatus } from "../shared/kitchenFulfillment";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
@@ -425,14 +426,17 @@ router.patch("/staff/orders/:id/status",staffAuth,asyncRoute(async(req,res)=>{
   const staff=(req as StaffRequest).staff!;
   const status=String(req.body?.status||"");
   const note=String(req.body?.note||"").slice(0,400);
-  const allowed:Record<string,string[]>={paid:["accepted"],accepted:["preparing"],preparing:["ready"],ready:["dispatched"],dispatched:["delivered"]};
-  const roleByStatus:Record<string,string[]>={accepted:MANAGERS,preparing:[...MANAGERS,"head_chef"],ready:[...MANAGERS,"head_chef","food_safety_supervisor"],dispatched:[...MANAGERS,"logistics_coordinator"],delivered:[...MANAGERS,"logistics_coordinator"]};
+  const roleByStatus:Record<string,string[]>={accepted:MANAGERS,preparing:[...MANAGERS,"head_chef"],ready:[...MANAGERS,"head_chef","food_safety_supervisor"],collected:MANAGERS,dispatched:[...MANAGERS,"logistics_coordinator"],delivered:[...MANAGERS,"logistics_coordinator"]};
   if(!roleByStatus[status]?.includes(staff.role)) return problem(res,403,"You cannot make that status change");
   const client=await pool.connect();
   try{
     await client.query("BEGIN");
     const current=(await client.query("SELECT * FROM kitchen_orders WHERE id=$1 FOR UPDATE",[req.params.id])).rows[0];
-    if(!current || !allowed[current.status]?.includes(status) || current.payment_status!=="paid") {await client.query("ROLLBACK");return problem(res,409,"Invalid order transition or unverified payment");}
+    if(!current || nextKitchenStatus(current)!==status || current.payment_status!=="paid") {await client.query("ROLLBACK");return problem(res,409,"Invalid order transition or unverified payment");}
+    if (status==="dispatched" && (!current.driver_name?.trim() || !current.driver_phone?.trim())) {
+      await client.query("ROLLBACK");
+      return problem(res,409,"Assign a delivery rider before dispatching the order");
+    }
     await client.query("UPDATE kitchen_orders SET status=$2,updated_at=NOW() WHERE id=$1",[current.id,status]);
     await client.query("INSERT INTO kitchen_order_events(order_id,status,note,staff_id) VALUES($1,$2,$3,$4)",[current.id,status,note||null,staff.id]);
     await client.query("COMMIT");
@@ -441,7 +445,7 @@ router.patch("/staff/orders/:id/status",staffAuth,asyncRoute(async(req,res)=>{
 }));
 router.patch("/staff/orders/:id/driver",staffAuth,allow(...MANAGERS,"logistics_coordinator"),asyncRoute(async(req,res)=>{
   await ensureDb();
-  const body=z.object({name:z.string().min(2).max(100),phone:z.string().min(8).max(24)}).safeParse(req.body);
+  const body=z.object({name:z.string().trim().min(2).max(100),phone:phoneNumber}).safeParse(req.body);
   if(!body.success) return problem(res,400,"Enter delivery staff name and phone");
   const r=await pool.query("UPDATE kitchen_orders SET driver_name=$2,driver_phone=$3,updated_at=NOW() WHERE id=$1 AND fulfillment='delivery' AND payment_status='paid' AND status IN ('ready','dispatched') RETURNING id",[req.params.id,body.data.name,body.data.phone]);
   if(!r.rowCount) return problem(res,409,"Order must be paid and ready for dispatch");

@@ -1,3 +1,4 @@
+import { kitchenDisplayStatus, kitchenStatusLabel } from "@shared/kitchenFulfillment";
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import Header from "@/components/header";
@@ -13,7 +14,9 @@ type Order = {id:string;status:string;paymentStatus:string;paymentMethod?:string
   paymentCurrency?:string|null;paymentAmountMinor?:number|null;cblRateDate?:string|null;cblRateSource?:string|null;exchangeRate?:number|null;
   manualPayment?:{merchant_number:string;merchant_name:string;submitted:boolean}|null;
   events:{status:string;note:string|null;at:string}[]};
-const flow=["awaiting_quote","awaiting_payment","paid","accepted","preparing","ready","dispatched","delivered"];
+const commonFlow=["awaiting_quote","awaiting_payment","paid","accepted","preparing","ready"];
+const pickupFlow=[...commonFlow,"collected"];
+const deliveryFlow=[...commonFlow,"dispatched","delivered"];
 function price(n:number|null){return n===null?"To be confirmed":kitchenMoney(n);}
 function readRef(){
   const q=new URLSearchParams(window.location.search||window.location.hash.split("?")[1]||"");
@@ -123,12 +126,13 @@ export default function KitchenTracking(){
       {ref&&order&&<div className="space-y-5">
         <section className="bg-white rounded-2xl shadow border p-6">
           <div className="flex gap-3 justify-between items-start"><div><span className="text-xs uppercase font-bold text-orange-700">Order reference</span>
-            <p className="font-mono break-all text-sm">{order.id}</p><h2 className="font-black text-2xl text-green-950 capitalize mt-2">{order.status.replace(/_/g," ")}</h2></div>
+            <p className="font-mono break-all text-sm">{order.id}</p><h2 className="font-black text-2xl text-green-950 capitalize mt-2">{kitchenStatusLabel(order.status,order.fulfillment)}</h2></div>
             <button onClick={copyLink} className="border rounded-xl p-2 text-sm" title="Copy private tracking link"><Copy size={18}/></button>
           </div>
-          <div className="mt-5 grid grid-cols-2 md:grid-cols-4 gap-2">{flow.map((step,i)=>{
-            const current=flow.indexOf(order.status),active=current>=i;
-            return <div key={step} className={"rounded-lg px-2 py-3 text-xs font-bold text-center "+(active?"bg-green-800 text-white":"bg-gray-100 text-gray-500")}>{step.replace(/_/g," ")}</div>;
+          <div className="mt-5 grid grid-cols-2 md:grid-cols-4 gap-2">{(order.fulfillment==="pickup"?pickupFlow:deliveryFlow).map((step,i)=>{
+            const flow=order.fulfillment==="pickup"?pickupFlow:deliveryFlow;
+            const current=flow.indexOf(kitchenDisplayStatus(order)),active=current>=i;
+            return <div key={step} className={"rounded-lg px-2 py-3 text-xs font-bold text-center "+(active?"bg-green-800 text-white":"bg-gray-100 text-gray-500")}>{kitchenStatusLabel(step,order.fulfillment)}</div>;
           })}</div>
         </section>
         <section className="rounded-2xl bg-white border p-6">
@@ -208,13 +212,13 @@ export default function KitchenTracking(){
           )}
           {manualMessage && <p role="alert" className="text-sm text-red-700">{manualMessage}</p>}
         </section>}
-        {(order.status==="dispatched"||order.status==="delivered")&&<section className="bg-green-50 rounded-2xl p-5 border border-green-200">
+        {order.fulfillment==="delivery"&&(order.status==="dispatched"||order.status==="delivered")&&<section className="bg-green-50 rounded-2xl p-5 border border-green-200">
           <h3 className="font-black"><Truck className="inline"/> Delivery update</h3>
           <p>{order.driverName?("Assigned courier: "+order.driverName):"Courier details will be shared when available."} {order.driverPhone&&<a href={"tel:"+order.driverPhone} className="underline">{order.driverPhone}</a>}</p>
           <p className="text-sm text-gray-700 mt-2">Tracking is milestone-based; live courier GPS is not currently enabled.</p>
         </section>}
         <section className="rounded-2xl border bg-white p-6"><h3 className="font-bold text-lg mb-3"><CheckCircle className="inline text-green-700"/> Progress history</h3>
-          <ol className="border-l-2 border-green-300 pl-4 space-y-3">{order.events.map((ev,i)=><li key={i}><strong className="capitalize">{ev.status.replace(/_/g," ")}</strong> <span className="text-xs text-gray-500">{new Date(ev.at).toLocaleString()}</span><p className="text-sm">{ev.note||""}</p></li>)}</ol>
+          <ol className="border-l-2 border-green-300 pl-4 space-y-3">{order.events.map((ev,i)=><li key={i}><strong className="capitalize">{kitchenStatusLabel(ev.status,order.fulfillment)}</strong> <span className="text-xs text-gray-500">{new Date(ev.at).toLocaleString()}</span><p className="text-sm">{ev.note||""}</p></li>)}</ol>
           <button onClick={verify} disabled={loading} className="mt-4 px-4 py-2 border rounded-lg text-green-900"><RefreshCw className="inline" size={16}/> Refresh status</button></section>
       </div>}
       <div className="text-center mt-7"><Link href="/catering/kitchen" className="text-green-800 underline font-bold">Back to TOTAG Kitchen menu</Link></div>
