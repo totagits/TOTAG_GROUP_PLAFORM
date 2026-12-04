@@ -63,3 +63,17 @@ jobs:
       - name: Production build (independent of legacy typing errors)
         if: always() && steps.install.outcome == 'success'
         run: npm run build
+      - name: Run the Kitchen staging image against disposable PostgreSQL
+        run: |
+          docker build --file Dockerfile.catering-staging --tag catering-staging-check .
+          container=$(docker run --detach --network host \
+            --env DATABASE_URL --env JWT_SECRET --env PORT=3087 \
+            --env KITCHEN_STAGING_DATABASE_HOST=localhost catering-staging-check)
+          trap 'docker logs "$container"; docker rm -f "$container" >/dev/null' EXIT
+          origin=http://127.0.0.1:3087
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 "$origin/health/ready" |
+            jq -e '.ready and .application == "catering-staging"'
+          curl --fail --silent --show-error "$origin/catering/kitchen" | grep -q '<html'
+          curl --fail --silent --show-error "$origin/api/kitchen/catalog" |
+            jq -e '(.products | length) > 0 and .payments.soxaraSandbox == false'
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$origin/api/kitchen/staff/orders")" = 401
