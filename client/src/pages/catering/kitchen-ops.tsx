@@ -1,3 +1,4 @@
+import { kitchenDisplayStatus, kitchenStatusLabel, nextKitchenStatus } from "@shared/kitchenFulfillment";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { getApiUrl, cateringSessionHeaders } from "@/lib/config";
@@ -8,7 +9,10 @@ type Item={productId:string;name:string;variantId:string;variant:string;quantity
 type Order={id:string;customer_name:string;phone:string;email:string|null;delivery_address:string|null;notes:string|null;
   fulfillment:string;items:Item[];subtotal_cents:number|null;delivery_fee_cents:number|null;total_cents:number|null;
   status:string;payment_status:string;payment_method:string|null;driver_name:string|null;driver_phone:string|null;created_at:string};
-const NEXT:Record<string,string>={paid:"accepted",accepted:"preparing",preparing:"ready",ready:"dispatched",dispatched:"delivered"};
+const actionLabels: Record<string,string> = {
+  accepted: "Accept order", preparing: "Start preparing", ready: "Mark as ready",
+  collected: "Confirm customer pickup", dispatched: "Send out for delivery", delivered: "Confirm delivery",
+};
 const titleStyle="font-bold text-green-950 text-2xl";
 async function secured(path:string,init?:RequestInit){
   const token=localStorage.getItem("catering_token");
@@ -32,13 +36,20 @@ export default function KitchenOperations(){
   const [tab,setTab]=useState("orders");
   const [canReviewManual,setCanReviewManual]=useState(false);
   const active=orders.find(o=>o.id===selected);
-  const visible=orders.filter(o=>filter==="all"||o.status===filter);
+  const nextStatus=active && active.payment_status==="paid" ? nextKitchenStatus(active) : undefined;
+  const visible=orders.filter(o=>{
+    const status=kitchenDisplayStatus(o);
+    if(tab==="payments") return ["awaiting_quote","awaiting_payment"].includes(status)||o.payment_status==="pending";
+    if(tab==="kitchen") return ["paid","accepted","preparing","ready"].includes(status);
+    if(tab==="delivery") return o.fulfillment==="delivery" && o.payment_status==="paid" && ["ready","dispatched","delivered"].includes(status);
+    return filter==="all" || status===filter;
+  });
   const gross=orders.filter(o=>o.payment_status==="paid").reduce((n,o)=>n+(o.total_cents||0),0);
   const summary=useMemo(()=>({
     pending:orders.filter(o=>o.status==="awaiting_quote"||o.status==="awaiting_payment").length,
     kitchen:orders.filter(o=>["paid","accepted","preparing"].includes(o.status)).length,
-    dispatch:orders.filter(o=>["ready","dispatched"].includes(o.status)).length,
-    delivered:orders.filter(o=>o.status==="delivered").length
+    dispatch:orders.filter(o=>o.fulfillment==="delivery" && ["ready","dispatched"].includes(o.status)).length,
+    fulfilled:orders.filter(o=>["collected","delivered"].includes(kitchenDisplayStatus(o))).length
   }),[orders]);
   async function reload(){
     try{const data=await secured("/staff/orders");setOrders(data.orders);setCanReviewManual(data.canReviewManual === true);setMessage("");}
@@ -85,7 +96,7 @@ export default function KitchenOperations(){
         <p className="mt-2 text-xs text-gray-600">Payment verification is automatic through approved providers. Staff cannot manually mark unpaid orders as paid.</p>
       </section>
       <section className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-7">
-        {[[ "Quote / Payment",summary.pending],["In Kitchen",summary.kitchen],["Dispatch Queue",summary.dispatch],["Delivered",summary.delivered],["Verified Revenue",kitchenMoney(gross)]].map(([name,value])=>
+        {[[ "Quote / Payment",summary.pending],["In Kitchen",summary.kitchen],["Dispatch Queue",summary.dispatch],["Fulfilled",summary.fulfilled],["Verified Revenue",kitchenMoney(gross)]].map(([name,value])=>
           <div key={name} className="p-4 bg-white rounded-xl border shadow-sm"><p className="text-xs font-bold text-gray-500">{name}</p><strong className="text-2xl text-green-900">{value}</strong></div>)}
       </section>
       <div className="flex gap-2 mb-5 flex-wrap">{[["orders","All Orders"],["payments","Quotes & Payments"],["kitchen","Kitchen Queue"],["delivery","Delivery Desk"],["reports","Sales Summary"]].map(([id,name])=>
@@ -93,18 +104,18 @@ export default function KitchenOperations(){
       {tab==="reports"?<section className="bg-white border rounded-2xl p-6 space-y-4"><h2 className={titleStyle}>Kitchen sales overview</h2>
         <p>Paid orders: <strong>{orders.filter(o=>o.payment_status==="paid").length}</strong></p>
         <p>Verified order value: <strong>{kitchenMoney(gross)}</strong></p>
-        <p>Fulfilled orders: <strong>{summary.delivered}</strong></p>
-        <p className="text-sm text-gray-600">Based on the most recent 200 orders. No simulated payments are included. This is an operations snapshot, not a reconciled financial statement.</p>
+        <p>Fulfilled orders: <strong>{summary.fulfilled}</strong></p>
+        <p className="text-sm text-gray-600">Based on the most recent 200 orders. Staging totals can include simulated payments. This is an operations snapshot, not a reconciled financial statement.</p>
       </section>:
       <div className="grid lg:grid-cols-[340px_1fr] gap-5">
         <aside className="bg-white rounded-2xl border shadow-sm p-3 max-h-[80vh] overflow-y-auto">
           <div className="flex justify-between items-center p-2"><h2 className="font-extrabold">Orders ({visible.length})</h2>
             {tab==="orders"&&<select className="text-sm border rounded p-1" value={filter} onChange={e=>setFilter(e.target.value)}>
-              {["all","awaiting_quote","awaiting_payment","paid","accepted","preparing","ready","dispatched","delivered"].map(s=><option key={s} value={s}>{s.replace("_"," ")}</option>)}
+              {["all","awaiting_quote","awaiting_payment","paid","accepted","preparing","ready","collected","dispatched","delivered"].map(s=><option key={s} value={s}>{s.replace("_"," ")}</option>)}
             </select>}</div>
-          {visible.filter(o=>tab==="payments"?["awaiting_quote","awaiting_payment"].includes(o.status)||o.payment_status==="pending":tab==="kitchen"?["paid","accepted","preparing","ready"].includes(o.status):tab==="delivery"?o.fulfillment==="delivery":true).map(o=>
+          {visible.map(o=>
             <button key={o.id} onClick={()=>setSelected(o.id)} className={"w-full text-left border rounded-xl p-3 mb-2 "+(selected===o.id?"border-green-700 bg-green-50":"border-gray-100 hover:bg-gray-50")}>
-              <div className="flex justify-between"><strong className="text-sm">{o.customer_name}</strong><span className="text-xs font-bold text-orange-700">{o.status.replace(/_/g," ")}</span></div>
+              <div className="flex justify-between"><strong className="text-sm">{o.customer_name}</strong><span className="text-xs font-bold text-orange-700">{kitchenStatusLabel(o.status,o.fulfillment)}</span></div>
               <p className="text-xs text-gray-500 mt-1">{new Date(o.created_at).toLocaleString()} · {o.fulfillment}</p>
               <p className="font-bold text-green-900 mt-1">{USD(o.total_cents)}</p>
             </button>)}
@@ -114,7 +125,7 @@ export default function KitchenOperations(){
             <div className="space-y-5">
               <div className="flex flex-wrap justify-between gap-4"><div><p className="text-xs text-gray-600">Order {active.id}</p><h2 className="text-xl font-black">{active.customer_name}</h2>
                 <p className="text-sm">{active.phone} · {active.email||"No email"}</p></div>
-                <div><p className="font-bold text-orange-700 capitalize">{active.status.replace(/_/g," ")}</p>
+                <div><p className="font-bold text-orange-700 capitalize">{kitchenStatusLabel(active.status,active.fulfillment)}</p>
                   <p className="text-sm">Payment: {active.payment_status} {active.payment_method&&"("+active.payment_method+")"}</p></div></div>
               <div className="border rounded-xl overflow-hidden"><div className="bg-green-50 px-4 py-2 font-bold">Items for preparation</div>
                 <div className="divide-y">{active.items.map((item,i)=><div key={i} className="p-3 text-sm flex justify-between gap-3"><div><b>{item.quantity} × {item.name}</b> · {item.variant}
@@ -141,13 +152,14 @@ export default function KitchenOperations(){
               {canReviewManual && active.payment_status==="pending" && ["mtn_manual","orange_manual"].includes(active.payment_method ?? "") &&
                 <ManualPaymentReview key={active.id} orderId={active.id} onConfirmed={reload}/>}
               {active.payment_status==="pending"&&active.payment_method==="mtn"&&<button disabled={busy} className="bg-blue-800 text-white p-3 rounded-lg font-bold" onClick={()=>reconcile(active.id)}>Reconcile MTN payment</button>}
-              {NEXT[active.status]&&<div className="p-4 border border-green-200 rounded-xl">
+              {nextStatus&&<div className="p-4 border border-green-200 rounded-xl">
                 <h3 className="font-bold mb-3"><ClipboardCheck className="inline" size={18}/> Next operational step</h3>
-                <button disabled={busy} className="bg-orange-600 text-white px-5 py-3 rounded-xl font-extrabold disabled:opacity-40 capitalize"
-                  onClick={()=>run("/staff/orders/"+active.id+"/status",{status:NEXT[active.status]})}>Mark as {NEXT[active.status]}</button>
+                <button disabled={busy || (nextStatus==="dispatched" && (!active.driver_name || !active.driver_phone))} className="bg-orange-600 text-white px-5 py-3 rounded-xl font-extrabold disabled:opacity-40"
+                  onClick={()=>run("/staff/orders/"+active.id+"/status",{status:nextStatus})}>{actionLabels[nextStatus]}</button>
               </div>}
               {active.fulfillment==="delivery"&&["ready","dispatched"].includes(active.status)&&<div className="border p-4 rounded-xl space-y-2">
                 <h3 className="font-bold">Assign delivery rider</h3>
+                {active.delivery_address && <a className="text-sm font-semibold text-green-800 underline" href={"https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(active.delivery_address)} target="_blank" rel="noreferrer">Open delivery directions</a>}
                 <input className="border rounded-lg p-2 w-full" placeholder="Rider name" value={drivers[active.id+":name"]||active.driver_name||""} onChange={e=>setDrivers(s=>({...s,[active.id+":name"]:e.target.value}))}/>
                 <input className="border rounded-lg p-2 w-full" placeholder="Rider phone" value={drivers[active.id+":phone"]||active.driver_phone||""} onChange={e=>setDrivers(s=>({...s,[active.id+":phone"]:e.target.value}))}/>
                 <button disabled={busy} className="border border-green-800 text-green-800 rounded-lg px-4 py-2" onClick={()=>run("/staff/orders/"+active.id+"/driver",{name:drivers[active.id+":name"]||active.driver_name||"",phone:drivers[active.id+":phone"]||active.driver_phone||""})}>Save rider details</button>

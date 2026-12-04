@@ -48,7 +48,7 @@ jobs:
         id: install
         run: npm ci --no-audit --no-fund
       - name: Verify Kitchen published prices
-        run: npx tsx --test tests/kitchen-catalog.test.ts
+        run: npx tsx --test tests/kitchen-catalog.test.ts tests/kitchen-fulfillment.test.ts
       - name: Verify official CBL rate parsing and conversion
         run: npx tsx --test tests/kitchen-cbl.test.ts
       - name: PostgreSQL order and security smoke tests
