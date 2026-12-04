@@ -3,7 +3,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-RUN npm run build:staging \
+RUN VITE_CATERING_STAGING=true npm run build:staging \
     && ./node_modules/.bin/esbuild server/catering-staging.ts --bundle --platform=node --packages=external --format=esm --outfile=dist/catering-staging.mjs \
     && npm prune --omit=dev --no-audit --no-fund
 
