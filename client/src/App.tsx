@@ -29,6 +29,7 @@ import KitchenTracking from "@/pages/catering/kitchen-track";
 import KitchenOperations from "@/pages/catering/kitchen-ops";
 import KitchenStaffLogin from "@/pages/catering/kitchen-login";
 import KitchenInventory from "@/pages/catering/kitchen-inventory";
+import KitchenDriver from "@/pages/catering/kitchen-driver";
 import KitchenStaffWorkspace from "@/pages/catering/kitchen-staff";
 import CorporateCateringPage from "@/pages/catering/corporate-catering";
 import EventPlanningPage from "@/pages/catering/event-planning";
@@ -187,6 +188,7 @@ function Router() {
         <Route path="/catering/kitchen/login" component={KitchenStaffLogin} />
         <Route path="/catering/kitchen/inventory" component={KitchenInventory} />
         <Route path="/catering/kitchen/staff" component={KitchenStaffWorkspace} />
+        <Route path="/catering/kitchen/driver" component={KitchenDriver} />
         <Route path="/catering/kitchen/ops" component={KitchenOperations} />
         <Route path="/catering/corporate-catering" component={CorporateCateringPage} />
         <Route path="/catering/event-planning" component={EventPlanningPage} />

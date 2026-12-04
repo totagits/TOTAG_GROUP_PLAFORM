@@ -13,6 +13,7 @@ import kitchenStaffRoutes from "./kitchenStaffRoutes";
 import { createSoxaraTestLink, readSoxaraTestNotification } from "../scripts/soxara-kitchen-sandbox";
 
 const router = Router();
+const DRIVER_ROLE = "delivery_driver";
 const STAFF_ROLES = ["account_manager","operations_supervisor","head_chef","logistics_coordinator","food_safety_supervisor","inventory_manager","team_lead"];
 const MANUAL_REVIEW_ROLE = "account_manager";
 const manualMethods = ["mtn_manual", "orange_manual"] as const;
@@ -57,6 +58,8 @@ async function initDb() {
       "driver_name TEXT, driver_phone TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), " +
       "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
   );
+  await pool.query("ALTER TABLE kitchen_orders ADD COLUMN IF NOT EXISTS driver_staff_id INTEGER");
+  await pool.query("CREATE INDEX IF NOT EXISTS kitchen_driver_orders_idx ON kitchen_orders(driver_staff_id, created_at DESC) WHERE driver_staff_id IS NOT NULL");
   await pool.query("ALTER TABLE kitchen_orders ADD COLUMN IF NOT EXISTS payment_amount_minor INTEGER");
   await pool.query("ALTER TABLE kitchen_orders ADD COLUMN IF NOT EXISTS payment_currency TEXT");
   await pool.query("ALTER TABLE kitchen_orders ADD COLUMN IF NOT EXISTS exchange_rate_lrd_per_usd NUMERIC(12,4)");
@@ -133,7 +136,7 @@ async function staffAuth(req:StaffRequest,res:Response,next:NextFunction) {
     const payload:any = jwt.verify(token, JWT_SECRET);
     if (payload.type !== "catering_staff" || !Number.isInteger(payload.staffId)) return problem(res,401,"Invalid staff session");
     const account = await storage.getCateringStaffById(payload.staffId);
-    if (!account || !account.isActive || !STAFF_ROLES.includes(account.role)) return problem(res,403,"Staff access denied");
+    if (!account || !account.isActive || (!STAFF_ROLES.includes(account.role) && account.role !== DRIVER_ROLE)) return problem(res,403,"Staff access denied");
     req.staff = {id:account.id,role:account.role};
     next();
   } catch { return problem(res,401,"Sign in to Catering Operations to continue"); }
@@ -388,11 +391,11 @@ router.post("/orders/:id/verify",asyncRoute(async(req,res)=>{
   if(order.payment_method==="mtn" && order.payment_status==="pending") latest=await reconcileMtn(order);
   return res.json({success:true,order:scrubOrder(latest,await eventsFor(order.id))});
 }));
-router.use("/staff/inventory",staffAuth,kitchenInventoryRoutes);
-router.use("/staff/team",staffAuth,kitchenStaffRoutes);
+router.use("/staff/inventory",staffAuth,allow(...STAFF_ROLES),kitchenInventoryRoutes);
+router.use("/staff/team",staffAuth,allow(...STAFF_ROLES),kitchenStaffRoutes);
 router.get("/staff/orders",staffAuth,allow(...MANAGERS,"head_chef","logistics_coordinator","food_safety_supervisor"),asyncRoute(async(req,res)=>{
   await ensureDb();
-  const rows=(await pool.query("SELECT id,customer_name,phone,email,delivery_address,notes,fulfillment,items,subtotal_cents,delivery_fee_cents,total_cents,status,payment_status,payment_method,driver_name,driver_phone,created_at FROM kitchen_orders ORDER BY created_at DESC LIMIT 200")).rows;
+  const rows=(await pool.query("SELECT id,customer_name,phone,email,delivery_address,notes,fulfillment,items,subtotal_cents,delivery_fee_cents,total_cents,status,payment_status,payment_method,driver_staff_id,driver_name,driver_phone,created_at FROM kitchen_orders ORDER BY created_at DESC LIMIT 200")).rows;
   return res.json({success:true,orders:rows,canReviewManual:(req as StaffRequest).staff!.role===MANUAL_REVIEW_ROLE});
 }));
 router.patch("/staff/orders/:id/quote",staffAuth,allow(...MANAGERS),asyncRoute(async(req,res)=>{
@@ -433,7 +436,7 @@ router.patch("/staff/orders/:id/status",staffAuth,asyncRoute(async(req,res)=>{
     await client.query("BEGIN");
     const current=(await client.query("SELECT * FROM kitchen_orders WHERE id=$1 FOR UPDATE",[req.params.id])).rows[0];
     if(!current || nextKitchenStatus(current)!==status || current.payment_status!=="paid") {await client.query("ROLLBACK");return problem(res,409,"Invalid order transition or unverified payment");}
-    if (status==="dispatched" && (!current.driver_name?.trim() || !current.driver_phone?.trim())) {
+    if (status==="dispatched" && !current.driver_staff_id && (!current.driver_name?.trim() || !current.driver_phone?.trim())) {
       await client.query("ROLLBACK");
       return problem(res,409,"Assign a delivery rider before dispatching the order");
     }
@@ -443,13 +446,60 @@ router.patch("/staff/orders/:id/status",staffAuth,asyncRoute(async(req,res)=>{
     return res.json({success:true});
   }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
 }));
+router.get("/staff/drivers",staffAuth,allow(...MANAGERS,"logistics_coordinator"),asyncRoute(async(_req,res)=>{
+  const {rows}=await pool.query(`
+    SELECT id, concat_ws(' ', first_name, last_name) AS name
+    FROM catering_staff WHERE is_active AND role=$1 ORDER BY first_name,last_name,id
+  `, [DRIVER_ROLE]);
+  return res.json({success:true,drivers:rows});
+}));
 router.patch("/staff/orders/:id/driver",staffAuth,allow(...MANAGERS,"logistics_coordinator"),asyncRoute(async(req,res)=>{
   await ensureDb();
-  const body=z.object({name:z.string().trim().min(2).max(100),phone:phoneNumber}).safeParse(req.body);
-  if(!body.success) return problem(res,400,"Enter delivery staff name and phone");
-  const r=await pool.query("UPDATE kitchen_orders SET driver_name=$2,driver_phone=$3,updated_at=NOW() WHERE id=$1 AND fulfillment='delivery' AND payment_status='paid' AND status IN ('ready','dispatched') RETURNING id",[req.params.id,body.data.name,body.data.phone]);
-  if(!r.rowCount) return problem(res,409,"Order must be paid and ready for dispatch");
-  await addEvent(req.params.id,"driver_assigned","Courier assigned",(req as StaffRequest).staff!.id);
+  const body=z.object({driverId:z.number().int().positive()}).strict().safeParse(req.body);
+  if(!body.success) return problem(res,400,"Select a delivery staff account");
+  const result=await pool.query(`
+    WITH assigned AS (
+      UPDATE kitchen_orders AS o
+      SET driver_staff_id=d.id,driver_name=concat_ws(' ',d.first_name,d.last_name),
+          driver_phone=d.phone,updated_at=NOW()
+      FROM catering_staff AS d
+      WHERE o.id=$1 AND d.id=$2 AND d.is_active AND d.role=$4
+        AND o.fulfillment='delivery' AND o.payment_status='paid' AND o.status='ready'
+      RETURNING o.id
+    )
+    INSERT INTO kitchen_order_events(order_id,status,note,staff_id)
+    SELECT id,'driver_assigned','Courier assigned',$3 FROM assigned RETURNING order_id
+  `, [req.params.id,body.data.driverId,(req as StaffRequest).staff!.id,DRIVER_ROLE]);
+  if(!result.rowCount) return problem(res,409,"Select an active driver for a paid delivery that is ready");
+  return res.json({success:true});
+}));
+router.get("/driver/orders",staffAuth,allow(DRIVER_ROLE),asyncRoute(async(req,res)=>{
+  await ensureDb();
+  const {rows}=await pool.query(`
+    SELECT id, customer_name, phone, delivery_address, status
+    FROM kitchen_orders WHERE driver_staff_id=$1 AND fulfillment='delivery'
+      AND payment_status='paid' AND status IN ('ready','dispatched')
+    ORDER BY created_at
+  `,[(req as StaffRequest).staff!.id]);
+  return res.json({success:true,orders:rows});
+}));
+router.patch("/driver/orders/:id/status",staffAuth,allow(DRIVER_ROLE),asyncRoute(async(req,res)=>{
+  await ensureDb();
+  const input=z.object({status:z.enum(["dispatched","delivered"])}).strict().safeParse(req.body);
+  if(!input.success) return problem(res,400,"Select a valid delivery milestone");
+  const {status}=input.data;
+  const previous=status==="dispatched"?"ready":"dispatched";
+  const result=await pool.query(`
+    WITH advanced AS (
+      UPDATE kitchen_orders SET status=$3,updated_at=NOW()
+      WHERE id=$1 AND driver_staff_id=$2 AND status=$4
+        AND fulfillment='delivery' AND payment_status='paid'
+      RETURNING id
+    )
+    INSERT INTO kitchen_order_events(order_id,status,staff_id)
+    SELECT id,$3,$2 FROM advanced RETURNING order_id
+  `,[req.params.id,(req as StaffRequest).staff!.id,status,previous]);
+  if(!result.rowCount) return problem(res,404,"No matching assigned delivery");
   return res.json({success:true});
 }));
 router.get("/staff/orders/:id/manual-payment",staffAuth,allow(MANUAL_REVIEW_ROLE),asyncRoute(async(req,res)=>{

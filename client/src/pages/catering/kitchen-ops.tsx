@@ -8,7 +8,7 @@ import { ChefHat, Truck, RefreshCw, ClipboardCheck, DollarSign, Users, LogOut } 
 type Item={productId:string;name:string;variantId:string;variant:string;quantity:number;unitPriceCents:number|null;sides:string[]};
 type Order={id:string;customer_name:string;phone:string;email:string|null;delivery_address:string|null;notes:string|null;
   fulfillment:string;items:Item[];subtotal_cents:number|null;delivery_fee_cents:number|null;total_cents:number|null;
-  status:string;payment_status:string;payment_method:string|null;driver_name:string|null;driver_phone:string|null;created_at:string};
+  status:string;payment_status:string;payment_method:string|null;driver_staff_id:number|null;driver_name:string|null;driver_phone:string|null;created_at:string};
 const actionLabels: Record<string,string> = {
   accepted: "Accept order", preparing: "Start preparing", ready: "Mark as ready",
   collected: "Confirm customer pickup", dispatched: "Send out for delivery", delivered: "Confirm delivery",
@@ -32,7 +32,8 @@ export default function KitchenOperations(){
   const [busy,setBusy]=useState(false);
   const [fees,setFees]=useState<Record<string,string>>({});
   const [juices,setJuices]=useState<Record<string,string>>({});
-  const [drivers,setDrivers]=useState<Record<string,string>>({});
+  const [drivers,setDrivers]=useState<{id:number;name:string}[]>([]);
+  const [driverChoices,setDriverChoices]=useState<Record<string,string>>({});
   const [tab,setTab]=useState("orders");
   const [canReviewManual,setCanReviewManual]=useState(false);
   const active=orders.find(o=>o.id===selected);
@@ -56,6 +57,14 @@ export default function KitchenOperations(){
     catch(e:any){setMessage(e.message);if(/sign in|401|session|token/i.test(e.message))navigate("/catering/ops/login");}
   }
   useEffect(()=>{reload();const t=setInterval(reload,20000);return()=>clearInterval(t);},[]);
+  useEffect(()=>{
+    if(!active || active.fulfillment!=="delivery" || active.status!=="ready") return;
+    let current=true;
+    secured("/staff/drivers").then(data=>{if(current)setDrivers(data.drivers);})
+      .catch(()=>{if(current)setDrivers([]);});
+    return ()=>{current=false;};
+  },[active?.id,active?.status]);
+
   async function run(path:string,body:any){
     setBusy(true);setMessage("");
     try{await secured(path,{method:"PATCH",body:JSON.stringify(body)});await reload();setMessage("Saved successfully.");}
@@ -154,15 +163,20 @@ export default function KitchenOperations(){
               {active.payment_status==="pending"&&active.payment_method==="mtn"&&<button disabled={busy} className="bg-blue-800 text-white p-3 rounded-lg font-bold" onClick={()=>reconcile(active.id)}>Reconcile MTN payment</button>}
               {nextStatus&&<div className="p-4 border border-green-200 rounded-xl">
                 <h3 className="font-bold mb-3"><ClipboardCheck className="inline" size={18}/> Next operational step</h3>
-                <button disabled={busy || (nextStatus==="dispatched" && (!active.driver_name || !active.driver_phone))} className="bg-orange-600 text-white px-5 py-3 rounded-xl font-extrabold disabled:opacity-40"
+                <button disabled={busy || (nextStatus==="dispatched" && !active.driver_staff_id && (!active.driver_name || !active.driver_phone))} className="bg-orange-600 text-white px-5 py-3 rounded-xl font-extrabold disabled:opacity-40"
                   onClick={()=>run("/staff/orders/"+active.id+"/status",{status:nextStatus})}>{actionLabels[nextStatus]}</button>
               </div>}
               {active.fulfillment==="delivery"&&["ready","dispatched"].includes(active.status)&&<div className="border p-4 rounded-xl space-y-2">
-                <h3 className="font-bold">Assign delivery rider</h3>
+                <h3 className="font-bold">Delivery assignment</h3>
+                {active.driver_name && <p className="text-sm">Assigned to {active.driver_name}</p>}
                 {active.delivery_address && <a className="text-sm font-semibold text-green-800 underline" href={"https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(active.delivery_address)} target="_blank" rel="noreferrer">Open delivery directions</a>}
-                <input className="border rounded-lg p-2 w-full" placeholder="Rider name" value={drivers[active.id+":name"]||active.driver_name||""} onChange={e=>setDrivers(s=>({...s,[active.id+":name"]:e.target.value}))}/>
-                <input className="border rounded-lg p-2 w-full" placeholder="Rider phone" value={drivers[active.id+":phone"]||active.driver_phone||""} onChange={e=>setDrivers(s=>({...s,[active.id+":phone"]:e.target.value}))}/>
-                <button disabled={busy} className="border border-green-800 text-green-800 rounded-lg px-4 py-2" onClick={()=>run("/staff/orders/"+active.id+"/driver",{name:drivers[active.id+":name"]||active.driver_name||"",phone:drivers[active.id+":phone"]||active.driver_phone||""})}>Save rider details</button>
+                {active.status==="ready" && <><label className="block text-sm">Driver
+                  <select className="mt-1 w-full rounded-lg border p-2" value={driverChoices[active.id]??String(active.driver_staff_id??"")} onChange={e=>setDriverChoices(s=>({...s,[active.id]:e.target.value}))}>
+                    <option value="">Select an active delivery driver</option>
+                    {drivers.map(driver=><option key={driver.id} value={driver.id}>{driver.name}</option>)}
+                  </select>
+                </label>
+                <button disabled={busy || !driverChoices[active.id]} className="border border-green-800 text-green-800 rounded-lg px-4 py-2 disabled:opacity-50" onClick={()=>run("/staff/orders/"+active.id+"/driver",{driverId:Number(driverChoices[active.id])})}>Assign driver</button></>}
               </div>}
             </div>}
         </section>
