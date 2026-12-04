@@ -366,17 +366,7 @@ export default function CateringPage() {
       <main className="pb-20">
         
         {/* Standardized Photo Carousel Hero Section */}
-            {/* TOTAG Kitchen, a public-facing food ordering service of Catering & Event Planning */}
-          <div className="rounded-3xl bg-gradient-to-r from-green-900 via-green-800 to-emerald-700 text-white p-6 md:p-9 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
-            <div className="flex items-start gap-4"><div className="rounded-2xl bg-white/10 p-3"><ChefHat className="h-8 w-8 text-orange-300" /></div>
-              <div><p className="uppercase tracking-widest text-orange-300 text-xs font-bold">Now serving — TOTAG Kitchen</p>
-                <h2 className="text-2xl md:text-3xl font-black mt-1">Fresh Meals, Party Trays & Natural Juices</h2>
-                <p className="text-green-100 mt-2 max-w-2xl">Browse our complete menu, request juice and delivery prices, place orders, pay securely when available, and follow the kitchen-to-delivery journey.</p>
-              </div></div>
-            <Link href="/catering/kitchen" className="shrink-0 rounded-xl bg-orange-500 hover:bg-orange-600 px-6 py-3 font-extrabold text-white shadow-lg">Explore TOTAG Kitchen →</Link>
-          </div>
-
-      <section className="mb-10">
+        <section className="mb-10">
           <SubsidiaryHeroCarousel
             badge="TOTAG Subsidiary • Institutional & Event Hospitality"
             titleHighlight="Catering & Events Services"
@@ -394,6 +384,17 @@ export default function CateringPage() {
               { label: "Client Rating", value: "4.9 / 5.0" }
             ]}
           />
+        </section>
+
+        <section className="container mx-auto mb-10 px-4 sm:px-6 lg:px-8" aria-labelledby="kitchen-banner-heading">
+          <div className="rounded-3xl bg-gradient-to-r from-green-900 via-green-800 to-emerald-700 text-white p-6 md:p-9 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
+            <div className="flex items-start gap-4"><div className="rounded-2xl bg-white/10 p-3"><ChefHat className="h-8 w-8 text-orange-300" /></div>
+              <div><p className="uppercase tracking-widest text-orange-300 text-xs font-bold">TOTAG Kitchen</p>
+                <h2 id="kitchen-banner-heading" className="text-2xl md:text-3xl font-black mt-1">Fresh Meals, Party Trays & Natural Juices</h2>
+                <p className="text-green-100 mt-2 max-w-2xl">Browse our complete menu, request juice and delivery prices, place orders, pay securely when available, and follow the kitchen-to-delivery journey.</p>
+              </div></div>
+            <Link href="/catering/kitchen" className="shrink-0 rounded-xl bg-orange-500 hover:bg-orange-600 px-6 py-3 font-extrabold text-white shadow-lg">Explore TOTAG Kitchen →</Link>
+          </div>
         </section>
 
         {/* Standardized Platform Navigation Tabs Bar */}
