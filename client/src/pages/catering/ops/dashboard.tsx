@@ -1,4 +1,4 @@
-import { getApiUrl } from '@/lib/config';
+import { getApiUrl, cateringSessionHeaders } from '@/lib/config';
 import { useState, useEffect } from "react";
 import { CATERING_SERVICES, SERVICE_LINE_ITEMS, PARTICIPANT_RANGES, URGENCY_LEVELS, EVENT_TYPES, getPricingCountFromGuestCount, getUrgencySurcharge } from "@/lib/cateringConfig";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -68,7 +68,7 @@ const STATUS_COLORS: Record<string, string> = {
 
 function getAuthHeaders() {
   const token = localStorage.getItem("catering_token");
-  return { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+  return { "Content-Type": "application/json", ...cateringSessionHeaders(token ?? "") };
 }
 
 async function ensureValidCateringToken(): Promise<string | null> {
@@ -86,7 +86,7 @@ async function cateringFetch(url: string, options?: RequestInit) {
       ...options,
       headers: {
         "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(token ? cateringSessionHeaders(token) : {}),
         ...options?.headers,
       },
     });
@@ -99,7 +99,7 @@ async function cateringFetch(url: string, options?: RequestInit) {
         ...options,
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? cateringSessionHeaders(token) : {}),
           ...options?.headers,
         },
       });
@@ -115,7 +115,7 @@ async function cateringFetch(url: string, options?: RequestInit) {
       ...options,
       headers: {
         "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(token ? cateringSessionHeaders(token) : {}),
         ...options?.headers,
       },
     });
@@ -2201,7 +2201,7 @@ function ResourcePlanBuilder({ request, requests, onSelectRequest, token }: any)
     try {
       const res = await cateringFetch(`/api/catering/requests/${selectedReq.id}/resource-plan`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+        headers: { "Content-Type": "application/json", ...cateringSessionHeaders(token ?? "") },
         body: JSON.stringify({ eventBrief, menuPlan, staffingPlan, equipmentList, serviceTimeline, foodSafetyNotes, additionalNotes }),
       });
       const data = await res.json();

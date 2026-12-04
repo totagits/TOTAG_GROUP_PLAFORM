@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "wouter";
-import { getApiUrl } from "@/lib/config";
+import { getApiUrl, cateringSessionHeaders } from "@/lib/config";
 import { Users, CalendarClock, Timer, ClipboardCheck, RefreshCw, AlertCircle, ShieldCheck } from "lucide-react";
 
 type Staff={id:number;name:string;role:string;email:string;phone:string|null;isActive:boolean};
@@ -35,7 +35,7 @@ export default function KitchenStaffWorkspace(){
   const token=localStorage.getItem("catering_token");
   if(!token)throw new Error("Please sign in to Kitchen Staff first");
   const response=await fetch(getApiUrl("/api/kitchen/staff/team"+path),{
-   ...init,headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json",...init?.headers}
+   ...init,headers:{...cateringSessionHeaders(token),"Content-Type":"application/json",...init?.headers}
   });
   const result=await response.json().catch(()=>({success:false,error:"Invalid server response"}));
   if(!response.ok||!result.success)throw new Error(result.error||"Staff workspace request failed");

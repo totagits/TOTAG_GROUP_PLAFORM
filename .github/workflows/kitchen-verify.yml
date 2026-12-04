@@ -77,3 +77,32 @@ jobs:
           curl --fail --silent --show-error "$origin/api/kitchen/catalog" |
             jq -e '(.products | length) > 0 and .payments.soxaraSandbox == false'
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$origin/api/kitchen/staff/orders")" = 401
+          node --input-type=module <<'JS'
+          import pg from "pg";
+          import jwt from "jsonwebtoken";
+          import assert from "node:assert/strict";
+          const db = new pg.Client({connectionString:process.env.DATABASE_URL});
+          await db.connect();
+          try {
+            await db.query(`CREATE TABLE IF NOT EXISTS public.catering_staff (
+              id serial PRIMARY KEY, username text NOT NULL UNIQUE, password text NOT NULL,
+              email text NOT NULL, first_name text NOT NULL, last_name text NOT NULL, phone text,
+              role text NOT NULL, is_active boolean NOT NULL DEFAULT true,
+              created_at timestamp NOT NULL DEFAULT now())`);
+            const { rows: [staff] } = await db.query(`
+              INSERT INTO catering_staff (username,password,email,first_name,last_name,role)
+              VALUES ('stage-ci','unused','stage-ci@example.invalid','Staging','CI','account_manager')
+              RETURNING id`);
+            const token = jwt.sign({type:"catering_staff",staffId:staff.id},process.env.JWT_SECRET,{expiresIn:60});
+            const api = "http://127.0.0.1:3087/api/kitchen/staff/orders";
+            const proxyHeader = {Authorization:"Basic " + Buffer.from("fixture:proxy").toString("base64")};
+            const rejected = await fetch(api,{headers:proxyHeader});
+            assert.equal(rejected.status,401);
+            const response = await fetch(api,{headers:{...proxyHeader,"X-Catering-Authorization":"Bearer "+token}});
+            assert.equal(response.status,200);
+            assert.equal((await response.json()).success,true);
+            console.log("Staging staff API reads the staff token alongside the proxy Basic auth header.");
+          } finally {
+            await db.end();
+          }
+          JS

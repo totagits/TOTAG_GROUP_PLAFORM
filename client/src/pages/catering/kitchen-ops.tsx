@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { getApiUrl } from "@/lib/config";
+import { getApiUrl, cateringSessionHeaders } from "@/lib/config";
 import { kitchenMoney } from "@shared/kitchenCatalog";
 import { ChefHat, Truck, RefreshCw, ClipboardCheck, DollarSign, Users, LogOut } from "lucide-react";
 
@@ -13,7 +13,7 @@ const titleStyle="font-bold text-green-950 text-2xl";
 async function secured(path:string,init?:RequestInit){
   const token=localStorage.getItem("catering_token");
   if(!token)throw new Error("Sign in through the Catering Operations portal");
-  const res=await fetch(getApiUrl("/api/kitchen"+path),{...init,headers:{"Content-Type":"application/json","Authorization":"Bearer "+token,...init?.headers}});
+  const res=await fetch(getApiUrl("/api/kitchen"+path),{...init,headers:{"Content-Type":"application/json",...cateringSessionHeaders(token),...init?.headers}});
   const data=await res.json().catch(()=>({success:false,error:"Invalid server response"}));
   if(!res.ok||!data.success)throw new Error(data.error||"Operation failed");
   return data;
@@ -181,7 +181,7 @@ function ManualPaymentReview({orderId,onConfirmed}:{orderId:string;onConfirmed:(
     setMessage("");
     try {
       const res=await fetch(getApiUrl("/api/kitchen"+path+"/receipt"),{
-        headers:{Authorization:"Bearer "+localStorage.getItem("catering_token")},
+        headers:cateringSessionHeaders(localStorage.getItem("catering_token") ?? ""),
       });
       if (!res.ok) throw new Error("Receipt download failed.");
       const filename=res.headers.get("Content-Disposition")?.match(/filename="(payment-receipt\.(jpg|png|pdf))"/)?.[1];

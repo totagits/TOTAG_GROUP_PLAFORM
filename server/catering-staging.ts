@@ -27,6 +27,12 @@ app.get("/health/ready", async (_req, res) => {
 app.post("/api/kitchen/payments/soxara/test-webhook",
   express.raw({ type: "application/json", limit: "64kb" }), kitchen.kitchenSoxaraTestWebhook);
 app.use(express.json({ limit: "10mb" }));
+// The staging proxy uses Authorization for Basic auth, separately from staff sessions.
+app.use(["/api/kitchen", "/api/catering"], (req, _res, next) => {
+  const staffAuthorization = req.get("X-Catering-Authorization");
+  if (staffAuthorization !== undefined) req.headers.authorization = staffAuthorization;
+  next();
+});
 app.use("/api/kitchen", kitchen.default);
 app.use("/api/catering", cateringRoutes);
 app.use("/api", (_req, res) => res.sendStatus(404));

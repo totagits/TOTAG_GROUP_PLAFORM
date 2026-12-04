@@ -8,3 +8,12 @@ export function getApiUrl(endpoint: string): string {
  return url.href;
 }
 export const config={apiBaseUrl:getApiBaseUrl(),isDevelopment:import.meta.env.DEV,isProduction:import.meta.env.PROD};
+
+
+// Staging's reverse proxy uses Authorization for browser Basic authentication.
+export function cateringSessionHeaders(token: string): Record<string, string> {
+ const header = import.meta.env.VITE_CATERING_STAGING === 'true'
+   ? 'X-Catering-Authorization'
+   : 'Authorization';
+ return { [header]: 'Bearer ' + token };
+}

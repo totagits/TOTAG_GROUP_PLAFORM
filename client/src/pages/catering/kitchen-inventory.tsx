@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
-import { getApiUrl } from "@/lib/config";
+import { getApiUrl, cateringSessionHeaders } from "@/lib/config";
 import { Boxes, ClipboardCheck, ClipboardList, AlertTriangle, PackagePlus, RefreshCw, ChefHat } from "lucide-react";
 
 type Item={id:string;sku:string;name:string;category:string;unit:string;active:boolean;reorderLevel:number;availableQty:number;quarantinedQty:number;expiringSoonBatches:number;lowStock:boolean};
@@ -43,7 +43,7 @@ export default function KitchenInventory(){
     const token=localStorage.getItem("catering_token");
     if(!token)throw new Error("Sign in to TOTAG Kitchen before accessing inventory");
     const response=await fetch(getApiUrl("/api/kitchen/staff/inventory"+path),{
-      ...init,headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json",...init?.headers}
+      ...init,headers:{...cateringSessionHeaders(token),"Content-Type":"application/json",...init?.headers}
     });
     const data=await response.json().catch(()=>({success:false,error:"Invalid server response"}));
     if(!response.ok||!data.success)throw new Error(data.error||"Inventory request failed");
