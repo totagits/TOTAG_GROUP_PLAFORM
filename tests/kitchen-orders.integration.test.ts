@@ -229,13 +229,13 @@ test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", asyn
       RETURNING id
     `);
     const [driver, otherDriver] = driverRows;
-    const delivery = await request("/orders",post({
+    const driverDelivery = await request("/orders",post({
       customerName:"Synthetic delivery",phone:"231777000000",fulfillment:"delivery",
       address:"Synthetic staging landmark",
       items:[{productId:"fried-rice-tray",variantId:"small",quantity:1}],
     }));
-    assert.equal(delivery.status,201);
-    const deliveryId = delivery.body.id;
+    assert.equal(driverDelivery.status,201);
+    const deliveryId = driverDelivery.body.id;
     // Seed the paid/ready prerequisite. The payment workflow is exercised separately above.
     await pool.query("UPDATE kitchen_orders SET status='ready',payment_status='paid' WHERE id=$1",[deliveryId]);
     storage.getCateringStaffById = async staffId => ({
@@ -257,7 +257,7 @@ test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", asyn
       assert.equal((await request(advance,patch(driver.id,{status:"delivered"}))).status,404);
       assert.equal((await request(advance,patch(driver.id,{status:"dispatched"}))).status,200);
       assert.equal((await request(advance,patch(driver.id,{status:"delivered"}))).status,200);
-      const trackedDelivery=await request("/orders/"+deliveryId+"/track?token="+delivery.body.trackingToken);
+      const trackedDelivery=await request("/orders/"+deliveryId+"/track?token="+driverDelivery.body.trackingToken);
       assert.equal(trackedDelivery.body.order.status,"delivered");
     } finally {
       storage.getCateringStaffById = originalLookup;
