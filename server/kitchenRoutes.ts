@@ -15,6 +15,7 @@ import { createSoxaraTestLink, readSoxaraTestNotification } from "../scripts/sox
 const router = Router();
 const DRIVER_ROLE = "delivery_driver";
 const STAFF_ROLES = ["account_manager","operations_supervisor","head_chef","logistics_coordinator","food_safety_supervisor","inventory_manager","team_lead"];
+const SALES_ROLE = "kitchen_sales";
 const FINANCE_ROLE = "kitchen_finance";
 const MANUAL_REVIEW_ROLES = ["account_manager", FINANCE_ROLE];
 const manualMethods = ["mtn_manual", "orange_manual"] as const;
@@ -137,7 +138,7 @@ async function staffAuth(req:StaffRequest,res:Response,next:NextFunction) {
     const payload:any = jwt.verify(token, JWT_SECRET);
     if (payload.type !== "catering_staff" || !Number.isInteger(payload.staffId)) return problem(res,401,"Invalid staff session");
     const account = await storage.getCateringStaffById(payload.staffId);
-    if (!account || !account.isActive || (!STAFF_ROLES.includes(account.role) && account.role !== DRIVER_ROLE && account.role !== FINANCE_ROLE)) return problem(res,403,"Staff access denied");
+    if (!account || !account.isActive || (!STAFF_ROLES.includes(account.role) && account.role !== DRIVER_ROLE && account.role !== FINANCE_ROLE && account.role !== SALES_ROLE)) return problem(res,403,"Staff access denied");
     req.staff = {id:account.id,role:account.role};
     next();
   } catch { return problem(res,401,"Sign in to Catering Operations to continue"); }
@@ -399,7 +400,18 @@ router.get("/staff/orders",staffAuth,allow(...MANAGERS,"head_chef","logistics_co
   const rows=(await pool.query("SELECT id,customer_name,phone,email,delivery_address,notes,fulfillment,items,subtotal_cents,delivery_fee_cents,total_cents,status,payment_status,payment_method,driver_staff_id,driver_name,driver_phone,created_at FROM kitchen_orders ORDER BY created_at DESC LIMIT 200")).rows;
   return res.json({success:true,orders:rows,canReviewManual:MANUAL_REVIEW_ROLES.includes((req as StaffRequest).staff!.role)});
 }));
-router.patch("/staff/orders/:id/quote",staffAuth,allow(...MANAGERS),asyncRoute(async(req,res)=>{
+router.get("/staff/sales-quotes",staffAuth,allow(SALES_ROLE),asyncRoute(async(_req,res)=>{
+  await ensureDb();
+  const {rows}=await pool.query(`
+    SELECT id,customer_name,phone,email,delivery_address,notes,fulfillment,items,
+      subtotal_cents,delivery_fee_cents,total_cents,status,payment_status,created_at
+    FROM kitchen_orders WHERE status IN ('awaiting_quote','awaiting_payment')
+    ORDER BY CASE WHEN status='awaiting_quote' THEN 0 ELSE 1 END, created_at DESC LIMIT 200
+  `);
+  res.set("Cache-Control","no-store");
+  return res.json({success:true,orders:rows,canReviewManual:false});
+}));
+router.patch("/staff/orders/:id/quote",staffAuth,allow(...MANAGERS,SALES_ROLE),asyncRoute(async(req,res)=>{
   await ensureDb();
   const input=z.object({deliveryFeeCents:z.number().int().nonnegative().max(200000).optional(),
     juicePrices:z.record(z.number().int().min(1).max(100000)).optional()}).safeParse(req.body);
@@ -422,6 +434,7 @@ router.patch("/staff/orders/:id/quote",staffAuth,allow(...MANAGERS),asyncRoute(a
     await client.query("INSERT INTO kitchen_order_events(order_id,status,note,staff_id) VALUES ($1,$2,$3,$4)",
       [row.id,status,ready?"Final price and delivery fee confirmed":"Quote partially updated",(req as StaffRequest).staff!.id]);
     await client.query("COMMIT");
+    if ((req as StaffRequest).staff!.role===SALES_ROLE) return res.json({success:true});
     return res.json({success:true,order:await loadOrder(row.id)});
   } catch(e){await client.query("ROLLBACK");throw e;} finally {client.release();}
 }));

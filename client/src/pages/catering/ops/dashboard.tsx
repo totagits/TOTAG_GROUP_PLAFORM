@@ -33,6 +33,7 @@ const ROLE_LABELS: Record<string, string> = {
   logistics_coordinator: "Logistics & Transport Coordinator",
   delivery_driver: "Delivery Driver",
   kitchen_finance: "Kitchen Finance Reviewer",
+  kitchen_sales: "Kitchen Sales",
   inventory_manager: "Inventory Manager",
 };
 
@@ -6055,6 +6056,7 @@ function StaffDirectory({ staff, onRefresh }: { staff: any[]; onRefresh?: () => 
                   <SelectItem value="logistics_coordinator">Logistics Coordinator (Fleet & Venue Setup)</SelectItem>
                   <SelectItem value="delivery_driver">Delivery Driver</SelectItem>
                   <SelectItem value="kitchen_finance">Kitchen Finance Reviewer</SelectItem>
+                  <SelectItem value="kitchen_sales">Kitchen Sales</SelectItem>
                   <SelectItem value="inventory_manager">Inventory Manager</SelectItem>
                 </SelectContent>
               </Select>
@@ -6107,6 +6109,7 @@ function StaffDirectory({ staff, onRefresh }: { staff: any[]; onRefresh?: () => 
                   <SelectItem value="logistics_coordinator">Logistics Coordinator (Fleet & Venue Setup)</SelectItem>
                   <SelectItem value="delivery_driver">Delivery Driver</SelectItem>
                   <SelectItem value="kitchen_finance">Kitchen Finance Reviewer</SelectItem>
+                  <SelectItem value="kitchen_sales">Kitchen Sales</SelectItem>
                   <SelectItem value="inventory_manager">Inventory Manager</SelectItem>
                 </SelectContent>
               </Select>
