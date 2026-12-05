@@ -74,7 +74,7 @@ async function ensureCateringInvoicesTable() {
 
 ensureCateringInvoicesTable();
 
-import { Router, Request, Response } from "express";
+import { Router, Request, Response, type NextFunction } from "express";
 import { storage } from "./storage";
 import bcrypt from "bcrypt";
 import { insertCateringRequestSchema, insertCateringEventSchema, insertCateringTaskSchema, insertCateringIncidentSchema } from "@shared/schema";
@@ -320,7 +320,15 @@ function buildQuotationEmailHtml(quotation: any, requestData?: any): string {
 
 const router = Router();
 const JWT_SECRET = getRuntimeConfig().JWT_SECRET;
-const authenticateCateringStaff = createCateringAuthenticator(JWT_SECRET);
+const authenticateCateringIdentity = createCateringAuthenticator(JWT_SECRET);
+const authenticateCateringStaff = (req: CateringAuthRequest, res: Response, next: NextFunction) =>
+  authenticateCateringIdentity(req, res, () => {
+    storage.getCateringStaffById(req.staffUser!.id).then(account => {
+      if (!account?.isActive || account.role === "delivery_driver" || account.role !== req.staffUser!.role)
+        return res.status(403).json({success:false,error:"Catering workspace access denied"});
+      next();
+    }).catch(next);
+  });
 
 
 
@@ -479,7 +487,7 @@ router.post("/auth/login", async (req: Request, res: Response) => {
 });
 
 // ===== AUTH: Change password =====
-router.post("/auth/change-password", authenticateCateringStaff, async (req: CateringAuthRequest, res: Response) => {
+router.post("/auth/change-password", authenticateCateringIdentity, async (req: CateringAuthRequest, res: Response) => {
   try {
     const { currentPassword, newPassword } = req.body;
     if (!currentPassword || !newPassword) {
@@ -489,7 +497,7 @@ router.post("/auth/change-password", authenticateCateringStaff, async (req: Cate
       return res.status(400).json({ success: false, error: "New password must be at least 8 characters" });
     }
     const staff = await storage.getCateringStaffById(req.staffUser!.id);
-    if (!staff) return res.status(404).json({ success: false, error: "Staff not found" });
+    if (!staff?.isActive) return res.status(404).json({ success: false, error: "Staff not found" });
     const valid = await bcrypt.compare(currentPassword, staff.password);
     if (!valid) {
       return res.status(401).json({ success: false, error: "Current password is incorrect" });
@@ -869,6 +877,7 @@ router.post("/staff", authenticateCateringStaff, requireCateringRole("account_ma
       food_safety_supervisor: "Food Safety & Quality Supervisor",
       team_lead: "Service Team Lead",
       logistics_coordinator: "Logistics & Transport Coordinator",
+      delivery_driver: "Delivery Driver",
     };
 
     const roleTitle = roleLabels[role] || role;

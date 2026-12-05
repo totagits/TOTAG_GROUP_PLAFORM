@@ -143,8 +143,8 @@ export default function KitchenPage(){
   }
   return <div className="min-h-screen bg-[#fffaf0] text-slate-900 pt-20 sm:pt-24 lg:pt-28"><Header/>
     <section className="relative bg-gradient-to-r from-green-950 via-green-800 to-green-700 text-white py-12 px-5">
-      <div className="max-w-6xl mx-auto grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
-        <div className="flex w-full min-w-0 items-center gap-3 sm:gap-5 md:w-auto">
+      <div className="max-w-6xl mx-auto grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
+        <div className="flex w-full min-w-0 items-center gap-3 sm:gap-5 lg:col-span-2">
           {/* Keep the chef hat in normal layout so it remains visible and never overlaps the heading. */}
           <div aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-amber-200/30 bg-white/10 text-amber-50 shadow-sm sm:h-20 sm:w-20">
             <ChefHat className="h-9 w-9 sm:h-12 sm:w-12" strokeWidth={1.6} />
@@ -155,13 +155,13 @@ export default function KitchenPage(){
             <p className="max-w-xl text-green-50">Order freshly prepared meals, party trays and natural juices. Arrange pickup or request a delivery quote.</p>
           </div>
         </div>
-        <div className="flex flex-col gap-3">
+        <div className={`flex w-full flex-col gap-3 ${photosReady ? "lg:col-start-2 lg:row-start-2 lg:self-center" : "lg:col-span-2 lg:max-w-xl"}`}>
           <button type="button" onClick={goToCheckout} className="inline-flex items-center justify-center gap-2 rounded-full bg-orange-500 px-5 py-3 font-extrabold text-white shadow-md transition hover:bg-orange-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"><ShoppingBag size={18}/> Order now</button>
           <Link href="/catering/kitchen/track" className="rounded-full bg-white text-green-900 px-5 py-3 font-bold inline-flex justify-center gap-2"><Search size={18}/> Track an order</Link>
           <Link href="/catering/kitchen/login" className="rounded-full border border-white/50 px-5 py-3 text-center text-white">Kitchen staff workspace</Link>
           <a href="https://wa.me/231777511391" className="text-center text-sm font-semibold text-green-50 hover:underline">WhatsApp orders: +231 777 511 391</a>
         </div>
-        {photosReady && <div className="grid w-full grid-cols-2 gap-3 rounded-[2rem] border border-white/15 bg-white/10 p-3 shadow-2xl backdrop-blur-sm" aria-label="TOTAG Kitchen food and fresh-juice photo showcase">
+        {photosReady && <div className="grid w-full grid-cols-2 gap-3 rounded-[2rem] border border-white/15 bg-white/10 p-3 shadow-2xl backdrop-blur-sm lg:col-start-1 lg:row-start-2" aria-label="TOTAG Kitchen food and fresh-juice photo showcase">
           {([["snail","Savory snail"],["grill-chicken","Grilled chicken"],["juice-orange","Branded fresh orange juice"],["juice-tropical-fusion","Branded tropical fusion"]] as const).map(([id,label])=>{
             const position=KITCHEN_PHOTO_POSITIONS[id];
             return <div key={id} className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-amber-50">
