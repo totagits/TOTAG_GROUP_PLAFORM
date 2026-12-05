@@ -14,7 +14,7 @@ const actionLabels: Record<string,string> = {
   collected: "Confirm customer pickup", dispatched: "Send out for delivery", delivered: "Confirm delivery",
 };
 const titleStyle="font-bold text-green-950 text-2xl";
-async function secured(path:string,init?:RequestInit){
+export async function secured(path:string,init?:RequestInit){
   const token=localStorage.getItem("catering_token");
   if(!token)throw new Error("Sign in through the Catering Operations portal");
   const res=await fetch(getApiUrl("/api/kitchen"+path),{...init,headers:{"Content-Type":"application/json",...cateringSessionHeaders(token),...init?.headers}});
@@ -186,7 +186,7 @@ export default function KitchenOperations(){
   </div>;
 }
 
-function ManualPaymentReview({orderId,onConfirmed}:{orderId:string;onConfirmed:()=>Promise<void>}) {
+export function ManualPaymentReview({orderId,onConfirmed}:{orderId:string;onConfirmed:()=>Promise<void>}) {
   const [payment,setPayment]=useState<{merchant_number:string;merchant_name:string;sender_number:string|null;
     submitted_reference:string|null;payment_amount_minor:number}|null>(null);
   const [reference,setReference]=useState("");
