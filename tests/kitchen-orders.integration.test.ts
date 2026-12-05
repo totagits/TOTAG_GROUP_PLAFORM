@@ -97,7 +97,7 @@ test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", asyn
     const jwtSecret = process.env.JWT_SECRET!;
     const originalLookup = storage.getCateringStaffById;
     storage.getCateringStaffById = async staffId => ({
-      id:staffId, isActive:true, role:staffId===1?"account_manager":"head_chef",
+      id:staffId, isActive:true, role:staffId===1?"account_manager":staffId===3?"kitchen_finance":"head_chef",
     }) as Awaited<ReturnType<typeof originalLookup>>;
     process.env.KITCHEN_MANUAL_MTN_NUMBER="231770000001";
     process.env.KITCHEN_MANUAL_MTN_NAME="Synthetic Kitchen merchant";
@@ -128,6 +128,15 @@ test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", asyn
       assert.equal(pending.body.order.manualPayment.submitted,true);
       assert.equal(pending.body.order.paymentStatus,"pending");
       assert.equal((await request(review(id),{headers:staff(2)})).status,403);
+      assert.equal((await request("/staff/manual-payments",{headers:staff(2)})).status,403);
+      const queue = await request("/staff/manual-payments",{headers:staff(3)});
+      assert.equal(queue.status,200);
+      assert.deepEqual(queue.body.payments.map((payment:{id:string})=>payment.id),[id]);
+      assert.equal((await request("/staff/orders",{headers:staff(3)})).status,403);
+      assert.equal((await request("/staff/team/shifts",{headers:staff(3)})).status,403);
+      assert.equal((await request("/staff/orders/"+id+"/quote",{method:"PATCH",body:"{}",headers:staff(3)})).status,403);
+      assert.equal((await request(review(id),{headers:staff(3)})).status,200);
+
       assert.equal((await confirmPayment(id,7000,2)).status,403);
       assert.equal((await request("/staff/orders/"+id+"/status",{
         method:"PATCH",body:JSON.stringify({status:"accepted"}),headers:staff(1),
@@ -146,17 +155,17 @@ test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", asyn
       const secondId=juice.body.id;
       assert.equal((await start(secondId,juice.body.trackingToken)).status,201);
       assert.equal((await submit(secondId,juice.body.trackingToken,"DEMO-TRANSFER-01")).status,201);
-      const results = await Promise.all([confirmPayment(id,7000,1),confirmPayment(secondId,500,1)]);
+      const results = await Promise.all([confirmPayment(id,7000,3),confirmPayment(secondId,500,3)]);
       assert.deepEqual(results.map(result=>result.status).sort(),[200,409]);
       const winner=results[0].status===200?id:secondId;
       const loser=winner===id?secondId:id;
       assert.equal((await pool.query("SELECT payment_status FROM kitchen_orders WHERE id=$1",[loser])).rows[0].payment_status,"pending");
-      assert.equal((await pool.query("SELECT count(*)::int AS count FROM kitchen_order_events WHERE order_id=$1 AND status='paid' AND staff_id=1",[winner])).rows[0].count,1);
+      assert.equal((await pool.query("SELECT count(*)::int AS count FROM kitchen_order_events WHERE order_id=$1 AND status='paid' AND staff_id=3",[winner])).rows[0].count,1);
       assert.equal((await confirmPayment(winner,winner===id?7000:500,1)).status,409);
       assert.equal((await request("/staff/orders/"+winner+"/status",{
         method:"PATCH",body:JSON.stringify({status:"accepted"}),headers:staff(1),
       })).status,200);
-      const attachment = await fetch(base+review(winner)+"/receipt",{headers:staff(1)});
+      const attachment = await fetch(base+review(winner)+"/receipt",{headers:staff(3)});
       assert.equal(attachment.status,200);
       assert.match(attachment.headers.get("content-disposition") ?? "",/^attachment/);
       assert.equal(Buffer.from(await attachment.arrayBuffer()).toString("base64"),receipt);

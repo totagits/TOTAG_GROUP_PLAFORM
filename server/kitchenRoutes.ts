@@ -15,7 +15,8 @@ import { createSoxaraTestLink, readSoxaraTestNotification } from "../scripts/sox
 const router = Router();
 const DRIVER_ROLE = "delivery_driver";
 const STAFF_ROLES = ["account_manager","operations_supervisor","head_chef","logistics_coordinator","food_safety_supervisor","inventory_manager","team_lead"];
-const MANUAL_REVIEW_ROLE = "account_manager";
+const FINANCE_ROLE = "kitchen_finance";
+const MANUAL_REVIEW_ROLES = ["account_manager", FINANCE_ROLE];
 const manualMethods = ["mtn_manual", "orange_manual"] as const;
 const manualMethod = z.enum(manualMethods);
 const phoneNumber = z.string().trim().regex(/^\+?[0-9]{8,16}$/);
@@ -136,7 +137,7 @@ async function staffAuth(req:StaffRequest,res:Response,next:NextFunction) {
     const payload:any = jwt.verify(token, JWT_SECRET);
     if (payload.type !== "catering_staff" || !Number.isInteger(payload.staffId)) return problem(res,401,"Invalid staff session");
     const account = await storage.getCateringStaffById(payload.staffId);
-    if (!account || !account.isActive || (!STAFF_ROLES.includes(account.role) && account.role !== DRIVER_ROLE)) return problem(res,403,"Staff access denied");
+    if (!account || !account.isActive || (!STAFF_ROLES.includes(account.role) && account.role !== DRIVER_ROLE && account.role !== FINANCE_ROLE)) return problem(res,403,"Staff access denied");
     req.staff = {id:account.id,role:account.role};
     next();
   } catch { return problem(res,401,"Sign in to Catering Operations to continue"); }
@@ -396,7 +397,7 @@ router.use("/staff/team",staffAuth,allow(...STAFF_ROLES),kitchenStaffRoutes);
 router.get("/staff/orders",staffAuth,allow(...MANAGERS,"head_chef","logistics_coordinator","food_safety_supervisor"),asyncRoute(async(req,res)=>{
   await ensureDb();
   const rows=(await pool.query("SELECT id,customer_name,phone,email,delivery_address,notes,fulfillment,items,subtotal_cents,delivery_fee_cents,total_cents,status,payment_status,payment_method,driver_staff_id,driver_name,driver_phone,created_at FROM kitchen_orders ORDER BY created_at DESC LIMIT 200")).rows;
-  return res.json({success:true,orders:rows,canReviewManual:(req as StaffRequest).staff!.role===MANUAL_REVIEW_ROLE});
+  return res.json({success:true,orders:rows,canReviewManual:MANUAL_REVIEW_ROLES.includes((req as StaffRequest).staff!.role)});
 }));
 router.patch("/staff/orders/:id/quote",staffAuth,allow(...MANAGERS),asyncRoute(async(req,res)=>{
   await ensureDb();
@@ -502,7 +503,19 @@ router.patch("/driver/orders/:id/status",staffAuth,allow(DRIVER_ROLE),asyncRoute
   if(!result.rowCount) return problem(res,404,"No matching assigned delivery");
   return res.json({success:true});
 }));
-router.get("/staff/orders/:id/manual-payment",staffAuth,allow(MANUAL_REVIEW_ROLE),asyncRoute(async(req,res)=>{
+router.get("/staff/manual-payments",staffAuth,allow(...MANUAL_REVIEW_ROLES),asyncRoute(async(_req,res)=>{
+  await ensureDb();
+  const {rows}=await pool.query(`
+    SELECT o.id,m.method,o.payment_amount_minor,o.payment_currency
+    FROM kitchen_manual_payments m JOIN kitchen_orders o ON o.id=m.order_id
+    WHERE m.confirmed_at IS NULL AND m.submitted_reference IS NOT NULL AND m.receipt IS NOT NULL
+      AND o.payment_method=m.method AND o.payment_status='pending' AND o.status='awaiting_payment'
+    ORDER BY o.updated_at ASC LIMIT 200
+  `);
+  res.set("Cache-Control","no-store");
+  return res.json({success:true,payments:rows});
+}));
+router.get("/staff/orders/:id/manual-payment",staffAuth,allow(...MANUAL_REVIEW_ROLES),asyncRoute(async(req,res)=>{
   await ensureDb();
   const row = (await pool.query(`
     SELECT m.method,m.merchant_number,m.merchant_name,m.sender_number,m.submitted_reference,
@@ -513,7 +526,7 @@ router.get("/staff/orders/:id/manual-payment",staffAuth,allow(MANUAL_REVIEW_ROLE
   res.set("Cache-Control","no-store");
   return res.json({success:true,payment:row});
 }));
-router.get("/staff/orders/:id/manual-payment/receipt",staffAuth,allow(MANUAL_REVIEW_ROLE),asyncRoute(async(req,res)=>{
+router.get("/staff/orders/:id/manual-payment/receipt",staffAuth,allow(...MANUAL_REVIEW_ROLES),asyncRoute(async(req,res)=>{
   await ensureDb();
   const row = (await pool.query("SELECT receipt,receipt_type FROM kitchen_manual_payments WHERE order_id=$1",[req.params.id])).rows[0];
   if (!row?.receipt) return problem(res,404,"Receipt not found");
@@ -525,7 +538,7 @@ router.get("/staff/orders/:id/manual-payment/receipt",staffAuth,allow(MANUAL_REV
     "X-Content-Type-Options":"nosniff",
   }).send(row.receipt);
 }));
-router.post("/staff/orders/:id/manual-payment/confirm",staffAuth,allow(MANUAL_REVIEW_ROLE),asyncRoute(async(req,res)=>{
+router.post("/staff/orders/:id/manual-payment/confirm",staffAuth,allow(...MANUAL_REVIEW_ROLES),asyncRoute(async(req,res)=>{
   await ensureDb();
   const input = z.object({
     reference:transactionReference, amountMinor:z.number().int().positive().max(2147483647),

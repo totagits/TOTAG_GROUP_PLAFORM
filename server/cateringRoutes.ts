@@ -324,7 +324,7 @@ const authenticateCateringIdentity = createCateringAuthenticator(JWT_SECRET);
 const authenticateCateringStaff = (req: CateringAuthRequest, res: Response, next: NextFunction) =>
   authenticateCateringIdentity(req, res, () => {
     storage.getCateringStaffById(req.staffUser!.id).then(account => {
-      if (!account?.isActive || account.role === "delivery_driver" || account.role !== req.staffUser!.role)
+      if (!account?.isActive || ["delivery_driver","kitchen_finance"].includes(account.role) || account.role !== req.staffUser!.role)
         return res.status(403).json({success:false,error:"Catering workspace access denied"});
       next();
     }).catch(next);
@@ -878,6 +878,8 @@ router.post("/staff", authenticateCateringStaff, requireCateringRole("account_ma
       team_lead: "Service Team Lead",
       logistics_coordinator: "Logistics & Transport Coordinator",
       delivery_driver: "Delivery Driver",
+      kitchen_finance: "Kitchen Finance Reviewer",
+      inventory_manager: "Inventory Manager",
     };
 
     const roleTitle = roleLabels[role] || role;
