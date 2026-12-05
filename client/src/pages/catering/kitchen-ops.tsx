@@ -1,5 +1,5 @@
 import { kitchenDisplayStatus, kitchenStatusLabel, nextKitchenStatus } from "@shared/kitchenFulfillment";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { getApiUrl, cateringSessionHeaders } from "@/lib/config";
 import { kitchenMoney } from "@shared/kitchenCatalog";
@@ -23,18 +23,31 @@ export async function secured(path:string,init?:RequestInit){
   return data;
 }
 function USD(v:number|null){return v===null?"Quote pending":kitchenMoney(v);}
-export default function KitchenOperations(){
+export function KitchenSales(){
+  return <KitchenOperations quotesOnly />;
+}
+
+export function KitchenDispatch(){
+  return <KitchenOperations dispatchOnly />;
+}
+
+export default function KitchenOperations({quotesOnly=false,dispatchOnly=false}:{quotesOnly?:boolean;dispatchOnly?:boolean}={}){
+  const operations = !quotesOnly && !dispatchOnly;
   const [,navigate]=useLocation();
   const [orders,setOrders]=useState<Order[]>([]);
   const [selected,setSelected]=useState<string|null>(null);
   const [filter,setFilter]=useState("all");
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
+  const [staff,setStaff]=useState<{name:string;title:string}|null>(null);
+  const [refreshing,setRefreshing]=useState(false);
+  const [refreshedAt,setRefreshedAt]=useState<Date|null>(null);
+  const requestVersion=useRef(0);
   const [fees,setFees]=useState<Record<string,string>>({});
   const [juices,setJuices]=useState<Record<string,string>>({});
   const [drivers,setDrivers]=useState<{id:number;name:string}[]>([]);
   const [driverChoices,setDriverChoices]=useState<Record<string,string>>({});
-  const [tab,setTab]=useState("orders");
+  const [tab,setTab]=useState(dispatchOnly?"delivery":quotesOnly?"payments":"orders");
   const [canReviewManual,setCanReviewManual]=useState(false);
   const active=orders.find(o=>o.id===selected);
   const nextStatus=active && active.payment_status==="paid" ? nextKitchenStatus(active) : undefined;
@@ -52,18 +65,38 @@ export default function KitchenOperations(){
     dispatch:orders.filter(o=>o.fulfillment==="delivery" && ["ready","dispatched"].includes(o.status)).length,
     fulfilled:orders.filter(o=>["collected","delivered"].includes(kitchenDisplayStatus(o))).length
   }),[orders]);
-  async function reload(){
-    try{const data=await secured("/staff/orders");setOrders(data.orders);setCanReviewManual(data.canReviewManual === true);setMessage("");}
-    catch(e:any){setMessage(e.message);if(/sign in|401|session|token/i.test(e.message))navigate("/catering/ops/login");}
+  async function reload(manual=false){
+    const version=++requestVersion.current;
+    if(manual){
+      setRefreshing(true);
+      setRefreshedAt(null);
+      setMessage("");
+    }
+    try{
+      const data=await secured(dispatchOnly?"/staff/dispatch-orders":quotesOnly?"/staff/sales-quotes":"/staff/orders",{cache:"no-store"});
+      if(version!==requestVersion.current)return;
+      setOrders(data.orders);
+      setStaff(data.staff ?? null);
+      setCanReviewManual(data.canReviewManual === true);
+      setMessage("");
+      if(dispatchOnly || manual)setRefreshedAt(new Date());
+    }catch(e:any){
+      if(version!==requestVersion.current)return;
+      setStaff(null);
+      setMessage(e.message);
+      if(/sign in|401|session|token/i.test(e.message))navigate(dispatchOnly?"/catering/kitchen/login":"/catering/ops/login");
+    }finally{
+      if(manual)setRefreshing(false);
+    }
   }
   useEffect(()=>{reload();const t=setInterval(reload,20000);return()=>clearInterval(t);},[]);
   useEffect(()=>{
-    if(!active || active.fulfillment!=="delivery" || active.status!=="ready") return;
+    if(quotesOnly || !active || active.fulfillment!=="delivery" || active.status!=="ready") return;
     let current=true;
     secured("/staff/drivers").then(data=>{if(current)setDrivers(data.drivers);})
       .catch(()=>{if(current)setDrivers([]);});
     return ()=>{current=false;};
-  },[active?.id,active?.status]);
+  },[active?.id,active?.status,quotesOnly,refreshedAt]);
 
   async function run(path:string,body:any){
     setBusy(true);setMessage("");
@@ -89,14 +122,19 @@ export default function KitchenOperations(){
     <header className="bg-green-950 text-white px-5 py-5">
       <div className="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-3"><div className="flex items-center gap-3">
         <img src="/images/totag-logo.png" className="h-14 w-14 object-contain bg-white rounded-lg" alt="TOTAG logo"/>
-        <div><h1 className="text-2xl font-extrabold">TOTAG Kitchen Operations</h1><p className="text-xs text-green-200">Integrated with TOTAG Catering & Event Planning</p></div></div>
-        <div className="flex flex-wrap gap-2"><Link className="px-3 py-2 bg-white/10 rounded-lg" href="/catering/kitchen/inventory">Kitchen Inventory</Link><Link className="px-3 py-2 bg-white/10 rounded-lg" href="/catering/kitchen/staff">Staff Rosters & HR</Link><Link className="px-3 py-2 bg-white/10 rounded-lg" href="/catering/ops/dashboard">Catering ERP</Link>
-          <button onClick={reload} className="px-3 py-2 bg-white/10 rounded-lg"><RefreshCw className="inline mr-1" size={16}/> Refresh</button>
+        <div><h1 className="text-2xl font-extrabold">{dispatchOnly?"Kitchen Dispatch":quotesOnly?"Kitchen Sales":"TOTAG Kitchen Operations"}</h1><p className="text-xs text-green-200">Integrated with TOTAG Catering & Event Planning</p></div></div>
+        <div className="flex flex-wrap gap-2">{operations&&<><Link className="px-3 py-2 bg-white/10 rounded-lg" href="/catering/kitchen/inventory">Kitchen Inventory</Link><Link className="px-3 py-2 bg-white/10 rounded-lg" href="/catering/kitchen/staff">Staff Rosters & HR</Link><Link className="px-3 py-2 bg-white/10 rounded-lg" href="/catering/ops/dashboard">Catering ERP</Link></>}
+          {staff && <div className="px-2 text-sm"><p className="font-semibold">{staff.name}</p><p className="text-green-200">{staff.title}</p></div>}
+          <button type="button" onClick={()=>void reload(true)} disabled={refreshing || busy} className="px-3 py-2 bg-white/10 rounded-lg disabled:opacity-60">
+            <RefreshCw className={refreshing?"inline mr-1 animate-spin":"inline mr-1"} size={16} aria-hidden="true"/> {refreshing?"Refreshing…":"Refresh"}
+          </button>
           <button onClick={logout} className="px-3 py-2 bg-orange-600 rounded-lg"><LogOut className="inline mr-1" size={16}/> Logout</button></div>
       </div>
     </header>
     <main className="max-w-7xl mx-auto p-4 md:p-7">
+      {(refreshing || refreshedAt) && <p role="status" className="mb-3 text-sm text-gray-600">{refreshing?"Refreshing orders…":`Orders last refreshed at ${refreshedAt?.toLocaleTimeString()}`}</p>}
       {message&&<p role="status" className="mb-5 rounded-xl bg-yellow-100 text-yellow-950 p-3">{message}</p>}
+      {operations&&<>
       <section aria-label="Order-to-delivery process" className="mb-6 rounded-2xl border border-green-200 bg-white p-4 shadow-sm">
         <h2 className="font-bold text-green-950">Kitchen operations workflow</h2>
         <ol className="mt-3 grid gap-2 text-sm md:grid-cols-5">
@@ -109,7 +147,7 @@ export default function KitchenOperations(){
           <div key={name} className="p-4 bg-white rounded-xl border shadow-sm"><p className="text-xs font-bold text-gray-500">{name}</p><strong className="text-2xl text-green-900">{value}</strong></div>)}
       </section>
       <div className="flex gap-2 mb-5 flex-wrap">{[["orders","All Orders"],["payments","Quotes & Payments"],["kitchen","Kitchen Queue"],["delivery","Delivery Desk"],["reports","Sales Summary"]].map(([id,name])=>
-        <button key={id} className={"rounded-full px-4 py-2 text-sm font-bold "+(tab===id?"bg-green-800 text-white":"bg-white border")} onClick={()=>setTab(id)}>{name}</button>)}</div>
+        <button key={id} className={"rounded-full px-4 py-2 text-sm font-bold "+(tab===id?"bg-green-800 text-white":"bg-white border")} onClick={()=>setTab(id)}>{name}</button>)}</div></>}
       {tab==="reports"?<section className="bg-white border rounded-2xl p-6 space-y-4"><h2 className={titleStyle}>Kitchen sales overview</h2>
         <p>Paid orders: <strong>{orders.filter(o=>o.payment_status==="paid").length}</strong></p>
         <p>Verified order value: <strong>{kitchenMoney(gross)}</strong></p>
@@ -118,7 +156,7 @@ export default function KitchenOperations(){
       </section>:
       <div className="grid lg:grid-cols-[340px_1fr] gap-5">
         <aside className="bg-white rounded-2xl border shadow-sm p-3 max-h-[80vh] overflow-y-auto">
-          <div className="flex justify-between items-center p-2"><h2 className="font-extrabold">Orders ({visible.length})</h2>
+          <div className="flex justify-between items-center p-2"><h2 className="font-extrabold">{quotesOnly?"Quotes":"Orders"} ({visible.length})</h2>
             {tab==="orders"&&<select className="text-sm border rounded p-1" value={filter} onChange={e=>setFilter(e.target.value)}>
               {["all","awaiting_quote","awaiting_payment","paid","accepted","preparing","ready","collected","dispatched","delivered"].map(s=><option key={s} value={s}>{s.replace("_"," ")}</option>)}
             </select>}</div>
@@ -147,7 +185,7 @@ export default function KitchenOperations(){
                 <div>Delivery <strong className="block">{USD(active.delivery_fee_cents)}</strong></div>
                 <div>Total <strong className="block text-lg">{USD(active.total_cents)}</strong></div></div>
               {active.status==="awaiting_quote"&&<div className="p-4 rounded-xl border border-orange-200 space-y-3">
-                <h3 className="font-bold text-green-900">Manager: finalize order quotation</h3>
+                <h3 className="font-bold text-green-900">Finalize order quotation</h3>
                 {active.items.filter(i=>i.unitPriceCents===null).map((item,i)=>{
                   const key=item.productId+":"+item.variantId;return <label className="block text-sm" key={i}>{item.name} · {item.variant} (USD per unit)
                     <input type="number" min=".01" step=".01" value={juices[key]||""} onChange={e=>setJuices(s=>({...s,[key]:e.target.value}))} className="block w-full border rounded-lg p-2 mt-1" placeholder="Enter approved juice price"/></label>;
@@ -160,13 +198,13 @@ export default function KitchenOperations(){
               {active.status==="awaiting_payment"&&<p className="text-sm border border-orange-200 bg-orange-50 p-3 rounded-lg">Awaiting real payment. Do not prepare or dispatch until the merchant account or payment provider confirms receipt of funds.</p>}
               {canReviewManual && active.payment_status==="pending" && ["mtn_manual","orange_manual"].includes(active.payment_method ?? "") &&
                 <ManualPaymentReview key={active.id} orderId={active.id} onConfirmed={reload}/>}
-              {active.payment_status==="pending"&&active.payment_method==="mtn"&&<button disabled={busy} className="bg-blue-800 text-white p-3 rounded-lg font-bold" onClick={()=>reconcile(active.id)}>Reconcile MTN payment</button>}
-              {nextStatus&&<div className="p-4 border border-green-200 rounded-xl">
+              {operations&&active.payment_status==="pending"&&active.payment_method==="mtn"&&<button disabled={busy} className="bg-blue-800 text-white p-3 rounded-lg font-bold" onClick={()=>reconcile(active.id)}>Reconcile MTN payment</button>}
+              {operations&&nextStatus&&<div className="p-4 border border-green-200 rounded-xl">
                 <h3 className="font-bold mb-3"><ClipboardCheck className="inline" size={18}/> Next operational step</h3>
                 <button disabled={busy || (nextStatus==="dispatched" && !active.driver_staff_id && (!active.driver_name || !active.driver_phone))} className="bg-orange-600 text-white px-5 py-3 rounded-xl font-extrabold disabled:opacity-40"
                   onClick={()=>run("/staff/orders/"+active.id+"/status",{status:nextStatus})}>{actionLabels[nextStatus]}</button>
               </div>}
-              {active.fulfillment==="delivery"&&["ready","dispatched"].includes(active.status)&&<div className="border p-4 rounded-xl space-y-2">
+              {!quotesOnly&&active.fulfillment==="delivery"&&["ready","dispatched","delivered"].includes(active.status)&&<div className="border p-4 rounded-xl space-y-2">
                 <h3 className="font-bold">Delivery assignment</h3>
                 {active.driver_name && <p className="text-sm">Assigned to {active.driver_name}</p>}
                 {active.delivery_address && <a className="text-sm font-semibold text-green-800 underline" href={"https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(active.delivery_address)} target="_blank" rel="noreferrer">Open delivery directions</a>}

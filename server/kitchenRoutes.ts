@@ -15,6 +15,8 @@ import { createSoxaraTestLink, readSoxaraTestNotification } from "../scripts/sox
 const router = Router();
 const DRIVER_ROLE = "delivery_driver";
 const STAFF_ROLES = ["account_manager","operations_supervisor","head_chef","logistics_coordinator","food_safety_supervisor","inventory_manager","team_lead"];
+const SALES_ROLE = "kitchen_sales";
+const DISPATCH_ROLE = "kitchen_dispatcher";
 const FINANCE_ROLE = "kitchen_finance";
 const MANUAL_REVIEW_ROLES = ["account_manager", FINANCE_ROLE];
 const manualMethods = ["mtn_manual", "orange_manual"] as const;
@@ -129,7 +131,7 @@ function isReadyToCharge(order:any) {
   return order.status === "awaiting_payment" && order.payment_status === "unpaid" &&
     Number.isInteger(order.total_cents) && order.total_cents > 0;
 }
-type StaffRequest = Request & { staff?: {id:number;role:string} };
+type StaffRequest = Request & { staff?: {id:number;role:string;name:string} };
 async function staffAuth(req:StaffRequest,res:Response,next:NextFunction) {
   if (!JWT_SECRET || JWT_SECRET.length < 32) return problem(res,503,"Staff authentication is not configured");
   const token = (req.headers.authorization || "").replace(/^Bearer /,"");
@@ -137,8 +139,8 @@ async function staffAuth(req:StaffRequest,res:Response,next:NextFunction) {
     const payload:any = jwt.verify(token, JWT_SECRET);
     if (payload.type !== "catering_staff" || !Number.isInteger(payload.staffId)) return problem(res,401,"Invalid staff session");
     const account = await storage.getCateringStaffById(payload.staffId);
-    if (!account || !account.isActive || (!STAFF_ROLES.includes(account.role) && account.role !== DRIVER_ROLE && account.role !== FINANCE_ROLE)) return problem(res,403,"Staff access denied");
-    req.staff = {id:account.id,role:account.role};
+    if (!account || !account.isActive || (!STAFF_ROLES.includes(account.role) && account.role !== DRIVER_ROLE && account.role !== FINANCE_ROLE && account.role !== SALES_ROLE && account.role !== DISPATCH_ROLE)) return problem(res,403,"Staff access denied");
+    req.staff = {id:account.id,role:account.role,name:[account.firstName,account.lastName].filter(Boolean).join(" ")};
     next();
   } catch { return problem(res,401,"Sign in to Catering Operations to continue"); }
 }
@@ -304,11 +306,12 @@ router.post("/orders/:id/pay",asyncRoute(async(req,res)=>{
       return problem(res,409,"The order must have a final USD total");
 
     const claim = await pool.query(`
-      UPDATE kitchen_orders SET payment_method='soxara_sandbox', payment_status='pending',
+      UPDATE kitchen_orders SET payment_method='soxara_sandbox',
+        payment_status=CASE WHEN payment_status='failed' THEN 'failed' ELSE 'pending' END,
         payment_amount_minor=$2, payment_currency='USD', updated_at=NOW()
       WHERE id=$1 AND total_cents=$2 AND currency='USD' AND status='awaiting_payment'
         AND ((payment_status='unpaid' AND payment_reference IS NULL)
-          OR (payment_status='pending' AND payment_method='soxara_sandbox'))
+          OR (payment_status IN ('pending','failed') AND payment_method='soxara_sandbox'))
       RETURNING id
     `, [order.id, amount]);
     if (!claim.rowCount) return problem(res,409,"This order is not eligible for sandbox checkout");
@@ -317,12 +320,12 @@ router.post("/orders/:id/pay",asyncRoute(async(req,res)=>{
       const link = await createSoxaraTestLink(config.key, order.id, amount);
       const saved = await pool.query(`
         UPDATE kitchen_orders SET payment_reference=$2, updated_at=NOW()
-        WHERE id=$1 AND payment_method='soxara_sandbox' AND payment_status='pending'
+        WHERE id=$1 AND payment_method='soxara_sandbox' AND payment_status IN ('pending','failed')
           AND (payment_reference IS NULL OR payment_reference=$2)
-        RETURNING id
+        RETURNING payment_status
       `, [order.id, link.id]);
       if (!saved.rowCount) return problem(res,409,"The order payment has changed. Refresh order tracking");
-      return res.json({success:true,paymentStatus:"pending",checkoutUrl:link.checkoutUrl});
+      return res.json({success:true,paymentStatus:saved.rows[0].payment_status,checkoutUrl:link.checkoutUrl});
     } catch {
       return problem(res,502,"SoXara checkout is temporarily unavailable. Retry the same sandbox checkout");
     }
@@ -399,7 +402,18 @@ router.get("/staff/orders",staffAuth,allow(...MANAGERS,"head_chef","logistics_co
   const rows=(await pool.query("SELECT id,customer_name,phone,email,delivery_address,notes,fulfillment,items,subtotal_cents,delivery_fee_cents,total_cents,status,payment_status,payment_method,driver_staff_id,driver_name,driver_phone,created_at FROM kitchen_orders ORDER BY created_at DESC LIMIT 200")).rows;
   return res.json({success:true,orders:rows,canReviewManual:MANUAL_REVIEW_ROLES.includes((req as StaffRequest).staff!.role)});
 }));
-router.patch("/staff/orders/:id/quote",staffAuth,allow(...MANAGERS),asyncRoute(async(req,res)=>{
+router.get("/staff/sales-quotes",staffAuth,allow(SALES_ROLE),asyncRoute(async(_req,res)=>{
+  await ensureDb();
+  const {rows}=await pool.query(`
+    SELECT id,customer_name,phone,email,delivery_address,notes,fulfillment,items,
+      subtotal_cents,delivery_fee_cents,total_cents,status,payment_status,created_at
+    FROM kitchen_orders WHERE status IN ('awaiting_quote','awaiting_payment')
+    ORDER BY CASE WHEN status='awaiting_quote' THEN 0 ELSE 1 END, created_at DESC LIMIT 200
+  `);
+  res.set("Cache-Control","no-store");
+  return res.json({success:true,orders:rows,canReviewManual:false});
+}));
+router.patch("/staff/orders/:id/quote",staffAuth,allow(...MANAGERS,SALES_ROLE),asyncRoute(async(req,res)=>{
   await ensureDb();
   const input=z.object({deliveryFeeCents:z.number().int().nonnegative().max(200000).optional(),
     juicePrices:z.record(z.number().int().min(1).max(100000)).optional()}).safeParse(req.body);
@@ -422,6 +436,7 @@ router.patch("/staff/orders/:id/quote",staffAuth,allow(...MANAGERS),asyncRoute(a
     await client.query("INSERT INTO kitchen_order_events(order_id,status,note,staff_id) VALUES ($1,$2,$3,$4)",
       [row.id,status,ready?"Final price and delivery fee confirmed":"Quote partially updated",(req as StaffRequest).staff!.id]);
     await client.query("COMMIT");
+    if ((req as StaffRequest).staff!.role===SALES_ROLE) return res.json({success:true});
     return res.json({success:true,order:await loadOrder(row.id)});
   } catch(e){await client.query("ROLLBACK");throw e;} finally {client.release();}
 }));
@@ -447,14 +462,26 @@ router.patch("/staff/orders/:id/status",staffAuth,asyncRoute(async(req,res)=>{
     return res.json({success:true});
   }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
 }));
-router.get("/staff/drivers",staffAuth,allow(...MANAGERS,"logistics_coordinator"),asyncRoute(async(_req,res)=>{
+router.get("/staff/dispatch-orders",staffAuth,allow(DISPATCH_ROLE),asyncRoute(async(req,res)=>{
+  await ensureDb();
+  const {rows} = await pool.query(`
+    SELECT id,customer_name,phone,delivery_address,fulfillment,items,subtotal_cents,delivery_fee_cents,
+      total_cents,status,payment_status,driver_staff_id,driver_name,created_at
+    FROM kitchen_orders
+    WHERE fulfillment='delivery' AND payment_status='paid' AND status IN ('ready','dispatched','delivered')
+    ORDER BY CASE WHEN status='delivered' THEN 1 ELSE 0 END, created_at DESC LIMIT 200
+  `);
+  res.set("Cache-Control","no-store");
+  return res.json({success:true,orders:rows,staff:{name:(req as StaffRequest).staff!.name,title:"Kitchen Dispatcher"}});
+}));
+router.get("/staff/drivers",staffAuth,allow(...MANAGERS,"logistics_coordinator",DISPATCH_ROLE),asyncRoute(async(_req,res)=>{
   const {rows}=await pool.query(`
     SELECT id, concat_ws(' ', first_name, last_name) AS name
     FROM catering_staff WHERE is_active AND role=$1 ORDER BY first_name,last_name,id
   `, [DRIVER_ROLE]);
   return res.json({success:true,drivers:rows});
 }));
-router.patch("/staff/orders/:id/driver",staffAuth,allow(...MANAGERS,"logistics_coordinator"),asyncRoute(async(req,res)=>{
+router.patch("/staff/orders/:id/driver",staffAuth,allow(...MANAGERS,"logistics_coordinator",DISPATCH_ROLE),asyncRoute(async(req,res)=>{
   await ensureDb();
   const body=z.object({driverId:z.number().int().positive()}).strict().safeParse(req.body);
   if(!body.success) return problem(res,400,"Select a delivery staff account");
@@ -624,15 +651,33 @@ export const kitchenSoxaraTestWebhook = asyncRoute(async (req, res) => {
   } catch {
     return res.sendStatus(400);
   }
-  if (payment.status !== "completed") return res.json({received:true});
   await ensureDb();
+  if (payment.status === "failed") {
+    const failed = await pool.query(`
+      UPDATE kitchen_orders SET payment_status='failed',updated_at=NOW()
+      WHERE payment_method='soxara_sandbox' AND payment_reference=$1
+        AND payment_amount_minor=$2 AND total_cents=$2 AND payment_currency=$3 AND currency=$3
+        AND status='awaiting_payment' AND payment_status='pending'
+    `, [payment.payment_link_id,payment.amount,payment.currency]);
+    if (failed.rowCount) return res.json({received:true});
+    const match = await pool.query(`
+      SELECT payment_status, payment_amount_minor, payment_currency
+      FROM kitchen_orders WHERE payment_method='soxara_sandbox' AND payment_reference=$1
+    `, [payment.payment_link_id]);
+    const order = match.rows[0];
+    if (!order) return res.sendStatus(503);
+    if (!["failed","paid"].includes(order.payment_status)
+        || order.payment_amount_minor !== payment.amount || order.payment_currency !== payment.currency)
+      return res.sendStatus(409);
+    return res.json({received:true});
+  }
   const applied = await pool.query(`
     WITH paid AS (
       UPDATE kitchen_orders SET status='paid',payment_status='paid',
         provider_transaction_id=$2,updated_at=NOW()
       WHERE payment_method='soxara_sandbox' AND payment_reference=$1
         AND payment_amount_minor=$3 AND total_cents=$3 AND payment_currency=$4 AND currency=$4
-        AND status='awaiting_payment' AND payment_status='pending'
+        AND status='awaiting_payment' AND payment_status IN ('pending','failed')
       RETURNING id
     )
     INSERT INTO kitchen_order_events(order_id,status,note)

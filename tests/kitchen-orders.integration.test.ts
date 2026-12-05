@@ -201,23 +201,35 @@ test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", asyn
         method:"POST", body:JSON.stringify({token:sandboxOrder.body.trackingToken,method:"soxara_sandbox"}),
       });
       assert.equal(checkout.status,200,JSON.stringify(checkout.body));
-      const deliver = (amount:number) => {
-        const event = {type:"payment.completed",data:{payment:{
+      const deliver = (amount:number, status:"completed"|"failed"="completed") => {
+        const event = {type:"payment."+status,data:{payment:{
           id:"sandbox-payment-" + sandboxId,payment_link_id:"sandbox-link-" + sandboxId,
-          amount,currency:"USD",environment:"test",status:"completed",
+          amount,currency:"USD",environment:"test",status,
         }}};
         const body = JSON.stringify(event);
         const time = Math.floor(Date.now()/1000);
         const signature = createHmac("sha256",signingSecret).update(time + "." + body).digest("hex");
         return originalFetch(base + "/soxara-test", {method:"POST",body,headers:{
           "Content-Type":"application/json","Soxara-Signature":"t=" + time + ",v1=" + signature,
-          "Soxara-Event":"payment.completed","Soxara-Delivery":"kitchen-test",
+          "Soxara-Event":event.type,"Soxara-Delivery":"kitchen-test",
         }});
       };
+      assert.equal((await deliver(3499,"failed")).status,409);
+      assert.equal((await deliver(3500,"failed")).status,200);
+      assert.equal((await deliver(3500,"failed")).status,200);
+      const failed = await request("/orders/" + sandboxId + "/track?token=" + sandboxOrder.body.trackingToken);
+      assert.equal(failed.body.order.paymentStatus,"failed");
+      assert.equal(failed.body.order.status,"awaiting_payment");
+      const reopened = await request("/orders/" + sandboxId + "/pay", {
+        method:"POST", body:JSON.stringify({token:sandboxOrder.body.trackingToken,method:"soxara_sandbox"}),
+      });
+      assert.equal(reopened.status,200);
+      assert.equal(reopened.body.checkoutUrl,checkout.body.checkoutUrl);
       assert.equal((await deliver(3499)).status,409);
       for (const response of await Promise.all([deliver(3500),deliver(3500)])) {
         assert.equal(response.status,200);
       }
+      assert.equal((await deliver(3500,"failed")).status,200);
       const tracked = await request("/orders/" + sandboxId + "/track?token=" + sandboxOrder.body.trackingToken);
       assert.equal(tracked.body.order.status,"paid");
       assert.equal(tracked.body.order.events.filter((event:{status:string})=>event.status==="paid").length,1);
@@ -248,14 +260,24 @@ test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", asyn
     // Seed the paid/ready prerequisite. The payment workflow is exercised separately above.
     await pool.query("UPDATE kitchen_orders SET status='ready',payment_status='paid' WHERE id=$1",[deliveryId]);
     storage.getCateringStaffById = async staffId => ({
-      id:staffId,isActive:true,role:staffId===999999?"account_manager":"delivery_driver",
+      id:staffId,isActive:true,role:staffId===999999?"account_manager":staffId===999998?"kitchen_dispatcher":"delivery_driver",
     }) as Awaited<ReturnType<typeof originalLookup>>;
     const patch = (staffId:number,body:unknown) => ({...post(body,staff(staffId)),method:"PATCH"});
     try {
       const assignment = "/staff/orders/"+deliveryId+"/driver";
       const advance = "/driver/orders/"+deliveryId+"/status";
       assert.equal((await request(assignment,patch(driver.id,{driverId:driver.id}))).status,403);
-      assert.equal((await request(assignment,patch(999999,{driverId:driver.id}))).status,200);
+      const dispatcher = 999998;
+      const queue = await request("/staff/dispatch-orders",{headers:staff(dispatcher)});
+      assert.equal(queue.status,200);
+      assert.ok(queue.body.orders.some((order:{id:string})=>order.id===deliveryId));
+      assert.ok(queue.body.orders.every((order:{fulfillment:string;payment_status:string})=>
+        order.fulfillment==="delivery" && order.payment_status==="paid"));
+      assert.equal((await request("/staff/dispatch-orders",{headers:staff(driver.id)})).status,403);
+      assert.equal((await request("/staff/orders",{headers:staff(dispatcher)})).status,403);
+      assert.equal((await request("/driver/orders",{headers:staff(dispatcher)})).status,403);
+      assert.equal((await request("/staff/orders/"+deliveryId+"/status",patch(dispatcher,{status:"dispatched"}))).status,403);
+      assert.equal((await request(assignment,patch(dispatcher,{driverId:driver.id}))).status,200);
       assert.equal((await request("/staff/orders",{headers:staff(driver.id)})).status,403);
       assert.equal((await request("/staff/team/shifts",{headers:staff(driver.id)})).status,403);
       const mine = await request("/driver/orders",{headers:staff(driver.id)});
@@ -268,6 +290,29 @@ test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", asyn
       assert.equal((await request(advance,patch(driver.id,{status:"delivered"}))).status,200);
       const trackedDelivery=await request("/orders/"+deliveryId+"/track?token="+driverDelivery.body.trackingToken);
       assert.equal(trackedDelivery.body.order.status,"delivered");
+    } finally {
+      storage.getCateringStaffById = originalLookup;
+    }
+    storage.getCateringStaffById = async staffId => ({
+      id:staffId,isActive:true,role:"kitchen_sales",
+    }) as Awaited<ReturnType<typeof originalLookup>>;
+    try {
+      const salesHeaders=staff(4);
+      const quotes=await request("/staff/sales-quotes",{headers:salesHeaders});
+      assert.equal(quotes.status,200);
+      assert.ok(quotes.body.orders.some((order:{id:string})=>order.id===delivery.body.id));
+      assert.ok(quotes.body.orders.every((order:{status:string})=>["awaiting_quote","awaiting_payment"].includes(order.status)));
+      for(const path of ["/staff/orders","/staff/manual-payments","/staff/drivers","/staff/inventory/overview","/staff/team/shifts"]){
+        assert.equal((await request(path,{headers:salesHeaders})).status,403);
+      }
+      const quote=await request("/staff/orders/"+delivery.body.id+"/quote",{
+        method:"PATCH",headers:salesHeaders,body:JSON.stringify({deliveryFeeCents:250}),
+      });
+      assert.equal(quote.status,200);
+      assert.deepEqual(quote.body,{success:true});
+      const quoted=await request("/orders/"+delivery.body.id+"/track?token="+delivery.body.trackingToken);
+      assert.equal(quoted.body.order.status,"awaiting_payment");
+      assert.equal(quoted.body.order.paymentStatus,"unpaid");
     } finally {
       storage.getCateringStaffById = originalLookup;
     }
