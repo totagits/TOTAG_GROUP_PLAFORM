@@ -305,11 +305,12 @@ router.post("/orders/:id/pay",asyncRoute(async(req,res)=>{
       return problem(res,409,"The order must have a final USD total");
 
     const claim = await pool.query(`
-      UPDATE kitchen_orders SET payment_method='soxara_sandbox', payment_status='pending',
+      UPDATE kitchen_orders SET payment_method='soxara_sandbox',
+        payment_status=CASE WHEN payment_status='failed' THEN 'failed' ELSE 'pending' END,
         payment_amount_minor=$2, payment_currency='USD', updated_at=NOW()
       WHERE id=$1 AND total_cents=$2 AND currency='USD' AND status='awaiting_payment'
         AND ((payment_status='unpaid' AND payment_reference IS NULL)
-          OR (payment_status='pending' AND payment_method='soxara_sandbox'))
+          OR (payment_status IN ('pending','failed') AND payment_method='soxara_sandbox'))
       RETURNING id
     `, [order.id, amount]);
     if (!claim.rowCount) return problem(res,409,"This order is not eligible for sandbox checkout");
@@ -318,12 +319,12 @@ router.post("/orders/:id/pay",asyncRoute(async(req,res)=>{
       const link = await createSoxaraTestLink(config.key, order.id, amount);
       const saved = await pool.query(`
         UPDATE kitchen_orders SET payment_reference=$2, updated_at=NOW()
-        WHERE id=$1 AND payment_method='soxara_sandbox' AND payment_status='pending'
+        WHERE id=$1 AND payment_method='soxara_sandbox' AND payment_status IN ('pending','failed')
           AND (payment_reference IS NULL OR payment_reference=$2)
-        RETURNING id
+        RETURNING payment_status
       `, [order.id, link.id]);
       if (!saved.rowCount) return problem(res,409,"The order payment has changed. Refresh order tracking");
-      return res.json({success:true,paymentStatus:"pending",checkoutUrl:link.checkoutUrl});
+      return res.json({success:true,paymentStatus:saved.rows[0].payment_status,checkoutUrl:link.checkoutUrl});
     } catch {
       return problem(res,502,"SoXara checkout is temporarily unavailable. Retry the same sandbox checkout");
     }
@@ -637,15 +638,33 @@ export const kitchenSoxaraTestWebhook = asyncRoute(async (req, res) => {
   } catch {
     return res.sendStatus(400);
   }
-  if (payment.status !== "completed") return res.json({received:true});
   await ensureDb();
+  if (payment.status === "failed") {
+    const failed = await pool.query(`
+      UPDATE kitchen_orders SET payment_status='failed',updated_at=NOW()
+      WHERE payment_method='soxara_sandbox' AND payment_reference=$1
+        AND payment_amount_minor=$2 AND total_cents=$2 AND payment_currency=$3 AND currency=$3
+        AND status='awaiting_payment' AND payment_status='pending'
+    `, [payment.payment_link_id,payment.amount,payment.currency]);
+    if (failed.rowCount) return res.json({received:true});
+    const match = await pool.query(`
+      SELECT payment_status, payment_amount_minor, payment_currency
+      FROM kitchen_orders WHERE payment_method='soxara_sandbox' AND payment_reference=$1
+    `, [payment.payment_link_id]);
+    const order = match.rows[0];
+    if (!order) return res.sendStatus(503);
+    if (!["failed","paid"].includes(order.payment_status)
+        || order.payment_amount_minor !== payment.amount || order.payment_currency !== payment.currency)
+      return res.sendStatus(409);
+    return res.json({received:true});
+  }
   const applied = await pool.query(`
     WITH paid AS (
       UPDATE kitchen_orders SET status='paid',payment_status='paid',
         provider_transaction_id=$2,updated_at=NOW()
       WHERE payment_method='soxara_sandbox' AND payment_reference=$1
         AND payment_amount_minor=$3 AND total_cents=$3 AND payment_currency=$4 AND currency=$4
-        AND status='awaiting_payment' AND payment_status='pending'
+        AND status='awaiting_payment' AND payment_status IN ('pending','failed')
       RETURNING id
     )
     INSERT INTO kitchen_order_events(order_id,status,note)

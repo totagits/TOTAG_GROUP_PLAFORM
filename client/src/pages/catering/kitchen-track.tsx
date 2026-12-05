@@ -190,8 +190,11 @@ export default function KitchenTracking(){
                 </form>
               )}
             </div>
-          ) : order.paymentStatus==="pending"? <><p>Payment request sent; do not start a duplicate payment.</p>
-            <button disabled={loading} onClick={verify} className="rounded-lg bg-green-700 text-white px-4 py-2">Verify payment with provider</button></>:
+          ) : order.paymentStatus==="failed" && order.paymentMethod==="soxara_sandbox" ?
+            <><p role="status">SoXara reported that the test payment failed. You can reopen the test checkout or refresh to check for a later confirmation.</p>
+              <button disabled={loading} onClick={verify} className="rounded-lg bg-green-700 text-white px-4 py-2">Refresh payment status</button></> :
+            order.paymentStatus==="pending"? <><p>{order.paymentMethod==="soxara_sandbox" ? "Waiting for SoXara to confirm this test payment." : "Payment request sent; do not start a duplicate payment."}</p>
+            <button disabled={loading} onClick={verify} className="rounded-lg bg-green-700 text-white px-4 py-2">{order.paymentMethod==="mtn" ? "Verify payment with provider" : "Refresh payment status"}</button></>:
             <><div className="space-y-2"><label className="flex gap-2 items-center"><input type="radio" checked={payment==="mtn"} disabled={!methods.mtn} onChange={()=>setPayment("mtn")}/> MTN Mobile Money (LRD) {!methods.mtn&&"(not activated)"}</label>
               <label className="flex gap-2 items-center"><input type="radio" checked={payment==="card"} disabled={!methods.card} onChange={()=>setPayment("card")}/> Credit/debit card (USD) {!methods.card&&"(not activated)"}</label></div>
               {payment==="mtn"&&<><input className="border rounded-xl p-3 w-full" placeholder="MTN MoMo number: 231XXXXXXXXX" value={mtnPhone} onChange={e=>setMtnPhone(e.target.value)}/>
@@ -200,7 +203,7 @@ export default function KitchenTracking(){
               <button disabled={loading||!(payment==="mtn"?methods.mtn&&!!cbl:methods.card)} onClick={()=>void pay()} className="rounded-xl bg-orange-600 text-white font-bold px-5 py-3 disabled:opacity-40">Pay {payment==="mtn"&&cbl&&order.totalCents!==null?"L$ "+(Math.round(order.totalCents*Math.round(cbl.selling*10000)/10000)/100).toFixed(2):"US"+price(order.totalCents)} securely</button>
               {!methods.soxaraSandbox&&!methods.card&&!methods.mtn&&!methods.manualMtn&&!methods.manualOrange&&<p className="text-sm text-red-700">Digital payments are not yet configured. TOTAG will activate verified providers before accepting payment.</p>}</>}
           {methods.soxaraSandbox && (order.paymentStatus==="unpaid" ||
-            (order.paymentStatus==="pending" && order.paymentMethod==="soxara_sandbox")) && (
+            ((order.paymentStatus==="pending" || order.paymentStatus==="failed") && order.paymentMethod==="soxara_sandbox")) && (
             <button disabled={loading} onClick={()=>void pay("soxara_sandbox")}
               className="rounded-lg border border-green-800 px-4 py-2">Open SoXara test checkout (no real money)</button>
           )}

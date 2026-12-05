@@ -201,23 +201,35 @@ test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", asyn
         method:"POST", body:JSON.stringify({token:sandboxOrder.body.trackingToken,method:"soxara_sandbox"}),
       });
       assert.equal(checkout.status,200,JSON.stringify(checkout.body));
-      const deliver = (amount:number) => {
-        const event = {type:"payment.completed",data:{payment:{
+      const deliver = (amount:number, status:"completed"|"failed"="completed") => {
+        const event = {type:"payment."+status,data:{payment:{
           id:"sandbox-payment-" + sandboxId,payment_link_id:"sandbox-link-" + sandboxId,
-          amount,currency:"USD",environment:"test",status:"completed",
+          amount,currency:"USD",environment:"test",status,
         }}};
         const body = JSON.stringify(event);
         const time = Math.floor(Date.now()/1000);
         const signature = createHmac("sha256",signingSecret).update(time + "." + body).digest("hex");
         return originalFetch(base + "/soxara-test", {method:"POST",body,headers:{
           "Content-Type":"application/json","Soxara-Signature":"t=" + time + ",v1=" + signature,
-          "Soxara-Event":"payment.completed","Soxara-Delivery":"kitchen-test",
+          "Soxara-Event":event.type,"Soxara-Delivery":"kitchen-test",
         }});
       };
+      assert.equal((await deliver(3499,"failed")).status,409);
+      assert.equal((await deliver(3500,"failed")).status,200);
+      assert.equal((await deliver(3500,"failed")).status,200);
+      const failed = await request("/orders/" + sandboxId + "/track?token=" + sandboxOrder.body.trackingToken);
+      assert.equal(failed.body.order.paymentStatus,"failed");
+      assert.equal(failed.body.order.status,"awaiting_payment");
+      const reopened = await request("/orders/" + sandboxId + "/pay", {
+        method:"POST", body:JSON.stringify({token:sandboxOrder.body.trackingToken,method:"soxara_sandbox"}),
+      });
+      assert.equal(reopened.status,200);
+      assert.equal(reopened.body.checkoutUrl,checkout.body.checkoutUrl);
       assert.equal((await deliver(3499)).status,409);
       for (const response of await Promise.all([deliver(3500),deliver(3500)])) {
         assert.equal(response.status,200);
       }
+      assert.equal((await deliver(3500,"failed")).status,200);
       const tracked = await request("/orders/" + sandboxId + "/track?token=" + sandboxOrder.body.trackingToken);
       assert.equal(tracked.body.order.status,"paid");
       assert.equal(tracked.body.order.events.filter((event:{status:string})=>event.status==="paid").length,1);
