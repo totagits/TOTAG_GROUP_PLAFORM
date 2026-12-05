@@ -18,11 +18,23 @@ const commonFlow=["awaiting_quote","awaiting_payment","paid","accepted","prepari
 const pickupFlow=[...commonFlow,"collected"];
 const deliveryFlow=[...commonFlow,"dispatched","delivered"];
 function price(n:number|null){return n===null?"To be confirmed":kitchenMoney(n);}
+type TrackingReference = {id:string;token:string};
+const savedTrackingKey = "totag_kitchen_saved_order";
+
+function readSavedRef(): TrackingReference | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(savedTrackingKey) || "null");
+    return typeof saved?.id === "string" && typeof saved?.token === "string" ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
 function readRef(){
   const q=new URLSearchParams(window.location.search||window.location.hash.split("?")[1]||"");
   const id=q.get("order"),token=q.get("token");
   if(id&&token)return{id,token};
-  try{return JSON.parse(sessionStorage.getItem("totag_kitchen_order")||"null");}catch{return null;}
+  try{return JSON.parse(sessionStorage.getItem("totag_kitchen_order")||"null") ?? readSavedRef();}catch{return readSavedRef();}
 }
 async function send(path:string,init?:RequestInit){
   const r=await fetch(getApiUrl("/api/kitchen"+path),{...init,headers:{"Content-Type":"application/json",...init?.headers}});
@@ -31,7 +43,9 @@ async function send(path:string,init?:RequestInit){
   return data;
 }
 export default function KitchenTracking(){
-  const [ref,setRef]=useState<{id:string;token:string}|null>(null);
+  const [ref,setRef]=useState<TrackingReference|null>(null);
+  const [savedRef,setSavedRef]=useState(readSavedRef);
+  const [trackingMessage,setTrackingMessage]=useState("");
   const [lookup,setLookup]=useState("");const [secret,setSecret]=useState("");
   const [order,setOrder]=useState<Order|null>(null);
   const [loading,setLoading]=useState(false);
@@ -106,6 +120,27 @@ export default function KitchenTracking(){
       setLoading(false);
     }
   }
+  function rememberTracking() {
+    if (!ref || !order) return;
+    try {
+      localStorage.setItem(savedTrackingKey, JSON.stringify(ref));
+      setSavedRef(ref);
+      setTrackingMessage("Tracking saved. You can reopen Track an order in this browser.");
+    } catch {
+      setTrackingMessage("This browser could not save tracking. Copy your private link to keep it.");
+    }
+  }
+
+  function forgetTracking() {
+    try {
+      localStorage.removeItem(savedTrackingKey);
+      setSavedRef(null);
+      setTrackingMessage("Saved tracking removed from this browser.");
+    } catch {
+      setTrackingMessage("This browser could not remove saved tracking.");
+    }
+  }
+
   function copyLink(){
     if(!ref)return;
     const url=window.location.origin+"/catering/kitchen/track?order="+encodeURIComponent(ref.id)+"&token="+encodeURIComponent(ref.token);
@@ -121,6 +156,8 @@ export default function KitchenTracking(){
         <input className="border rounded-lg p-3 w-full" required placeholder="Private tracking token" value={secret} onChange={e=>setSecret(e.target.value)}/>
         <button className="rounded-xl bg-green-800 text-white px-5 py-3 font-bold">Track order</button>
       </form>}
+      {savedRef && !order && <button type="button" onClick={forgetTracking} className="mt-3 text-sm underline">Remove saved tracking</button>}
+      {trackingMessage && <p role="status" className="my-3 text-sm">{trackingMessage}</p>}
       {error&&<p role="status" className="my-4 p-4 rounded-lg bg-amber-50 text-amber-900 border border-amber-200">{error}</p>}
       {ref&&!order&&!error&&<p className="text-center p-6">Loading order...</p>}
       {ref&&order&&<div className="space-y-5">
@@ -128,6 +165,11 @@ export default function KitchenTracking(){
           <div className="flex gap-3 justify-between items-start"><div><span className="text-xs uppercase font-bold text-orange-700">Order reference</span>
             <p className="font-mono break-all text-sm">{order.id}</p><h2 className="font-black text-2xl text-green-950 capitalize mt-2">{kitchenStatusLabel(order.status,order.fulfillment)}</h2></div>
             <button onClick={copyLink} className="border rounded-xl p-2 text-sm" title="Copy private tracking link"><Copy size={18}/></button>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-3 text-sm">
+            {savedRef?.id !== ref.id || savedRef.token !== ref.token ?
+              <button type="button" onClick={rememberTracking} className="underline">Save tracking on this browser</button> :
+              <button type="button" onClick={forgetTracking} className="underline">Remove saved tracking</button>}
           </div>
           <div className="mt-5 grid grid-cols-2 md:grid-cols-4 gap-2">{(order.fulfillment==="pickup"?pickupFlow:deliveryFlow).map((step,i)=>{
             const flow=order.fulfillment==="pickup"?pickupFlow:deliveryFlow;
