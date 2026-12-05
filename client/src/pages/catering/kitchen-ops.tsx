@@ -1,5 +1,5 @@
 import { kitchenDisplayStatus, kitchenStatusLabel, nextKitchenStatus } from "@shared/kitchenFulfillment";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { getApiUrl, cateringSessionHeaders } from "@/lib/config";
 import { kitchenMoney } from "@shared/kitchenCatalog";
@@ -39,6 +39,10 @@ export default function KitchenOperations({quotesOnly=false,dispatchOnly=false}:
   const [filter,setFilter]=useState("all");
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
+  const [staff,setStaff]=useState<{name:string;title:string}|null>(null);
+  const [refreshing,setRefreshing]=useState(false);
+  const [refreshedAt,setRefreshedAt]=useState<Date|null>(null);
+  const requestVersion=useRef(0);
   const [fees,setFees]=useState<Record<string,string>>({});
   const [juices,setJuices]=useState<Record<string,string>>({});
   const [drivers,setDrivers]=useState<{id:number;name:string}[]>([]);
@@ -61,9 +65,29 @@ export default function KitchenOperations({quotesOnly=false,dispatchOnly=false}:
     dispatch:orders.filter(o=>o.fulfillment==="delivery" && ["ready","dispatched"].includes(o.status)).length,
     fulfilled:orders.filter(o=>["collected","delivered"].includes(kitchenDisplayStatus(o))).length
   }),[orders]);
-  async function reload(){
-    try{const data=await secured(dispatchOnly?"/staff/dispatch-orders":quotesOnly?"/staff/sales-quotes":"/staff/orders");setOrders(data.orders);setCanReviewManual(data.canReviewManual === true);setMessage("");}
-    catch(e:any){setMessage(e.message);if(/sign in|401|session|token/i.test(e.message))navigate("/catering/ops/login");}
+  async function reload(manual=false){
+    const version=++requestVersion.current;
+    if(manual){
+      setRefreshing(true);
+      setRefreshedAt(null);
+      setMessage("");
+    }
+    try{
+      const data=await secured(dispatchOnly?"/staff/dispatch-orders":quotesOnly?"/staff/sales-quotes":"/staff/orders",{cache:"no-store"});
+      if(version!==requestVersion.current)return;
+      setOrders(data.orders);
+      setStaff(data.staff ?? null);
+      setCanReviewManual(data.canReviewManual === true);
+      setMessage("");
+      if(dispatchOnly || manual)setRefreshedAt(new Date());
+    }catch(e:any){
+      if(version!==requestVersion.current)return;
+      setStaff(null);
+      setMessage(e.message);
+      if(/sign in|401|session|token/i.test(e.message))navigate(dispatchOnly?"/catering/kitchen/login":"/catering/ops/login");
+    }finally{
+      if(manual)setRefreshing(false);
+    }
   }
   useEffect(()=>{reload();const t=setInterval(reload,20000);return()=>clearInterval(t);},[]);
   useEffect(()=>{
@@ -72,7 +96,7 @@ export default function KitchenOperations({quotesOnly=false,dispatchOnly=false}:
     secured("/staff/drivers").then(data=>{if(current)setDrivers(data.drivers);})
       .catch(()=>{if(current)setDrivers([]);});
     return ()=>{current=false;};
-  },[active?.id,active?.status,quotesOnly]);
+  },[active?.id,active?.status,quotesOnly,refreshedAt]);
 
   async function run(path:string,body:any){
     setBusy(true);setMessage("");
@@ -100,11 +124,15 @@ export default function KitchenOperations({quotesOnly=false,dispatchOnly=false}:
         <img src="/images/totag-logo.png" className="h-14 w-14 object-contain bg-white rounded-lg" alt="TOTAG logo"/>
         <div><h1 className="text-2xl font-extrabold">{dispatchOnly?"Kitchen Dispatch":quotesOnly?"Kitchen Sales":"TOTAG Kitchen Operations"}</h1><p className="text-xs text-green-200">Integrated with TOTAG Catering & Event Planning</p></div></div>
         <div className="flex flex-wrap gap-2">{operations&&<><Link className="px-3 py-2 bg-white/10 rounded-lg" href="/catering/kitchen/inventory">Kitchen Inventory</Link><Link className="px-3 py-2 bg-white/10 rounded-lg" href="/catering/kitchen/staff">Staff Rosters & HR</Link><Link className="px-3 py-2 bg-white/10 rounded-lg" href="/catering/ops/dashboard">Catering ERP</Link></>}
-          <button onClick={reload} className="px-3 py-2 bg-white/10 rounded-lg"><RefreshCw className="inline mr-1" size={16}/> Refresh</button>
+          {staff && <div className="px-2 text-sm"><p className="font-semibold">{staff.name}</p><p className="text-green-200">{staff.title}</p></div>}
+          <button type="button" onClick={()=>void reload(true)} disabled={refreshing || busy} className="px-3 py-2 bg-white/10 rounded-lg disabled:opacity-60">
+            <RefreshCw className={refreshing?"inline mr-1 animate-spin":"inline mr-1"} size={16} aria-hidden="true"/> {refreshing?"Refreshing…":"Refresh"}
+          </button>
           <button onClick={logout} className="px-3 py-2 bg-orange-600 rounded-lg"><LogOut className="inline mr-1" size={16}/> Logout</button></div>
       </div>
     </header>
     <main className="max-w-7xl mx-auto p-4 md:p-7">
+      {(refreshing || refreshedAt) && <p role="status" className="mb-3 text-sm text-gray-600">{refreshing?"Refreshing orders…":`Orders last refreshed at ${refreshedAt?.toLocaleTimeString()}`}</p>}
       {message&&<p role="status" className="mb-5 rounded-xl bg-yellow-100 text-yellow-950 p-3">{message}</p>}
       {operations&&<>
       <section aria-label="Order-to-delivery process" className="mb-6 rounded-2xl border border-green-200 bg-white p-4 shadow-sm">

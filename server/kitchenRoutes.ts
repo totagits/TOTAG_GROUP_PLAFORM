@@ -131,7 +131,7 @@ function isReadyToCharge(order:any) {
   return order.status === "awaiting_payment" && order.payment_status === "unpaid" &&
     Number.isInteger(order.total_cents) && order.total_cents > 0;
 }
-type StaffRequest = Request & { staff?: {id:number;role:string} };
+type StaffRequest = Request & { staff?: {id:number;role:string;name:string} };
 async function staffAuth(req:StaffRequest,res:Response,next:NextFunction) {
   if (!JWT_SECRET || JWT_SECRET.length < 32) return problem(res,503,"Staff authentication is not configured");
   const token = (req.headers.authorization || "").replace(/^Bearer /,"");
@@ -140,7 +140,7 @@ async function staffAuth(req:StaffRequest,res:Response,next:NextFunction) {
     if (payload.type !== "catering_staff" || !Number.isInteger(payload.staffId)) return problem(res,401,"Invalid staff session");
     const account = await storage.getCateringStaffById(payload.staffId);
     if (!account || !account.isActive || (!STAFF_ROLES.includes(account.role) && account.role !== DRIVER_ROLE && account.role !== FINANCE_ROLE && account.role !== SALES_ROLE && account.role !== DISPATCH_ROLE)) return problem(res,403,"Staff access denied");
-    req.staff = {id:account.id,role:account.role};
+    req.staff = {id:account.id,role:account.role,name:[account.firstName,account.lastName].filter(Boolean).join(" ")};
     next();
   } catch { return problem(res,401,"Sign in to Catering Operations to continue"); }
 }
@@ -462,7 +462,7 @@ router.patch("/staff/orders/:id/status",staffAuth,asyncRoute(async(req,res)=>{
     return res.json({success:true});
   }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
 }));
-router.get("/staff/dispatch-orders",staffAuth,allow(DISPATCH_ROLE),asyncRoute(async(_req,res)=>{
+router.get("/staff/dispatch-orders",staffAuth,allow(DISPATCH_ROLE),asyncRoute(async(req,res)=>{
   await ensureDb();
   const {rows} = await pool.query(`
     SELECT id,customer_name,phone,delivery_address,fulfillment,items,subtotal_cents,delivery_fee_cents,
@@ -472,7 +472,7 @@ router.get("/staff/dispatch-orders",staffAuth,allow(DISPATCH_ROLE),asyncRoute(as
     ORDER BY CASE WHEN status='delivered' THEN 1 ELSE 0 END, created_at DESC LIMIT 200
   `);
   res.set("Cache-Control","no-store");
-  return res.json({success:true,orders:rows});
+  return res.json({success:true,orders:rows,staff:{name:(req as StaffRequest).staff!.name,title:"Kitchen Dispatcher"}});
 }));
 router.get("/staff/drivers",staffAuth,allow(...MANAGERS,"logistics_coordinator",DISPATCH_ROLE),asyncRoute(async(_req,res)=>{
   const {rows}=await pool.query(`
