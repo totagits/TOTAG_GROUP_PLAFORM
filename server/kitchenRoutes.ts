@@ -16,6 +16,7 @@ const router = Router();
 const DRIVER_ROLE = "delivery_driver";
 const STAFF_ROLES = ["account_manager","operations_supervisor","head_chef","logistics_coordinator","food_safety_supervisor","inventory_manager","team_lead"];
 const SALES_ROLE = "kitchen_sales";
+const DISPATCH_ROLE = "kitchen_dispatcher";
 const FINANCE_ROLE = "kitchen_finance";
 const MANUAL_REVIEW_ROLES = ["account_manager", FINANCE_ROLE];
 const manualMethods = ["mtn_manual", "orange_manual"] as const;
@@ -138,7 +139,7 @@ async function staffAuth(req:StaffRequest,res:Response,next:NextFunction) {
     const payload:any = jwt.verify(token, JWT_SECRET);
     if (payload.type !== "catering_staff" || !Number.isInteger(payload.staffId)) return problem(res,401,"Invalid staff session");
     const account = await storage.getCateringStaffById(payload.staffId);
-    if (!account || !account.isActive || (!STAFF_ROLES.includes(account.role) && account.role !== DRIVER_ROLE && account.role !== FINANCE_ROLE && account.role !== SALES_ROLE)) return problem(res,403,"Staff access denied");
+    if (!account || !account.isActive || (!STAFF_ROLES.includes(account.role) && account.role !== DRIVER_ROLE && account.role !== FINANCE_ROLE && account.role !== SALES_ROLE && account.role !== DISPATCH_ROLE)) return problem(res,403,"Staff access denied");
     req.staff = {id:account.id,role:account.role};
     next();
   } catch { return problem(res,401,"Sign in to Catering Operations to continue"); }
@@ -461,14 +462,26 @@ router.patch("/staff/orders/:id/status",staffAuth,asyncRoute(async(req,res)=>{
     return res.json({success:true});
   }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
 }));
-router.get("/staff/drivers",staffAuth,allow(...MANAGERS,"logistics_coordinator"),asyncRoute(async(_req,res)=>{
+router.get("/staff/dispatch-orders",staffAuth,allow(DISPATCH_ROLE),asyncRoute(async(_req,res)=>{
+  await ensureDb();
+  const {rows} = await pool.query(`
+    SELECT id,customer_name,phone,delivery_address,fulfillment,items,subtotal_cents,delivery_fee_cents,
+      total_cents,status,payment_status,driver_staff_id,driver_name,created_at
+    FROM kitchen_orders
+    WHERE fulfillment='delivery' AND payment_status='paid' AND status IN ('ready','dispatched','delivered')
+    ORDER BY CASE WHEN status='delivered' THEN 1 ELSE 0 END, created_at DESC LIMIT 200
+  `);
+  res.set("Cache-Control","no-store");
+  return res.json({success:true,orders:rows});
+}));
+router.get("/staff/drivers",staffAuth,allow(...MANAGERS,"logistics_coordinator",DISPATCH_ROLE),asyncRoute(async(_req,res)=>{
   const {rows}=await pool.query(`
     SELECT id, concat_ws(' ', first_name, last_name) AS name
     FROM catering_staff WHERE is_active AND role=$1 ORDER BY first_name,last_name,id
   `, [DRIVER_ROLE]);
   return res.json({success:true,drivers:rows});
 }));
-router.patch("/staff/orders/:id/driver",staffAuth,allow(...MANAGERS,"logistics_coordinator"),asyncRoute(async(req,res)=>{
+router.patch("/staff/orders/:id/driver",staffAuth,allow(...MANAGERS,"logistics_coordinator",DISPATCH_ROLE),asyncRoute(async(req,res)=>{
   await ensureDb();
   const body=z.object({driverId:z.number().int().positive()}).strict().safeParse(req.body);
   if(!body.success) return problem(res,400,"Select a delivery staff account");

@@ -260,14 +260,24 @@ test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", asyn
     // Seed the paid/ready prerequisite. The payment workflow is exercised separately above.
     await pool.query("UPDATE kitchen_orders SET status='ready',payment_status='paid' WHERE id=$1",[deliveryId]);
     storage.getCateringStaffById = async staffId => ({
-      id:staffId,isActive:true,role:staffId===999999?"account_manager":"delivery_driver",
+      id:staffId,isActive:true,role:staffId===999999?"account_manager":staffId===999998?"kitchen_dispatcher":"delivery_driver",
     }) as Awaited<ReturnType<typeof originalLookup>>;
     const patch = (staffId:number,body:unknown) => ({...post(body,staff(staffId)),method:"PATCH"});
     try {
       const assignment = "/staff/orders/"+deliveryId+"/driver";
       const advance = "/driver/orders/"+deliveryId+"/status";
       assert.equal((await request(assignment,patch(driver.id,{driverId:driver.id}))).status,403);
-      assert.equal((await request(assignment,patch(999999,{driverId:driver.id}))).status,200);
+      const dispatcher = 999998;
+      const queue = await request("/staff/dispatch-orders",{headers:staff(dispatcher)});
+      assert.equal(queue.status,200);
+      assert.ok(queue.body.orders.some((order:{id:string})=>order.id===deliveryId));
+      assert.ok(queue.body.orders.every((order:{fulfillment:string;payment_status:string})=>
+        order.fulfillment==="delivery" && order.payment_status==="paid"));
+      assert.equal((await request("/staff/dispatch-orders",{headers:staff(driver.id)})).status,403);
+      assert.equal((await request("/staff/orders",{headers:staff(dispatcher)})).status,403);
+      assert.equal((await request("/driver/orders",{headers:staff(dispatcher)})).status,403);
+      assert.equal((await request("/staff/orders/"+deliveryId+"/status",patch(dispatcher,{status:"dispatched"}))).status,403);
+      assert.equal((await request(assignment,patch(dispatcher,{driverId:driver.id}))).status,200);
       assert.equal((await request("/staff/orders",{headers:staff(driver.id)})).status,403);
       assert.equal((await request("/staff/team/shifts",{headers:staff(driver.id)})).status,403);
       const mine = await request("/driver/orders",{headers:staff(driver.id)});

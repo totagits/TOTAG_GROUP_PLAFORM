@@ -26,7 +26,7 @@ import ProjectRecommendationsPage from "@/pages/it-services/project-recommendati
 import CateringPage from "@/pages/catering";
 import KitchenPage from "@/pages/catering/kitchen";
 import KitchenTracking from "@/pages/catering/kitchen-track";
-import { KitchenSales } from "@/pages/catering/kitchen-ops";
+import { KitchenDispatch, KitchenSales } from "@/pages/catering/kitchen-ops";
 import KitchenOperations from "@/pages/catering/kitchen-ops";
 import KitchenStaffLogin from "@/pages/catering/kitchen-login";
 import KitchenInventory from "@/pages/catering/kitchen-inventory";
@@ -190,6 +190,7 @@ function Router() {
         <Route path="/catering/kitchen/login" component={KitchenStaffLogin} />
         <Route path="/catering/kitchen/inventory" component={KitchenInventory} />
         <Route path="/catering/kitchen/staff" component={KitchenStaffWorkspace} />
+        <Route path="/catering/kitchen/dispatch" component={KitchenDispatch} />
         <Route path="/catering/kitchen/sales" component={KitchenSales} />
         <Route path="/catering/kitchen/finance" component={KitchenFinance} />
         <Route path="/catering/kitchen/driver" component={KitchenDriver} />
