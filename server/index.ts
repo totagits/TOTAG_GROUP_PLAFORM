@@ -1,6 +1,7 @@
 try {
   await import("dotenv/config");
 } catch (e) {}
+import { kitchenStripeWebhook, kitchenSoxaraTestWebhook } from "./kitchenRoutes";
 import express, { type Request, Response, NextFunction } from "express";
 
 
@@ -120,6 +121,10 @@ app.use((req, res, next) => {
   next();
 });
 
+app.post("/api/kitchen/payments/stripe/webhook", express.raw({type:"application/json"}), kitchenStripeWebhook);
+app.post("/api/kitchen/payments/soxara/test-webhook",
+  express.raw({type:"application/json",limit:"64kb"}), kitchenSoxaraTestWebhook);
+
 // Apply JSON middleware AFTER webhook route
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: false, limit: '10mb' }));
@@ -157,14 +162,12 @@ app.use((req, res, next) => {
 (async () => {
   // Import seed function
   const { seedMerchantUsers } = await import("./merchant-seed");
-  const { seedCateringStaff } = await import("./catering-seed");
   const { seedFarmUsers } = await import("./farm-seed");
   
   // Seed merchant users and demo accounts in background (non-blocking)
   (async () => {
     try {
       await seedMerchantUsers();
-      await seedCateringStaff();
       await seedFarmUsers();
     } catch (err) {
       console.warn('⚠️ Startup seeding background note:', err);

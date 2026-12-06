@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { EmailService } from "./emailService";
 import saasRoutes from "./saasRoutes";
+import kitchenRoutes from "./kitchenRoutes";
 import cateringRoutes from "./cateringRoutes";
 import { getSaasStorage } from "./saasStorageFactory";
 import { 
@@ -57,6 +58,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Mount SaaS routes
   app.use("/api/saas", saasRoutes);
+  app.use("/api/kitchen", kitchenRoutes);
   app.use("/api/catering", cateringRoutes);
 
   // Cargo Operations Endpoints

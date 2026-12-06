@@ -3,7 +3,7 @@ import SubsidiaryHeroCarousel from "@/components/subsidiary-hero-carousel";
 import Header from "@/components/header";
 import Footer from "@/components/footer";
 import { useState, useEffect } from "react";
-import { EVENT_TYPES, PARTICIPANT_RANGES, URGENCY_LEVELS } from "@/lib/cateringConfig";
+import { EVENT_TYPES, URGENCY_LEVELS } from "@/lib/cateringConfig";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -84,6 +84,7 @@ export default function CateringPage() {
     return () => clearInterval(interval);
   }, [headerImages.length]);
   
+  const [submittingQuote, setSubmittingQuote] = useState(false);
   const [quoteForm, setQuoteForm] = useState({
     name: "",
     email: "",
@@ -383,6 +384,17 @@ export default function CateringPage() {
               { label: "Client Rating", value: "4.9 / 5.0" }
             ]}
           />
+        </section>
+
+        <section className="container mx-auto mb-10 px-4 sm:px-6 lg:px-8" aria-labelledby="kitchen-banner-heading">
+          <div className="rounded-3xl bg-gradient-to-r from-green-900 via-green-800 to-emerald-700 text-white p-6 md:p-9 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
+            <div className="flex items-start gap-4"><div className="rounded-2xl bg-white/10 p-3"><ChefHat className="h-8 w-8 text-orange-300" /></div>
+              <div><p className="uppercase tracking-widest text-orange-300 text-xs font-bold">TOTAG Kitchen</p>
+                <h2 id="kitchen-banner-heading" className="text-2xl md:text-3xl font-black mt-1">Fresh Meals, Party Trays & Natural Juices</h2>
+                <p className="text-green-100 mt-2 max-w-2xl">Browse our complete menu, request juice and delivery prices, place orders, pay securely when available, and follow the kitchen-to-delivery journey.</p>
+              </div></div>
+            <Link href="/catering/kitchen" className="shrink-0 rounded-xl bg-orange-500 hover:bg-orange-600 px-6 py-3 font-extrabold text-white shadow-lg">Explore TOTAG Kitchen →</Link>
+          </div>
         </section>
 
         {/* Standardized Platform Navigation Tabs Bar */}
@@ -1360,14 +1372,10 @@ export default function CateringPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <Label htmlFor="quote-guest-count">Expected Participants *</Label>
-                <Select value={quoteForm.guestCount} onValueChange={(value) => setQuoteForm({...quoteForm, guestCount: value})}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select participant count" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PARTICIPANT_RANGES.map(r => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <Input id="quote-guest-count" type="number" min={1} max={2147483647} step={1} required
+                  value={quoteForm.guestCount}
+                  onChange={(e) => setQuoteForm({...quoteForm, guestCount: e.target.value})}
+                />
               </div>
               <div>
                 <Label htmlFor="quote-budget">Urgency</Label>
@@ -1433,7 +1441,8 @@ export default function CateringPage() {
               <Button 
                 type="submit" 
                 className="flex-1 bg-red-600 hover:bg-red-700"
-                onClick={(e) => {
+                disabled={submittingQuote}
+                onClick={async (e) => {
                   e.preventDefault();
                   if (!quoteForm.name || !quoteForm.email || !quoteForm.phone || !quoteForm.eventType || !quoteForm.eventDate || !quoteForm.guestCount) {
                     toast({
@@ -1452,6 +1461,11 @@ export default function CateringPage() {
                     });
                     return;
                   }
+                  const guestCount = Number(quoteForm.guestCount);
+                  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > 2147483647) {
+                    toast({ title: "Enter a valid participant count", variant: "destructive" });
+                    return;
+                  }
                   const requestPayload = {
                     name: quoteForm.name,
                     email: quoteForm.email,
@@ -1459,7 +1473,7 @@ export default function CateringPage() {
                     company: quoteForm.company,
                     eventType: quoteForm.eventType || "Corporate Event",
                     eventDate: quoteForm.eventDate || new Date().toISOString().split("T")[0],
-                    guestCount: quoteForm.guestCount ? parseInt(quoteForm.guestCount) : 100,
+                    guestCount,
                     venue: quoteForm.venue || "Monrovia Client Facility",
                     services: quoteForm.services && quoteForm.services.length > 0 ? quoteForm.services : ["Institutional & Corporate Catering"],
                     budget: quoteForm.budget || "Standard Tier",
@@ -1467,39 +1481,31 @@ export default function CateringPage() {
                     details: quoteForm.details || "Enterprise catering and hall logistics package",
                   };
 
-                  fetch(getApiUrl("/api/catering/requests"), {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(requestPayload),
-                  }).then(r => {
-                    if (!r.ok) throw new Error(`HTTP error ${r.status}`);
-                    return r.json();
-                  }).then(data => {
-                    if (data.success) {
-                      const reqId = data.request?.id || data.quotation?.quotationNumber || "REQ-2026-TOCEPS";
-                      toast({
-                        title: `🎉 Quote Request #${reqId} Confirmed!`,
-                        description: `Quotation created in Document Vault and official acknowledgment sent to ${quoteForm.email}.`,
-                      });
-                    } else {
-                      toast({ 
-                        title: "Request Received", 
-                        description: data.error || "Your service request has been logged into the TOCEPS Operations Queue." 
-                      });
-                    }
-                  }).catch((err) => {
-                    console.error("Catering request submit error:", err);
-                    toast({ 
-                      title: "Service Request Logged", 
-                      description: `Thank you ${quoteForm.name}. Your quote request for ${quoteForm.eventType || "Catering"} has been transmitted to TOCEPS operations desk.` 
+                  setSubmittingQuote(true);
+                  try {
+                    const response = await fetch(getApiUrl("/api/catering/requests"), {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify(requestPayload),
                     });
-                  });
-                  setQuoteForm({
-                    name: "", email: "", phone: "", company: "", eventType: "",
-                    eventDate: "", guestCount: "", venue: "", services: [],
-                    budget: "", dietaryRequirements: "", details: ""
-                  });
-                  setShowQuoteDialog(false);
+                    const data = await response.json();
+                    if (!response.ok || !data.success || !data.request?.id) throw new Error("Request was not confirmed");
+                    toast({ title: `Quote request #${data.request.id} received` });
+                    setQuoteForm({
+                      name: "", email: "", phone: "", company: "", eventType: "",
+                      eventDate: "", guestCount: "", venue: "", services: [],
+                      budget: "", dietaryRequirements: "", details: ""
+                    });
+                    setShowQuoteDialog(false);
+                  } catch {
+                    toast({
+                      title: "Unable to confirm your request",
+                      description: "Your details are still here. Check your connection before trying again.",
+                      variant: "destructive",
+                    });
+                  } finally {
+                    setSubmittingQuote(false);
+                  }
                 }}
               >
                 Submit Service Request
