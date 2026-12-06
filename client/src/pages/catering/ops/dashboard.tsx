@@ -479,7 +479,9 @@ export default function CateringDashboard() {
             onUpdateRequest={(id: number, updates: any) => updateRequestMutation.mutate({ id, updates })}
             onDeleteRequest={(id: number) => deleteRequestMutation.mutate(id)}
             onCreateEvent={(data: any) => createEventMutation.mutate(data)}
-            onCreateTask={(data: any) => createTaskMutation.mutate(data)}
+            onCreateTask={(data: any) => createTaskMutation.mutateAsync(data)}
+            onUpdateEvent={(id: number, updates: any) => updateEventMutation.mutate({ id, updates })}
+            onUpdateTask={(id: number, updates: any) => updateTaskMutation.mutate({ id, updates })}
             onCreateQuotation={(data: any) => createQuotationMutation.mutate(data)}
             onUpdateQuotation={(id: number, updates: any) => updateQuotationMutation.mutate({ id, updates })}
           />
@@ -1667,7 +1669,7 @@ function InvoicesVault({ invoices, onRefresh, onEditInvoice }: { invoices: any[]
   );
 }
 
-function AccountManagerView({ invoices: propInvoices, refetchInvoices: propRefetchInvoices, requests, events, staff, allTasks, quotations, loading, onUpdateRequest, onDeleteRequest, onCreateEvent, onCreateTask, onCreateQuotation, onUpdateQuotation }: any) {
+function AccountManagerView({ invoices: propInvoices, refetchInvoices: propRefetchInvoices, requests, events, staff, allTasks, quotations, loading, onUpdateRequest, onDeleteRequest, onCreateEvent, onCreateTask, onUpdateEvent, onUpdateTask, onCreateQuotation, onUpdateQuotation }: any) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { data: invoicesData, refetch: refetchInvoices } = useQuery({
@@ -1678,7 +1680,8 @@ function AccountManagerView({ invoices: propInvoices, refetchInvoices: propRefet
   const [selectedRequest, setSelectedRequest] = useState<any>(null);
   const [activeTab, setActiveTab] = useState("quick-actions");
   const [showCreateTask, setShowCreateTask] = useState(false);
-  const [newTask, setNewTask] = useState({ eventId: "", role: "", title: "", description: "", priority: "normal", dueDate: "" });
+  const [newTask, setNewTask] = useState({ eventId: "", role: "", assignedTo: "", title: "", description: "", priority: "normal", dueDate: "" });
+  const [assigningTask, setAssigningTask] = useState(false);
   const [quotationRequest, setQuotationRequest] = useState<any>(null);
   const [previewQuotation, setPreviewQuotation] = useState<any>(null);
   const [editingInvoice, setEditingInvoice] = useState<any>(null);
@@ -1726,18 +1729,30 @@ function AccountManagerView({ invoices: propInvoices, refetchInvoices: propRefet
             <CardContent className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label className="text-xs">Event</Label>
-                  <Select onValueChange={v => setNewTask({ ...newTask, eventId: v })}>
-                    <SelectTrigger><SelectValue placeholder="Select event" /></SelectTrigger>
-                    <SelectContent>{events.map((e: any) => <SelectItem key={e.id} value={String(e.id)}>{e.title}</SelectItem>)}</SelectContent>
-                  </Select>
+                  <Label htmlFor="workshop-task-event" className="text-xs">Event</Label>
+                  <select id="workshop-task-event" className="w-full rounded-md border p-2" value={newTask.eventId}
+                    onChange={e => setNewTask({ ...newTask, eventId: e.target.value })}>
+                    <option value="">Select event</option>
+                    {events.map((e: any) => <option key={e.id} value={e.id}>{e.title}</option>)}
+                  </select>
                 </div>
                 <div>
-                  <Label className="text-xs">Assign to Role</Label>
-                  <Select onValueChange={v => setNewTask({ ...newTask, role: v })}>
-                    <SelectTrigger><SelectValue placeholder="Select role" /></SelectTrigger>
-                    <SelectContent>{Object.entries(ROLE_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
-                  </Select>
+                  <Label htmlFor="workshop-task-role" className="text-xs">Assign to Role</Label>
+                  <select id="workshop-task-role" className="w-full rounded-md border p-2" value={newTask.role}
+                    onChange={e => setNewTask({ ...newTask, role: e.target.value, assignedTo: "" })}>
+                    <option value="">Select role</option>
+                    {Object.entries(ROLE_LABELS).filter(([role]) => !role.startsWith("kitchen_") && role !== "delivery_driver")
+                      .map(([role, label]) => <option key={role} value={role}>{label}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <Label htmlFor="workshop-task-assignee" className="text-xs">Staff member</Label>
+                  <select id="workshop-task-assignee" className="w-full rounded-md border p-2" value={newTask.assignedTo}
+                    onChange={e => setNewTask({ ...newTask, assignedTo: e.target.value })}>
+                    <option value="">Any staff member in this role</option>
+                    {staff.filter((person: any) => person.isActive && person.role === newTask.role)
+                      .map((person: any) => <option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>)}
+                  </select>
                 </div>
               </div>
               <Input value={newTask.title} onChange={e => setNewTask({ ...newTask, title: e.target.value })} placeholder="Task title" />
@@ -1753,12 +1768,20 @@ function AccountManagerView({ invoices: propInvoices, refetchInvoices: propRefet
                 <Input type="date" value={newTask.dueDate} onChange={e => setNewTask({ ...newTask, dueDate: e.target.value })} />
               </div>
               <div className="flex gap-2">
-                <Button className="bg-green-600 hover:bg-green-700" onClick={() => {
-                  if (!newTask.eventId || !newTask.role || !newTask.title) return;
-                  onCreateTask({ ...newTask, eventId: parseInt(newTask.eventId) });
-                  setNewTask({ eventId: "", role: "", title: "", description: "", priority: "normal", dueDate: "" });
-                  setShowCreateTask(false);
-                }}><Plus className="h-4 w-4 mr-1" /> Create Task</Button>
+                <Button className="bg-green-600 hover:bg-green-700"
+                  disabled={assigningTask || !newTask.eventId || !newTask.role || !newTask.title.trim()} onClick={async () => {
+                    setAssigningTask(true);
+                    try {
+                      await onCreateTask({ ...newTask, title: newTask.title.trim(), eventId: Number(newTask.eventId),
+                        assignedTo: newTask.assignedTo ? Number(newTask.assignedTo) : null, dueDate: newTask.dueDate || null });
+                      setNewTask({ eventId: "", role: "", assignedTo: "", title: "", description: "", priority: "normal", dueDate: "" });
+                      setShowCreateTask(false);
+                    } catch (error: any) {
+                      toast({ title: "Could not assign task", description: error.message, variant: "destructive" });
+                    } finally {
+                      setAssigningTask(false);
+                    }
+                  }}><Plus className="h-4 w-4 mr-1" /> Create Task</Button>
                 <Button variant="outline" onClick={() => setShowCreateTask(false)}>Cancel</Button>
               </div>
             </CardContent>
@@ -2063,7 +2086,7 @@ function AccountManagerView({ invoices: propInvoices, refetchInvoices: propRefet
       </TabsContent>
 
       <TabsContent value="events">
-        <EventsList events={events} />
+        <EventsList events={events} tasks={allTasks} onUpdateEvent={onUpdateEvent} onUpdateTask={onUpdateTask} />
       </TabsContent>
 
       <TabsContent value="reports">
@@ -5774,7 +5797,12 @@ function TaskList({ tasks, onUpdateTask, showRole = false }: { tasks: any[]; onU
   );
 }
 
-function EventsList({ events }: { events: any[] }) {
+function EventsList({ events, tasks = [], onUpdateEvent, onUpdateTask }: {
+  events: any[];
+  tasks?: any[];
+  onUpdateEvent?: (id: number, updates: {status: string}) => void;
+  onUpdateTask?: (id: number, updates: {status: string}) => void;
+}) {
   if (events.length === 0) {
     return <Card><CardContent className="py-8 text-center text-gray-500">No events yet</CardContent></Card>;
   }
@@ -5795,6 +5823,22 @@ function EventsList({ events }: { events: any[] }) {
               <Badge className={STATUS_COLORS[event.status]}>{event.status}</Badge>
             </div>
             {event.opsNotes && <p className="text-xs text-gray-500 mt-2">{event.opsNotes}</p>}
+            {onUpdateEvent && <div className="mt-3 space-y-2">
+              <label className="flex items-center gap-2 text-sm">Event status
+                <select className="rounded-md border p-2" value={event.status}
+                  onChange={e => onUpdateEvent(event.id, { status: e.target.value })}>
+                  {["planning", "ready", "live", "completed"].map(status =>
+                    <option key={status} value={status}>{status}</option>)}
+                </select>
+              </label>
+              {tasks.filter(task => task.eventId === event.id).map(task =>
+                <div key={task.id} className="flex flex-wrap items-center gap-2 text-sm">
+                  <span>{task.title} · {ROLE_LABELS[task.role] || task.role} · {task.status}</span>
+                  {task.status !== "done" && <Button size="sm" variant="outline" onClick={() => onUpdateTask?.(task.id, { status: "done" })}>
+                    Complete task
+                  </Button>}
+                </div>)}
+            </div>}
           </CardContent>
         </Card>
       ))}
