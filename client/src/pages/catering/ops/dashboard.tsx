@@ -1,6 +1,6 @@
 import { getApiUrl, cateringSessionHeaders } from '@/lib/config';
 import { useState, useEffect } from "react";
-import { CATERING_SERVICES, SERVICE_LINE_ITEMS, PARTICIPANT_RANGES, URGENCY_LEVELS, EVENT_TYPES, getPricingCountFromGuestCount, getUrgencySurcharge } from "@/lib/cateringConfig";
+import { CATERING_SERVICES, SERVICE_LINE_ITEMS, URGENCY_LEVELS, EVENT_TYPES, getPricingCountFromGuestCount, getUrgencySurcharge } from "@/lib/cateringConfig";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -2374,9 +2374,11 @@ function QuotationBuilder({
     setTerms(q.termsAndConditions || q.terms_and_conditions || "");
     setNotes(q.notes || "");
     const items = Array.isArray(q.lineItems) ? q.lineItems : [];
-    if (items.length > 0) {
-      setLineItems(items);
-    }
+    // Older automatically generated drafts did not include line item IDs.
+    setLineItems(items.map((item: LineItem, index: number) => ({
+      ...item,
+      id: `draft-${q.id}-line-${index}`,
+    })));
     toast({ title: "Draft Quotation Loaded", description: `Loaded quote ${q.quotationNumber || q.id} for ${q.clientName}` });
   };
 
@@ -2787,16 +2789,11 @@ TOTAG Group of Companies Ltd`;
                   <Input value={manualClient.venue} onChange={e => setManualClient({ ...manualClient, venue: e.target.value })} placeholder="Event venue or 'Need recommendation'" className="mt-1" />
                 </div>
                 <div>
-                  <Label className="text-xs">Expected Participants</Label>
-                  <Select value={PARTICIPANT_RANGES.find(r => r.pricingCount === manualClient.guestCount)?.value || ""} onValueChange={v => {
-                    const range = PARTICIPANT_RANGES.find(r => r.value === v);
-                    setManualClient({ ...manualClient, guestCount: range?.pricingCount ?? 0 });
-                  }}>
-                    <SelectTrigger className="mt-1"><SelectValue placeholder="Select participant range" /></SelectTrigger>
-                    <SelectContent>
-                      {PARTICIPANT_RANGES.map(r => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  <Label htmlFor="manual-quote-guest-count" className="text-xs">Expected Participants</Label>
+                  <Input id="manual-quote-guest-count" type="number" min={1} step={1} className="mt-1"
+                    value={manualClient.guestCount || ""}
+                    onChange={e => setManualClient({ ...manualClient, guestCount: Number(e.target.value) })}
+                  />
                 </div>
                 <div>
                   <Label className="text-xs">Urgency</Label>
