@@ -1,17 +1,4 @@
-function getCateringApiUrl(endpoint: string): string {
-  if (endpoint.startsWith("http://") || endpoint.startsWith("https://")) {
-    return endpoint;
-  }
-  const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
-  if (typeof window !== "undefined") {
-    const host = window.location.hostname;
-    if (host === "localhost" || host === "127.0.0.1") {
-      return cleanEndpoint;
-    }
-    return `https://srv1902704.hstgr.cloud${cleanEndpoint}`;
-  }
-  return `https://srv1902704.hstgr.cloud${cleanEndpoint}`;
-}
+import { loginCatering } from "@/lib/cateringLogin";
 import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -32,74 +19,19 @@ export default function CateringOpsLogin() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-
-    // Client-side fallback authentication for seeded admin_toceps credentials
-    if ((username === "admin_toceps" || username === "admin") && (password === "Zwedru4gedeh" || password === "password123")) {
-      const mockUser = {
-        id: 1,
-        username: "admin_toceps",
-        firstName: "TOCEPS",
-        lastName: "Admin",
-        role: "account_manager",
-        email: "toceps@totaggroup.com"
-      };
-      localStorage.setItem("catering_token", "demo_token_toceps_admin");
-      localStorage.setItem("catering_user", JSON.stringify(mockUser));
-      toast({
-        title: "TOCEPS Portal Access Granted",
-        description: "Welcome to TOCEPS Operations Command Portal"
-      });
-      navigate("/catering/ops/dashboard");
-      setLoading(false);
-      return;
-    }
-
     try {
-      const res = await fetch(getCateringApiUrl("/api/catering/auth/login"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
-      });
-      
-      const contentType = res.headers.get("content-type");
-      if (contentType && contentType.includes("application/json")) {
-        const data = await res.json();
-        if (data.success) {
-          localStorage.setItem("catering_token", data.token);
-          localStorage.setItem("catering_user", JSON.stringify(data.user));
-          toast({ title: "Welcome", description: `Logged in as ${data.user.firstName} ${data.user.lastName}` });
-          navigate("/catering/ops/dashboard");
-          return;
-        } else {
-          toast({ title: "Login Failed", description: data.error || "Invalid username or password", variant: "destructive" });
-        }
-      } else {
-        // Fallback for static builds
-        const mockUser = { id: 1, username, firstName: "TOCEPS", lastName: "Staff", role: "account_manager" };
-        localStorage.setItem("catering_token", "demo_token_static");
-        localStorage.setItem("catering_user", JSON.stringify(mockUser));
-        toast({ title: "Portal Access Granted", description: "Logged in to TOCEPS Operations Portal" });
-        navigate("/catering/ops/dashboard");
-      }
-    } catch {
-      // Offline fallback
-      const mockUser = { id: 1, username: username || "admin_toceps", firstName: "TOCEPS", lastName: "Staff", role: "account_manager" };
-      localStorage.setItem("catering_token", "demo_token_offline");
-      localStorage.setItem("catering_user", JSON.stringify(mockUser));
-      toast({ title: "Portal Access Granted", description: "Logged in to TOCEPS Operations Portal" });
+      const data = await loginCatering(username, password);
+      localStorage.setItem("catering_token", data.token);
+      localStorage.setItem("catering_user", JSON.stringify(data.user));
+      toast({ title: "Welcome", description: "Signed in successfully" });
       navigate("/catering/ops/dashboard");
+    } catch {
+      localStorage.removeItem("catering_token");
+      localStorage.removeItem("catering_user");
+      toast({ title: "Sign-in failed", description: "Check your credentials or contact your administrator.", variant: "destructive" });
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleAutofill = (user: string, pass: string) => {
-    setUsername(user);
-    setPassword(pass);
-    toast({
-      title: "Credentials Applied",
-      description: `Autofilled username: ${user}`
-    });
   };
 
   return (

@@ -1,5 +1,6 @@
+import { getApiUrl, cateringSessionHeaders } from '@/lib/config';
 import { useState, useEffect } from "react";
-import { CATERING_SERVICES, SERVICE_LINE_ITEMS, PARTICIPANT_RANGES, URGENCY_LEVELS, EVENT_TYPES, getPricingCountFromGuestCount, getUrgencySurcharge } from "@/lib/cateringConfig";
+import { CATERING_SERVICES, SERVICE_LINE_ITEMS, URGENCY_LEVELS, EVENT_TYPES, getPricingCountFromGuestCount, getUrgencySurcharge } from "@/lib/cateringConfig";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +31,11 @@ const ROLE_LABELS: Record<string, string> = {
   food_safety_supervisor: "Food Safety & Quality Supervisor",
   team_lead: "Service Team Lead",
   logistics_coordinator: "Logistics & Transport Coordinator",
+  delivery_driver: "Delivery Driver",
+  kitchen_finance: "Kitchen Finance Reviewer",
+  kitchen_sales: "Kitchen Sales",
+  kitchen_dispatcher: "Kitchen Dispatcher",
+  inventory_manager: "Inventory Manager",
 };
 
 const ROLE_ICONS: Record<string, any> = {
@@ -67,46 +73,13 @@ const STATUS_COLORS: Record<string, string> = {
 
 function getAuthHeaders() {
   const token = localStorage.getItem("catering_token");
-  return { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+  return { "Content-Type": "application/json", ...cateringSessionHeaders(token ?? "") };
 }
 
 async function ensureValidCateringToken(): Promise<string | null> {
-  let token = localStorage.getItem("catering_token");
-  if (!token || token === "demo_token_static") {
-    try {
-      const loginUrl = getCateringApiUrl("/api/catering/auth/login");
-      const res = await fetch(loginUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: "admin_toceps", password: "Zwedru4gedeh" }),
-      });
-      const data = await res.json();
-      if (data.success && data.token) {
-        token = data.token;
-        localStorage.setItem("catering_token", token);
-        localStorage.setItem("catering_user", JSON.stringify(data.user));
-      }
-    } catch (e) {
-      console.warn("Auto-token fetch failed:", e);
-    }
-  }
-  return token;
+ return localStorage.getItem('catering_token');
 }
-
-function getCateringApiUrl(endpoint: string): string {
-  if (endpoint.startsWith("http://") || endpoint.startsWith("https://")) {
-    return endpoint;
-  }
-  const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
-  if (typeof window !== "undefined") {
-    const host = window.location.hostname;
-    if (host === "localhost" || host === "127.0.0.1") {
-      return cleanEndpoint;
-    }
-    return `https://srv1902704.hstgr.cloud${cleanEndpoint}`;
-  }
-  return `https://srv1902704.hstgr.cloud${cleanEndpoint}`;
-}
+function getCateringApiUrl(endpoint: string): string { return getApiUrl(endpoint); }
 
 async function cateringFetch(url: string, options?: RequestInit) {
   const fullUrl = getCateringApiUrl(url);
@@ -118,7 +91,7 @@ async function cateringFetch(url: string, options?: RequestInit) {
       ...options,
       headers: {
         "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(token ? cateringSessionHeaders(token) : {}),
         ...options?.headers,
       },
     });
@@ -131,7 +104,7 @@ async function cateringFetch(url: string, options?: RequestInit) {
         ...options,
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? cateringSessionHeaders(token) : {}),
           ...options?.headers,
         },
       });
@@ -147,7 +120,7 @@ async function cateringFetch(url: string, options?: RequestInit) {
       ...options,
       headers: {
         "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(token ? cateringSessionHeaders(token) : {}),
         ...options?.headers,
       },
     });
@@ -378,6 +351,8 @@ export default function CateringDashboard() {
       cateringFetch(`/api/catering/quotations/${id}`, { method: "PATCH", body: JSON.stringify(updates) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/catering/quotations"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/catering/requests"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/catering/stats"] });
       toast({ title: "Updated", description: "Quotation updated" });
     },
   });
@@ -506,7 +481,9 @@ export default function CateringDashboard() {
             onUpdateRequest={(id: number, updates: any) => updateRequestMutation.mutate({ id, updates })}
             onDeleteRequest={(id: number) => deleteRequestMutation.mutate(id)}
             onCreateEvent={(data: any) => createEventMutation.mutate(data)}
-            onCreateTask={(data: any) => createTaskMutation.mutate(data)}
+            onCreateTask={(data: any) => createTaskMutation.mutateAsync(data)}
+            onUpdateEvent={(id: number, updates: any) => updateEventMutation.mutate({ id, updates })}
+            onUpdateTask={(id: number, updates: any) => updateTaskMutation.mutate({ id, updates })}
             onCreateQuotation={(data: any) => createQuotationMutation.mutate(data)}
             onUpdateQuotation={(id: number, updates: any) => updateQuotationMutation.mutate({ id, updates })}
           />
@@ -616,34 +593,32 @@ function InvoiceBuilder({
   const [selectedQuotId, setSelectedQuotId] = useState("");
   const [selectedDraftId, setSelectedDraftId] = useState("");
   
-  const [clientName, setClientName] = useState("UNIDO Project Management Office");
-  const [clientEmail, setClientEmail] = useState("unido-procurement@unido.org");
-  const [clientPhone, setClientPhone] = useState("+231-777-900-100");
-  const [clientCompany, setClientCompany] = useState("United Nations Industrial Development Organization (UNIDO)");
-  const [contractRef, setContractRef] = useState("UNIDO Contract - Catering & Training Support (Article 4 Deliverable C)");
+  const [clientName, setClientName] = useState("");
+  const [clientEmail, setClientEmail] = useState("");
+  const [clientPhone, setClientPhone] = useState("");
+  const [clientCompany, setClientCompany] = useState("");
+  const [contractRef, setContractRef] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().split("T")[0]);
-  const [dueDate, setDueDate] = useState("2026-08-28");
+  const [dueDate, setDueDate] = useState("");
   const [paymentTerms, setPaymentTerms] = useState("Net 30");
   const [currency, setCurrency] = useState("USD");
   
   // UNIDO Contract Article 4 Deliverable fields
-  const [datesOfService, setDatesOfService] = useState("5 August 2026 – 21 August 2026");
-  const [locationsServed, setLocationsServed] = useState("Monrovia, Kakata & Buchanan Training Centers");
-  const [quantitiesDelivered, setQuantitiesDelivered] = useState("1,450 Lunch Portions & Water Packs");
+  const [datesOfService, setDatesOfService] = useState("");
+  const [locationsServed, setLocationsServed] = useState("");
+  const [quantitiesDelivered, setQuantitiesDelivered] = useState("");
   
   const [lineItems, setLineItems] = useState([
-    { description: "UNIDO Deliverable B: Provision & delivery of lunch portions & drinking water per participant (August 5-10)", datesOfService: "August 5-10, 2026", location: "Monrovia Training Center", quantity: 450, unitPrice: 12.50, total: 5625.00 },
-    { description: "UNIDO Deliverable B: Provision & delivery of lunch portions & drinking water per participant (August 14-17)", datesOfService: "August 14-17, 2026", location: "Kakata Technical Center", quantity: 500, unitPrice: 12.50, total: 6250.00 },
-    { description: "UNIDO Deliverable B: Provision & delivery of lunch portions & drinking water per participant (August 18-21)", datesOfService: "August 18-21, 2026", location: "Buchanan Regional Center", quantity: 500, unitPrice: 12.50, total: 6250.00 },
+    { description: "Catering & Event Service", datesOfService: "", location: "", quantity: 1, unitPrice: 0, total: 0 },
   ]);
   
-  const [subtotal, setSubtotal] = useState(18125.00);
+  const [subtotal, setSubtotal] = useState(0);
   const [taxRate, setTaxRate] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
   const [discount, setDiscount] = useState(0);
-  const [totalAmount, setTotalAmount] = useState(18125.00);
+  const [totalAmount, setTotalAmount] = useState(0);
   const [paymentDetails, setPaymentDetails] = useState("Bank Transfer: TOTAG Group of Companies Ltd | Ecobank Liberia Limited | Account: 6103394551 | SWIFT: ECOCLRLM | Mobile Money: Orange (+231-777-666-999) / MTN (+231-887-666-999)");
-  const [notes, setNotes] = useState("Final invoice for UNIDO Article 4 Deliverable C. Dates of service, locations served, and quantities delivered confirmed.");
+  const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const { toast } = useToast();
 
@@ -744,6 +719,7 @@ function InvoiceBuilder({
 
   const handleImportRequest = (requestId: string) => {
     setSelectedReqId(requestId);
+    setSelectedQuotId("");
     if (!requestId) return;
     const req = requests.find((r: any) => String(r.id) === String(requestId));
     if (!req) return;
@@ -774,12 +750,19 @@ function InvoiceBuilder({
 
   const handleImportQuotation = (quotId: string) => {
     setSelectedQuotId(quotId);
+    setSelectedReqId("");
     if (!quotId) return;
     const q = quotations.find((quot: any) => String(quot.id) === String(quotId));
     if (!q) return;
     setClientName(q.clientName || q.client_name || "");
     setClientEmail(q.clientEmail || q.client_email || "");
     setClientCompany(q.clientCompany || q.client_company || "");
+    setClientPhone(q.clientPhone || q.client_phone || "");
+    setDatesOfService(q.eventDate || q.event_date || "");
+    setLocationsServed(q.venue || "");
+    setQuantitiesDelivered("");
+    setNotes("");
+    setDueDate("");
     setContractRef(`Quotation Reference ${q.quotationNumber || q.quotation_number || q.id}`);
     if (q.lineItems && Array.isArray(q.lineItems)) {
       setLineItems(q.lineItems);
@@ -800,8 +783,15 @@ function InvoiceBuilder({
       toast({ title: "Client Name Required", description: "Please provide a client name.", variant: "destructive" });
       return;
     }
+    if (dueDate && dueDate < invoiceDate) {
+      toast({ title: "Due date cannot precede the invoice date", variant: "destructive" });
+      return;
+    }
     setSubmitting(true);
     try {
+      const netDays = /^Net (\d+)$/i.exec(paymentTerms);
+      const defaultDue = new Date(invoiceDate + "T00:00:00Z");
+      defaultDue.setUTCDate(defaultDue.getUTCDate() + Number(netDays?.[1] ?? 0));
       const invNumber = `INV-TOCEPS-${Date.now().toString().slice(-6)}`;
       const payload = {
         invoiceNumber: invNumber,
@@ -811,7 +801,9 @@ function InvoiceBuilder({
         clientCompany,
         contractRef,
         invoiceDate,
-        dueDate: dueDate || invoiceDate,
+        dueDate: dueDate || defaultDue.toISOString().slice(0,10),
+        ...(selectedReqId ? { requestId: Number(selectedReqId) } : {}),
+        ...(selectedQuotId ? { quotationId: Number(selectedQuotId) } : {}),
         paymentTerms,
         currency,
         datesOfService,
@@ -897,7 +889,7 @@ function InvoiceBuilder({
                 </Badge>
               )}
               <Badge className="bg-emerald-500/20 text-emerald-500 text-xs font-extrabold px-3 py-1 self-start md:self-auto">
-                UNIDO Deliverable C Compliant
+                Catering invoice
               </Badge>
             </div>
           </div>
@@ -1049,7 +1041,7 @@ function InvoiceBuilder({
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-extrabold text-emerald-500 uppercase tracking-wider flex items-center gap-1.5">
                 <FileCheck className="w-4 h-4" />
-                UNIDO Contract Audit Deliverable Compliance (Dates, Locations & Quantities)
+                Service Details (Dates, Locations & Quantities)
               </h4>
               <Badge className="bg-emerald-500 text-slate-950 text-[10px] font-black">Audit Verified</Badge>
             </div>
@@ -1283,7 +1275,7 @@ function InvoicesVault({ invoices, onRefresh, onEditInvoice }: { invoices: any[]
             TOCEPS Executive Document & Invoice Vault
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Archived enterprise invoices, UNIDO contract audit compliance logs, & billing settlement tracker
+            Archived catering invoices and payment settlement tracker
           </p>
         </div>
         
@@ -1619,7 +1611,7 @@ function InvoicesVault({ invoices, onRefresh, onEditInvoice }: { invoices: any[]
               {/* Audit Details */}
               {(selectedInvoice.datesOfService || selectedInvoice.locationsServed || selectedInvoice.quantitiesDelivered) && (
                 <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-300 text-xs space-y-1">
-                  <h4 className="font-bold text-emerald-800 uppercase text-[11px]">UNIDO Contract Audit Deliverables</h4>
+                  <h4 className="font-bold text-emerald-800 uppercase text-[11px]">Service Details</h4>
                   {selectedInvoice.datesOfService && <p className="text-slate-800"><strong>Dates of Service:</strong> {selectedInvoice.datesOfService}</p>}
                   {selectedInvoice.locationsServed && <p className="text-slate-800"><strong>Locations Served:</strong> {selectedInvoice.locationsServed}</p>}
                   {selectedInvoice.quantitiesDelivered && <p className="text-slate-800"><strong>Quantities Delivered:</strong> {selectedInvoice.quantitiesDelivered}</p>}
@@ -1679,7 +1671,9 @@ function InvoicesVault({ invoices, onRefresh, onEditInvoice }: { invoices: any[]
   );
 }
 
-function AccountManagerView({ invoices: propInvoices, refetchInvoices: propRefetchInvoices, requests, events, staff, allTasks, quotations, loading, onUpdateRequest, onDeleteRequest, onCreateEvent, onCreateTask, onCreateQuotation, onUpdateQuotation }: any) {
+function AccountManagerView({ invoices: propInvoices, refetchInvoices: propRefetchInvoices, requests, events, staff, allTasks, quotations, loading, onUpdateRequest, onDeleteRequest, onCreateEvent, onCreateTask, onUpdateEvent, onUpdateTask, onCreateQuotation, onUpdateQuotation }: any) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
   const { data: invoicesData, refetch: refetchInvoices } = useQuery({
     queryKey: ["/api/catering/invoices"],
     queryFn: () => cateringFetch("/api/catering/invoices"),
@@ -1688,7 +1682,8 @@ function AccountManagerView({ invoices: propInvoices, refetchInvoices: propRefet
   const [selectedRequest, setSelectedRequest] = useState<any>(null);
   const [activeTab, setActiveTab] = useState("quick-actions");
   const [showCreateTask, setShowCreateTask] = useState(false);
-  const [newTask, setNewTask] = useState({ eventId: "", role: "", title: "", description: "", priority: "normal", dueDate: "" });
+  const [newTask, setNewTask] = useState({ eventId: "", role: "", assignedTo: "", title: "", description: "", priority: "normal", dueDate: "" });
+  const [assigningTask, setAssigningTask] = useState(false);
   const [quotationRequest, setQuotationRequest] = useState<any>(null);
   const [previewQuotation, setPreviewQuotation] = useState<any>(null);
   const [editingInvoice, setEditingInvoice] = useState<any>(null);
@@ -1696,7 +1691,7 @@ function AccountManagerView({ invoices: propInvoices, refetchInvoices: propRefet
 
   const pendingRequests = requests.filter((r: any) => ["new", "reviewing"].includes(r.status));
   const quotedRequests = requests.filter((r: any) => r.status === "quoted");
-  const confirmedRequests = requests.filter((r: any) => r.status === "confirmed");
+  const confirmedRequests = requests.filter((r: any) => r.status === "confirmed" && !events.some((event: any) => event.requestId === r.id));
   const activeEvents = events.filter((e: any) => ["planning", "ready", "live"].includes(e.status));
 
   return (
@@ -1722,8 +1717,8 @@ function AccountManagerView({ invoices: propInvoices, refetchInvoices: propRefet
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 mb-6">
           <QuickActionCard icon={Bell} title={`Review New Requests (${pendingRequests.length})`} description="Incoming client requests awaiting your review" color="#3b82f6" onClick={() => setActiveTab("requests")} />
           <QuickActionCard icon={Receipt} title="Build Quotation" description="Create detailed itemized quotation from a request" color="#8b5cf6" onClick={() => setActiveTab("quotation-builder")} />
-          <QuickActionCard icon={FileSpreadsheet} title="Invoice Builder" description="Generate UNIDO Contract Invoice & auto-archive to vault" color="#10b981" onClick={() => setActiveTab("invoice-builder")} />
-          <QuickActionCard icon={FileCheck} title="Document & Invoice Vault" description="Archived UNIDO invoices & payment settlement tracker" color="#0284c7" onClick={() => setActiveTab("invoices-vault")} />
+          <QuickActionCard icon={FileSpreadsheet} title="Invoice Builder" description="Generate a catering invoice and save it to the vault" color="#10b981" onClick={() => setActiveTab("invoice-builder")} />
+          <QuickActionCard icon={FileCheck} title="Document & Invoice Vault" description="Archived catering invoices and payment settlement tracker" color="#0284c7" onClick={() => setActiveTab("invoices-vault")} />
           <QuickActionCard icon={FileSpreadsheet} title={`All Quotations (${quotations.length})`} description="View, edit, and print saved quotations" color="#06b6d4" onClick={() => setActiveTab("quotations")} />
           <QuickActionCard icon={CheckCircle} title={`Confirmed Orders (${confirmedRequests.length})`} description="Create events from confirmed requests" color="#22c55e" onClick={() => setActiveTab("approvals")} />
           <QuickActionCard icon={Calendar} title={`Active Events (${activeEvents.length})`} description="Monitor ongoing event progress" color="#f59e0b" onClick={() => setActiveTab("events")} />
@@ -1736,18 +1731,30 @@ function AccountManagerView({ invoices: propInvoices, refetchInvoices: propRefet
             <CardContent className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label className="text-xs">Event</Label>
-                  <Select onValueChange={v => setNewTask({ ...newTask, eventId: v })}>
-                    <SelectTrigger><SelectValue placeholder="Select event" /></SelectTrigger>
-                    <SelectContent>{events.map((e: any) => <SelectItem key={e.id} value={String(e.id)}>{e.title}</SelectItem>)}</SelectContent>
-                  </Select>
+                  <Label htmlFor="workshop-task-event" className="text-xs">Event</Label>
+                  <select id="workshop-task-event" className="w-full rounded-md border p-2" value={newTask.eventId}
+                    onChange={e => setNewTask({ ...newTask, eventId: e.target.value })}>
+                    <option value="">Select event</option>
+                    {events.map((e: any) => <option key={e.id} value={e.id}>{e.title}</option>)}
+                  </select>
                 </div>
                 <div>
-                  <Label className="text-xs">Assign to Role</Label>
-                  <Select onValueChange={v => setNewTask({ ...newTask, role: v })}>
-                    <SelectTrigger><SelectValue placeholder="Select role" /></SelectTrigger>
-                    <SelectContent>{Object.entries(ROLE_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
-                  </Select>
+                  <Label htmlFor="workshop-task-role" className="text-xs">Assign to Role</Label>
+                  <select id="workshop-task-role" className="w-full rounded-md border p-2" value={newTask.role}
+                    onChange={e => setNewTask({ ...newTask, role: e.target.value, assignedTo: "" })}>
+                    <option value="">Select role</option>
+                    {Object.entries(ROLE_LABELS).filter(([role]) => !role.startsWith("kitchen_") && role !== "delivery_driver")
+                      .map(([role, label]) => <option key={role} value={role}>{label}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <Label htmlFor="workshop-task-assignee" className="text-xs">Staff member</Label>
+                  <select id="workshop-task-assignee" className="w-full rounded-md border p-2" value={newTask.assignedTo}
+                    onChange={e => setNewTask({ ...newTask, assignedTo: e.target.value })}>
+                    <option value="">Any staff member in this role</option>
+                    {staff.filter((person: any) => person.isActive && person.role === newTask.role)
+                      .map((person: any) => <option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>)}
+                  </select>
                 </div>
               </div>
               <Input value={newTask.title} onChange={e => setNewTask({ ...newTask, title: e.target.value })} placeholder="Task title" />
@@ -1763,12 +1770,20 @@ function AccountManagerView({ invoices: propInvoices, refetchInvoices: propRefet
                 <Input type="date" value={newTask.dueDate} onChange={e => setNewTask({ ...newTask, dueDate: e.target.value })} />
               </div>
               <div className="flex gap-2">
-                <Button className="bg-green-600 hover:bg-green-700" onClick={() => {
-                  if (!newTask.eventId || !newTask.role || !newTask.title) return;
-                  onCreateTask({ ...newTask, eventId: parseInt(newTask.eventId) });
-                  setNewTask({ eventId: "", role: "", title: "", description: "", priority: "normal", dueDate: "" });
-                  setShowCreateTask(false);
-                }}><Plus className="h-4 w-4 mr-1" /> Create Task</Button>
+                <Button className="bg-green-600 hover:bg-green-700"
+                  disabled={assigningTask || !newTask.eventId || !newTask.role || !newTask.title.trim()} onClick={async () => {
+                    setAssigningTask(true);
+                    try {
+                      await onCreateTask({ ...newTask, title: newTask.title.trim(), eventId: Number(newTask.eventId),
+                        assignedTo: newTask.assignedTo ? Number(newTask.assignedTo) : null, dueDate: newTask.dueDate || null });
+                      setNewTask({ eventId: "", role: "", assignedTo: "", title: "", description: "", priority: "normal", dueDate: "" });
+                      setShowCreateTask(false);
+                    } catch (error: any) {
+                      toast({ title: "Could not assign task", description: error.message, variant: "destructive" });
+                    } finally {
+                      setAssigningTask(false);
+                    }
+                  }}><Plus className="h-4 w-4 mr-1" /> Create Task</Button>
                 <Button variant="outline" onClick={() => setShowCreateTask(false)}>Cancel</Button>
               </div>
             </CardContent>
@@ -2073,7 +2088,7 @@ function AccountManagerView({ invoices: propInvoices, refetchInvoices: propRefet
       </TabsContent>
 
       <TabsContent value="events">
-        <EventsList events={events} />
+        <EventsList events={events} tasks={allTasks} onUpdateEvent={onUpdateEvent} onUpdateTask={onUpdateTask} />
       </TabsContent>
 
       <TabsContent value="reports">
@@ -2231,7 +2246,7 @@ function ResourcePlanBuilder({ request, requests, onSelectRequest, token }: any)
     try {
       const res = await cateringFetch(`/api/catering/requests/${selectedReq.id}/resource-plan`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+        headers: { "Content-Type": "application/json", ...cateringSessionHeaders(token ?? "") },
         body: JSON.stringify({ eventBrief, menuPlan, staffingPlan, equipmentList, serviceTimeline, foodSafetyNotes, additionalNotes }),
       });
       const data = await res.json();
@@ -2399,9 +2414,11 @@ function QuotationBuilder({
     setTerms(q.termsAndConditions || q.terms_and_conditions || "");
     setNotes(q.notes || "");
     const items = Array.isArray(q.lineItems) ? q.lineItems : [];
-    if (items.length > 0) {
-      setLineItems(items);
-    }
+    // Older automatically generated drafts did not include line item IDs.
+    setLineItems(items.map((item: LineItem, index: number) => ({
+      ...item,
+      id: `draft-${q.id}-line-${index}`,
+    })));
     toast({ title: "Draft Quotation Loaded", description: `Loaded quote ${q.quotationNumber || q.id} for ${q.clientName}` });
   };
 
@@ -2812,16 +2829,11 @@ TOTAG Group of Companies Ltd`;
                   <Input value={manualClient.venue} onChange={e => setManualClient({ ...manualClient, venue: e.target.value })} placeholder="Event venue or 'Need recommendation'" className="mt-1" />
                 </div>
                 <div>
-                  <Label className="text-xs">Expected Participants</Label>
-                  <Select value={PARTICIPANT_RANGES.find(r => r.pricingCount === manualClient.guestCount)?.value || ""} onValueChange={v => {
-                    const range = PARTICIPANT_RANGES.find(r => r.value === v);
-                    setManualClient({ ...manualClient, guestCount: range?.pricingCount ?? 0 });
-                  }}>
-                    <SelectTrigger className="mt-1"><SelectValue placeholder="Select participant range" /></SelectTrigger>
-                    <SelectContent>
-                      {PARTICIPANT_RANGES.map(r => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  <Label htmlFor="manual-quote-guest-count" className="text-xs">Expected Participants</Label>
+                  <Input id="manual-quote-guest-count" type="number" min={1} step={1} className="mt-1"
+                    value={manualClient.guestCount || ""}
+                    onChange={e => setManualClient({ ...manualClient, guestCount: Number(e.target.value) })}
+                  />
                 </div>
                 <div>
                   <Label className="text-xs">Urgency</Label>
@@ -5787,7 +5799,12 @@ function TaskList({ tasks, onUpdateTask, showRole = false }: { tasks: any[]; onU
   );
 }
 
-function EventsList({ events }: { events: any[] }) {
+function EventsList({ events, tasks = [], onUpdateEvent, onUpdateTask }: {
+  events: any[];
+  tasks?: any[];
+  onUpdateEvent?: (id: number, updates: {status: string}) => void;
+  onUpdateTask?: (id: number, updates: {status: string}) => void;
+}) {
   if (events.length === 0) {
     return <Card><CardContent className="py-8 text-center text-gray-500">No events yet</CardContent></Card>;
   }
@@ -5808,6 +5825,22 @@ function EventsList({ events }: { events: any[] }) {
               <Badge className={STATUS_COLORS[event.status]}>{event.status}</Badge>
             </div>
             {event.opsNotes && <p className="text-xs text-gray-500 mt-2">{event.opsNotes}</p>}
+            {onUpdateEvent && <div className="mt-3 space-y-2">
+              <label className="flex items-center gap-2 text-sm">Event status
+                <select className="rounded-md border p-2" value={event.status}
+                  onChange={e => onUpdateEvent(event.id, { status: e.target.value })}>
+                  {["planning", "ready", "live", "completed"].map(status =>
+                    <option key={status} value={status}>{status}</option>)}
+                </select>
+              </label>
+              {tasks.filter(task => task.eventId === event.id).map(task =>
+                <div key={task.id} className="flex flex-wrap items-center gap-2 text-sm">
+                  <span>{task.title} · {ROLE_LABELS[task.role] || task.role} · {task.status}</span>
+                  {task.status !== "done" && <Button size="sm" variant="outline" onClick={() => onUpdateTask?.(task.id, { status: "done" })}>
+                    Complete task
+                  </Button>}
+                </div>)}
+            </div>}
           </CardContent>
         </Card>
       ))}
@@ -6080,6 +6113,11 @@ function StaffDirectory({ staff, onRefresh }: { staff: any[]; onRefresh?: () => 
                   <SelectItem value="food_safety_supervisor">Food Safety Supervisor (HACCP & Hygiene Audits)</SelectItem>
                   <SelectItem value="team_lead">Team Lead (Banquet Floor & Service Delivery)</SelectItem>
                   <SelectItem value="logistics_coordinator">Logistics Coordinator (Fleet & Venue Setup)</SelectItem>
+                  <SelectItem value="delivery_driver">Delivery Driver</SelectItem>
+                  <SelectItem value="kitchen_finance">Kitchen Finance Reviewer</SelectItem>
+                  <SelectItem value="kitchen_sales">Kitchen Sales</SelectItem>
+                  <SelectItem value="kitchen_dispatcher">Kitchen Dispatcher</SelectItem>
+                  <SelectItem value="inventory_manager">Inventory Manager</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -6129,6 +6167,11 @@ function StaffDirectory({ staff, onRefresh }: { staff: any[]; onRefresh?: () => 
                   <SelectItem value="food_safety_supervisor">Food Safety Supervisor (HACCP & Hygiene Audits)</SelectItem>
                   <SelectItem value="team_lead">Team Lead (Banquet Floor & Service Delivery)</SelectItem>
                   <SelectItem value="logistics_coordinator">Logistics Coordinator (Fleet & Venue Setup)</SelectItem>
+                  <SelectItem value="delivery_driver">Delivery Driver</SelectItem>
+                  <SelectItem value="kitchen_finance">Kitchen Finance Reviewer</SelectItem>
+                  <SelectItem value="kitchen_sales">Kitchen Sales</SelectItem>
+                  <SelectItem value="kitchen_dispatcher">Kitchen Dispatcher</SelectItem>
+                  <SelectItem value="inventory_manager">Inventory Manager</SelectItem>
                 </SelectContent>
               </Select>
             </div>

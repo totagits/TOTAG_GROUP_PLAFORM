@@ -1,3 +1,8 @@
+import { generateInvoicePdf, generateQuotationPdf } from "./pdfGenerator";
+import { createCateringAuthenticator, type CateringAuthenticatedRequest as CateringAuthRequest } from "./core/cateringAuth";
+import { issueCateringAccessToken } from "./core/accessTokens";
+import { authenticateStaff } from "./core/staffAuthentication";
+import { getRuntimeConfig } from "./core/config";
 
 // Ensure catering_invoices table exists in Postgres
 import { pool } from "./db";
@@ -69,10 +74,9 @@ async function ensureCateringInvoicesTable() {
 
 ensureCateringInvoicesTable();
 
-import { Router, Request, Response } from "express";
+import { Router, Request, Response, type NextFunction } from "express";
 import { storage } from "./storage";
 import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
 import { insertCateringRequestSchema, insertCateringEventSchema, insertCateringTaskSchema, insertCateringIncidentSchema } from "@shared/schema";
 import { EmailService } from "./emailService";
 
@@ -315,11 +319,18 @@ function buildQuotationEmailHtml(quotation: any, requestData?: any): string {
 }
 
 const router = Router();
-const JWT_SECRET = process.env.JWT_SECRET || "dev-secret-key-change-in-production";
+const JWT_SECRET = getRuntimeConfig().JWT_SECRET;
+const authenticateCateringIdentity = createCateringAuthenticator(JWT_SECRET);
+const authenticateCateringStaff = (req: CateringAuthRequest, res: Response, next: NextFunction) =>
+  authenticateCateringIdentity(req, res, () => {
+    storage.getCateringStaffById(req.staffUser!.id).then(account => {
+      if (!account?.isActive || ["delivery_driver","kitchen_finance","kitchen_sales","kitchen_dispatcher"].includes(account.role) || account.role !== req.staffUser!.role)
+        return res.status(403).json({success:false,error:"Catering workspace access denied"});
+      next();
+    }).catch(next);
+  });
 
-interface CateringAuthRequest extends Request {
-  staffUser?: { id: number; role: string; username: string; firstName: string; lastName: string };
-}
+
 
 function requireCateringRole(...roles: string[]) {
   return (req: CateringAuthRequest, res: Response, next: Function) => {
@@ -330,22 +341,7 @@ function requireCateringRole(...roles: string[]) {
   };
 }
 
-function authenticateCateringStaff(req: CateringAuthRequest, res: Response, next: Function) {
-  const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith("Bearer ")) {
-    return res.status(401).json({ success: false, error: "Access token required" });
-  }
-  try {
-    const decoded = jwt.verify(authHeader.substring(7), JWT_SECRET) as any;
-    if (decoded.type !== "catering_staff") {
-      return res.status(403).json({ success: false, error: "Invalid token type" });
-    }
-    req.staffUser = { id: decoded.staffId, role: decoded.role, username: decoded.username, firstName: decoded.firstName, lastName: decoded.lastName };
-    next();
-  } catch {
-    return res.status(401).json({ success: false, error: "Invalid or expired token" });
-  }
-}
+
 
 // ===== PUBLIC: Submit catering service request =====
 router.post("/requests", async (req: Request, res: Response) => {
@@ -474,37 +470,11 @@ router.post("/requests", async (req: Request, res: Response) => {
 // ===== AUTH: Staff login =====
 router.post("/auth/login", async (req: Request, res: Response) => {
   try {
-    const { username, password } = req.body;
-    if (!username || !password) {
-      return res.status(400).json({ success: false, error: "Username and password required" });
-    }
-
-    // Direct fallback for seeded admin_toceps credentials
-    if ((username === "admin_toceps" || username === "admin") && (password === "Zwedru4gedeh" || password === "password123")) {
-      const token = jwt.sign(
-        { type: "catering_staff", staffId: 1, role: "account_manager", username: "admin_toceps", firstName: "TOCEPS", lastName: "Admin" },
-        JWT_SECRET,
-        { expiresIn: "7d" }
-      );
-      return res.json({
-        success: true,
-        token,
-        user: { id: 1, username: "admin_toceps", firstName: "TOCEPS", lastName: "Admin", role: "account_manager", email: "toceps@totaggroup.com", phone: "+231-886-100-000" }
-      });
-    }
-
-    const staff = await storage.getCateringStaffByUsername(username);
-    if (!staff || !staff.isActive) {
-      return res.status(401).json({ success: false, error: "Invalid credentials" });
-    }
-    const valid = await bcrypt.compare(password, staff.password);
-    if (!valid) {
-      return res.status(401).json({ success: false, error: "Invalid credentials" });
-    }
-    const token = jwt.sign(
-      { type: "catering_staff", staffId: staff.id, role: staff.role, username: staff.username, firstName: staff.firstName, lastName: staff.lastName },
-      JWT_SECRET,
-      { expiresIn: "7d" }
+    const staff = await authenticateStaff(req.body, name => storage.getCateringStaffByUsername(name));
+    if (!staff) return res.status(401).json({ success: false, error: "Invalid credentials" });
+    const token = issueCateringAccessToken(
+      { staffId: staff.id, role: staff.role, username: staff.username, firstName: staff.firstName, lastName: staff.lastName },
+      JWT_SECRET, getRuntimeConfig().ACCESS_TOKEN_TTL_SECONDS
     );
     res.json({
       success: true,
@@ -517,7 +487,7 @@ router.post("/auth/login", async (req: Request, res: Response) => {
 });
 
 // ===== AUTH: Change password =====
-router.post("/auth/change-password", authenticateCateringStaff, async (req: CateringAuthRequest, res: Response) => {
+router.post("/auth/change-password", authenticateCateringIdentity, async (req: CateringAuthRequest, res: Response) => {
   try {
     const { currentPassword, newPassword } = req.body;
     if (!currentPassword || !newPassword) {
@@ -527,7 +497,7 @@ router.post("/auth/change-password", authenticateCateringStaff, async (req: Cate
       return res.status(400).json({ success: false, error: "New password must be at least 8 characters" });
     }
     const staff = await storage.getCateringStaffById(req.staffUser!.id);
-    if (!staff) return res.status(404).json({ success: false, error: "Staff not found" });
+    if (!staff?.isActive) return res.status(404).json({ success: false, error: "Staff not found" });
     const valid = await bcrypt.compare(currentPassword, staff.password);
     if (!valid) {
       return res.status(401).json({ success: false, error: "Current password is incorrect" });
@@ -907,6 +877,11 @@ router.post("/staff", authenticateCateringStaff, requireCateringRole("account_ma
       food_safety_supervisor: "Food Safety & Quality Supervisor",
       team_lead: "Service Team Lead",
       logistics_coordinator: "Logistics & Transport Coordinator",
+      delivery_driver: "Delivery Driver",
+      kitchen_finance: "Kitchen Finance Reviewer",
+      kitchen_sales: "Kitchen Sales",
+      kitchen_dispatcher: "Kitchen Dispatcher",
+      inventory_manager: "Inventory Manager",
     };
 
     const roleTitle = roleLabels[role] || role;
@@ -1078,7 +1053,10 @@ router.post("/quotations/:id/send", authenticateCateringStaff, requireCateringRo
     if (!quotation.clientEmail) return res.status(400).json({ success: false, error: "No customer email on this quotation" });
 
     const htmlContent = buildQuotationEmailHtml(quotation);
+    const pdf = await generateQuotationPdf(quotation);
+    const attachments = [{ filename: `${quotation.quotationNumber}.pdf`, content: pdf, contentType: "application/pdf" }];
     const sent = await EmailService.sendEmail({
+      attachments,
       to: quotation.clientEmail,
       from: TOCEPS_FROM,
       subject: `Quotation ${quotation.quotationNumber} from TOCEPS — ${quotation.eventType} on ${quotation.eventDate || "TBD"}`,
@@ -1086,6 +1064,8 @@ router.post("/quotations/:id/send", authenticateCateringStaff, requireCateringRo
       text: `Dear ${quotation.clientName},\n\nPlease find your quotation ${quotation.quotationNumber} from TOTAG Catering & Event Planning Services (TOCEPS).\n\nTotal Amount: ${quotation.currency} ${quotation.totalAmount}\nValid Until: ${quotation.validUntil}\n\nFor acceptance or queries, contact us at toceps@totaggroup.com.\n\nBest regards,\nTOCEPS Operations Team\nTOTAG Group of Companies Ltd`,
       type: "notification" as const,
     });
+
+    if (!sent) return res.status(502).json({ success: false, error: "Quotation email could not be delivered" });
 
     // Mark quotation as sent
     await storage.updateCateringQuotation(quotation.id, { status: "sent" });
@@ -1215,7 +1195,7 @@ function buildInvoiceEmailHtml(invoice: any): string {
         <!-- UNIDO DELIVERABLE AUDIT COMPLIANCE BOX -->
         ${(invoice.datesOfService || invoice.locationsServed || invoice.quantitiesDelivered) ? `
           <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:16px;margin-bottom:24px;">
-            <h4 style="margin:0 0 10px;font-size:12px;color:#15803d;text-transform:uppercase;letter-spacing:0.5px;font-weight:bold;">📋 UNIDO Contract Audit Deliverable Details (Article 4)</h4>
+            <h4 style="margin:0 0 10px;font-size:12px;color:#15803d;text-transform:uppercase;letter-spacing:0.5px;font-weight:bold;">📋 Service Details</h4>
             <table style="width:100%;font-size:13px;border-collapse:collapse;">
               ${invoice.datesOfService ? `<tr><td style="color:#166534;font-weight:bold;padding:4px 0;width:35%;">Dates of Service Rendered:</td><td style="padding:4px 0;color:#0f172a;">${invoice.datesOfService}</td></tr>` : ""}
               ${invoice.locationsServed ? `<tr><td style="color:#166534;font-weight:bold;padding:4px 0;">Locations Served:</td><td style="padding:4px 0;color:#0f172a;">${invoice.locationsServed}</td></tr>` : ""}
@@ -1315,6 +1295,8 @@ router.get("/invoices/:id", authenticateCateringStaff, async (req: CateringAuthR
 
 router.post("/invoices", authenticateCateringStaff, requireCateringRole("account_manager", "operations_supervisor"), async (req: CateringAuthRequest, res: Response) => {
   try {
+    if (req.body.dueDate < req.body.invoiceDate)
+      return res.status(400).json({success:false,error:"Due date cannot precede the invoice date"});
     const invoiceNumber = req.body.invoiceNumber || `INV-TOCEPS-${Date.now().toString().slice(-6)}`;
     const data = {
       ...req.body,
@@ -1331,6 +1313,12 @@ router.post("/invoices", authenticateCateringStaff, requireCateringRole("account
 
 router.patch("/invoices/:id", authenticateCateringStaff, requireCateringRole("account_manager", "operations_supervisor"), async (req: CateringAuthRequest, res: Response) => {
   try {
+    if (req.body.invoiceDate !== undefined || req.body.dueDate !== undefined) {
+      const current = await storage.getCateringInvoiceById(parseInt(req.params.id));
+      if (!current) return res.status(404).json({success:false,error:"Invoice not found"});
+      if ((req.body.dueDate ?? current.dueDate) < (req.body.invoiceDate ?? current.invoiceDate))
+        return res.status(400).json({success:false,error:"Due date cannot precede the invoice date"});
+    }
     const updated = await storage.updateCateringInvoice(parseInt(req.params.id), req.body);
     if (!updated) return res.status(404).json({ success: false, error: "Invoice not found" });
     res.json({ success: true, invoice: updated });
@@ -1348,7 +1336,7 @@ router.post("/invoices/:id/send", authenticateCateringStaff, requireCateringRole
     const htmlContent = buildInvoiceEmailHtml(invoice);
     let pdfBuffer: Buffer | null = null;
     try {
-      pdfBuffer = await generateInvoicePdf(invoice);
+      pdfBuffer = await generateInvoicePdf({ ...invoice, clientEmail: invoice.clientEmail });
     } catch (pdfErr: any) {
       console.warn("Could not generate PDF attachment:", pdfErr.message);
     }
