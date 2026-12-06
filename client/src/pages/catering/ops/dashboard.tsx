@@ -589,34 +589,32 @@ function InvoiceBuilder({
   const [selectedQuotId, setSelectedQuotId] = useState("");
   const [selectedDraftId, setSelectedDraftId] = useState("");
   
-  const [clientName, setClientName] = useState("UNIDO Project Management Office");
-  const [clientEmail, setClientEmail] = useState("unido-procurement@unido.org");
-  const [clientPhone, setClientPhone] = useState("+231-777-900-100");
-  const [clientCompany, setClientCompany] = useState("United Nations Industrial Development Organization (UNIDO)");
-  const [contractRef, setContractRef] = useState("UNIDO Contract - Catering & Training Support (Article 4 Deliverable C)");
+  const [clientName, setClientName] = useState("");
+  const [clientEmail, setClientEmail] = useState("");
+  const [clientPhone, setClientPhone] = useState("");
+  const [clientCompany, setClientCompany] = useState("");
+  const [contractRef, setContractRef] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().split("T")[0]);
-  const [dueDate, setDueDate] = useState("2026-08-28");
+  const [dueDate, setDueDate] = useState("");
   const [paymentTerms, setPaymentTerms] = useState("Net 30");
   const [currency, setCurrency] = useState("USD");
   
   // UNIDO Contract Article 4 Deliverable fields
-  const [datesOfService, setDatesOfService] = useState("5 August 2026 – 21 August 2026");
-  const [locationsServed, setLocationsServed] = useState("Monrovia, Kakata & Buchanan Training Centers");
-  const [quantitiesDelivered, setQuantitiesDelivered] = useState("1,450 Lunch Portions & Water Packs");
+  const [datesOfService, setDatesOfService] = useState("");
+  const [locationsServed, setLocationsServed] = useState("");
+  const [quantitiesDelivered, setQuantitiesDelivered] = useState("");
   
   const [lineItems, setLineItems] = useState([
-    { description: "UNIDO Deliverable B: Provision & delivery of lunch portions & drinking water per participant (August 5-10)", datesOfService: "August 5-10, 2026", location: "Monrovia Training Center", quantity: 450, unitPrice: 12.50, total: 5625.00 },
-    { description: "UNIDO Deliverable B: Provision & delivery of lunch portions & drinking water per participant (August 14-17)", datesOfService: "August 14-17, 2026", location: "Kakata Technical Center", quantity: 500, unitPrice: 12.50, total: 6250.00 },
-    { description: "UNIDO Deliverable B: Provision & delivery of lunch portions & drinking water per participant (August 18-21)", datesOfService: "August 18-21, 2026", location: "Buchanan Regional Center", quantity: 500, unitPrice: 12.50, total: 6250.00 },
+    { description: "Catering & Event Service", datesOfService: "", location: "", quantity: 1, unitPrice: 0, total: 0 },
   ]);
   
-  const [subtotal, setSubtotal] = useState(18125.00);
+  const [subtotal, setSubtotal] = useState(0);
   const [taxRate, setTaxRate] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
   const [discount, setDiscount] = useState(0);
-  const [totalAmount, setTotalAmount] = useState(18125.00);
+  const [totalAmount, setTotalAmount] = useState(0);
   const [paymentDetails, setPaymentDetails] = useState("Bank Transfer: TOTAG Group of Companies Ltd | Ecobank Liberia Limited | Account: 6103394551 | SWIFT: ECOCLRLM | Mobile Money: Orange (+231-777-666-999) / MTN (+231-887-666-999)");
-  const [notes, setNotes] = useState("Final invoice for UNIDO Article 4 Deliverable C. Dates of service, locations served, and quantities delivered confirmed.");
+  const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const { toast } = useToast();
 
@@ -717,6 +715,7 @@ function InvoiceBuilder({
 
   const handleImportRequest = (requestId: string) => {
     setSelectedReqId(requestId);
+    setSelectedQuotId("");
     if (!requestId) return;
     const req = requests.find((r: any) => String(r.id) === String(requestId));
     if (!req) return;
@@ -747,12 +746,19 @@ function InvoiceBuilder({
 
   const handleImportQuotation = (quotId: string) => {
     setSelectedQuotId(quotId);
+    setSelectedReqId("");
     if (!quotId) return;
     const q = quotations.find((quot: any) => String(quot.id) === String(quotId));
     if (!q) return;
     setClientName(q.clientName || q.client_name || "");
     setClientEmail(q.clientEmail || q.client_email || "");
     setClientCompany(q.clientCompany || q.client_company || "");
+    setClientPhone(q.clientPhone || q.client_phone || "");
+    setDatesOfService(q.eventDate || q.event_date || "");
+    setLocationsServed(q.venue || "");
+    setQuantitiesDelivered("");
+    setNotes("");
+    setDueDate("");
     setContractRef(`Quotation Reference ${q.quotationNumber || q.quotation_number || q.id}`);
     if (q.lineItems && Array.isArray(q.lineItems)) {
       setLineItems(q.lineItems);
@@ -773,8 +779,15 @@ function InvoiceBuilder({
       toast({ title: "Client Name Required", description: "Please provide a client name.", variant: "destructive" });
       return;
     }
+    if (dueDate && dueDate < invoiceDate) {
+      toast({ title: "Due date cannot precede the invoice date", variant: "destructive" });
+      return;
+    }
     setSubmitting(true);
     try {
+      const netDays = /^Net (\d+)$/i.exec(paymentTerms);
+      const defaultDue = new Date(invoiceDate + "T00:00:00Z");
+      defaultDue.setUTCDate(defaultDue.getUTCDate() + Number(netDays?.[1] ?? 0));
       const invNumber = `INV-TOCEPS-${Date.now().toString().slice(-6)}`;
       const payload = {
         invoiceNumber: invNumber,
@@ -784,7 +797,9 @@ function InvoiceBuilder({
         clientCompany,
         contractRef,
         invoiceDate,
-        dueDate: dueDate || invoiceDate,
+        dueDate: dueDate || defaultDue.toISOString().slice(0,10),
+        ...(selectedReqId ? { requestId: Number(selectedReqId) } : {}),
+        ...(selectedQuotId ? { quotationId: Number(selectedQuotId) } : {}),
         paymentTerms,
         currency,
         datesOfService,
@@ -870,7 +885,7 @@ function InvoiceBuilder({
                 </Badge>
               )}
               <Badge className="bg-emerald-500/20 text-emerald-500 text-xs font-extrabold px-3 py-1 self-start md:self-auto">
-                UNIDO Deliverable C Compliant
+                Catering invoice
               </Badge>
             </div>
           </div>
@@ -1022,7 +1037,7 @@ function InvoiceBuilder({
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-extrabold text-emerald-500 uppercase tracking-wider flex items-center gap-1.5">
                 <FileCheck className="w-4 h-4" />
-                UNIDO Contract Audit Deliverable Compliance (Dates, Locations & Quantities)
+                Service Details (Dates, Locations & Quantities)
               </h4>
               <Badge className="bg-emerald-500 text-slate-950 text-[10px] font-black">Audit Verified</Badge>
             </div>
@@ -1256,7 +1271,7 @@ function InvoicesVault({ invoices, onRefresh, onEditInvoice }: { invoices: any[]
             TOCEPS Executive Document & Invoice Vault
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Archived enterprise invoices, UNIDO contract audit compliance logs, & billing settlement tracker
+            Archived catering invoices and payment settlement tracker
           </p>
         </div>
         
@@ -1592,7 +1607,7 @@ function InvoicesVault({ invoices, onRefresh, onEditInvoice }: { invoices: any[]
               {/* Audit Details */}
               {(selectedInvoice.datesOfService || selectedInvoice.locationsServed || selectedInvoice.quantitiesDelivered) && (
                 <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-300 text-xs space-y-1">
-                  <h4 className="font-bold text-emerald-800 uppercase text-[11px]">UNIDO Contract Audit Deliverables</h4>
+                  <h4 className="font-bold text-emerald-800 uppercase text-[11px]">Service Details</h4>
                   {selectedInvoice.datesOfService && <p className="text-slate-800"><strong>Dates of Service:</strong> {selectedInvoice.datesOfService}</p>}
                   {selectedInvoice.locationsServed && <p className="text-slate-800"><strong>Locations Served:</strong> {selectedInvoice.locationsServed}</p>}
                   {selectedInvoice.quantitiesDelivered && <p className="text-slate-800"><strong>Quantities Delivered:</strong> {selectedInvoice.quantitiesDelivered}</p>}
@@ -1697,8 +1712,8 @@ function AccountManagerView({ invoices: propInvoices, refetchInvoices: propRefet
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 mb-6">
           <QuickActionCard icon={Bell} title={`Review New Requests (${pendingRequests.length})`} description="Incoming client requests awaiting your review" color="#3b82f6" onClick={() => setActiveTab("requests")} />
           <QuickActionCard icon={Receipt} title="Build Quotation" description="Create detailed itemized quotation from a request" color="#8b5cf6" onClick={() => setActiveTab("quotation-builder")} />
-          <QuickActionCard icon={FileSpreadsheet} title="Invoice Builder" description="Generate UNIDO Contract Invoice & auto-archive to vault" color="#10b981" onClick={() => setActiveTab("invoice-builder")} />
-          <QuickActionCard icon={FileCheck} title="Document & Invoice Vault" description="Archived UNIDO invoices & payment settlement tracker" color="#0284c7" onClick={() => setActiveTab("invoices-vault")} />
+          <QuickActionCard icon={FileSpreadsheet} title="Invoice Builder" description="Generate a catering invoice and save it to the vault" color="#10b981" onClick={() => setActiveTab("invoice-builder")} />
+          <QuickActionCard icon={FileCheck} title="Document & Invoice Vault" description="Archived catering invoices and payment settlement tracker" color="#0284c7" onClick={() => setActiveTab("invoices-vault")} />
           <QuickActionCard icon={FileSpreadsheet} title={`All Quotations (${quotations.length})`} description="View, edit, and print saved quotations" color="#06b6d4" onClick={() => setActiveTab("quotations")} />
           <QuickActionCard icon={CheckCircle} title={`Confirmed Orders (${confirmedRequests.length})`} description="Create events from confirmed requests" color="#22c55e" onClick={() => setActiveTab("approvals")} />
           <QuickActionCard icon={Calendar} title={`Active Events (${activeEvents.length})`} description="Monitor ongoing event progress" color="#f59e0b" onClick={() => setActiveTab("events")} />
