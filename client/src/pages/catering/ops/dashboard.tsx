@@ -351,6 +351,8 @@ export default function CateringDashboard() {
       cateringFetch(`/api/catering/quotations/${id}`, { method: "PATCH", body: JSON.stringify(updates) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/catering/quotations"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/catering/requests"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/catering/stats"] });
       toast({ title: "Updated", description: "Quotation updated" });
     },
   });
@@ -1689,7 +1691,7 @@ function AccountManagerView({ invoices: propInvoices, refetchInvoices: propRefet
 
   const pendingRequests = requests.filter((r: any) => ["new", "reviewing"].includes(r.status));
   const quotedRequests = requests.filter((r: any) => r.status === "quoted");
-  const confirmedRequests = requests.filter((r: any) => r.status === "confirmed");
+  const confirmedRequests = requests.filter((r: any) => r.status === "confirmed" && !events.some((event: any) => event.requestId === r.id));
   const activeEvents = events.filter((e: any) => ["planning", "ready", "live"].includes(e.status));
 
   return (

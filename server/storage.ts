@@ -1353,8 +1353,18 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createCateringEvent(event: InsertCateringEvent): Promise<CateringEvent> {
-    const [created] = await db.insert(cateringEvents).values(event).returning();
-    return created;
+    return db.transaction(async tx => {
+      if (event.requestId != null) {
+        // Serialize event creation for retries and concurrent clicks on the same request.
+        await tx.select({ id: cateringRequests.id }).from(cateringRequests)
+          .where(eq(cateringRequests.id, event.requestId)).for("update");
+        const [existing] = await tx.select().from(cateringEvents)
+          .where(eq(cateringEvents.requestId, event.requestId)).orderBy(cateringEvents.id).limit(1);
+        if (existing) return existing;
+      }
+      const [created] = await tx.insert(cateringEvents).values(event).returning();
+      return created;
+    });
   }
 
   async getCateringEvents(): Promise<CateringEvent[]> {
