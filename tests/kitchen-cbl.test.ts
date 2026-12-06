@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseCblRates, isCblRateFresh, usdCentsToLrdCents, CBL_RATES_URL } from "../server/cblRates";
+import { parseCblRates, getOfficialCblRate, clearCblCacheForTests, usdCentsToLrdCents, CBL_RATES_URL } from "../server/cblRates";
 
 const fixture = [
   '<html><body><table><thead><tr><th>Date</th><th>Buying</th><th>Selling</th></tr></thead><tbody>',
@@ -23,15 +23,31 @@ test("converts USD into LRD cents with published four-decimal selling rate",()=>
   assert.equal(usdCentsToLrdCents(3500,171.3815),599835);
   assert.equal(usdCentsToLrdCents(0,171.3815),0);
 });
-test("rejects invented, malformed or future rates",()=>{
+test("rejects invented or malformed rates",()=>{
   assert.throws(()=>parseCblRates("<html>No rates published</html>"));
   assert.throws(()=>parseCblRates(fixture.replace("L$171.3815","L$16.3815")));
   assert.throws(()=>usdCentsToLrdCents(1500,0));
   assert.throws(()=>usdCentsToLrdCents(-2,171.3815));
 });
-test("prevents LRD checkout using stale or future published rates",()=>{
-  const r=parseCblRates(fixture);
-  assert.equal(isCblRateFresh(r,new Date("2026-11-05T23:00:00Z")),true);
-  assert.equal(isCblRateFresh(r,new Date("2026-11-09T00:00:00Z")),false);
-  assert.equal(isCblRateFresh(r,new Date("2026-11-03T00:00:00Z")),false);
+test("uses the latest published CBL rate even when it is years old", async () => {
+  clearCblCacheForTests();
+  try {
+    const fetcher: typeof fetch = async input => {
+      assert.equal(input, CBL_RATES_URL);
+      return new Response(fixture.replaceAll("2026", "2020"));
+    };
+    const rate = await getOfficialCblRate(fetcher);
+    assert.equal(rate.date, "2020-11-04");
+    assert.equal(rate.selling, 171.3815);
+  } finally {
+    clearCblCacheForTests();
+  }
+});
+
+test("rejects a future-dated CBL publication", async () => {
+  clearCblCacheForTests();
+  await assert.rejects(
+    getOfficialCblRate(async () => new Response(fixture.replaceAll("2026", "2099"))),
+    /dated in the future/,
+  );
 });

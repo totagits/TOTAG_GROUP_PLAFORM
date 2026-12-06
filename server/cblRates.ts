@@ -5,7 +5,6 @@
  */
 export const CBL_RATES_URL = "https://www.cbl.org.lr/research/buying-selling-rates?page=0";
 export const CBL_RATE_SIDE = "selling" as const;
-export const CBL_MAX_AGE_DAYS = 4;
 const CACHE_MS = 30 * 60 * 1000;
 
 export type CblRate = {
@@ -53,14 +52,6 @@ export function parseCblRates(html: string, verifiedAt = new Date().toISOString(
   throw new Error("The official CBL page did not contain a verifiable dated exchange-rate table");
 }
 
-/** CBL publication is not daily on holidays. A quote must remain within a short dated window. */
-export function isCblRateFresh(rate: CblRate, now = new Date()): boolean {
-  const published = Date.parse(rate.date + "T00:00:00Z");
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const age = (today - published) / 86_400_000;
-  return Number.isInteger(age) && age >= 0 && age <= CBL_MAX_AGE_DAYS;
-}
-
 export function usdCentsToLrdCents(usdCents: number, sellingRate: number): number {
   if (!Number.isSafeInteger(usdCents) || usdCents < 0 || !Number.isFinite(sellingRate) || sellingRate <= 0)
     throw new Error("Invalid currency conversion amount");
@@ -75,7 +66,7 @@ export function clearCblCacheForTests() { cached = null; }
 
 export async function getOfficialCblRate(fetcher: typeof fetch = fetch): Promise<CblRate> {
   const now = new Date();
-  if (cached && cached.until > now.getTime() && isCblRateFresh(cached.rate, now))
+  if (cached && cached.until > now.getTime())
     return cached.rate;
   const response = await fetcher(CBL_RATES_URL, {
     method: "GET", headers: {"Accept": "text/html"},
@@ -84,8 +75,9 @@ export async function getOfficialCblRate(fetcher: typeof fetch = fetch): Promise
   if (!response.ok) throw new Error("CBL rate source is unavailable (" + response.status + ")");
   const html = await response.text();
   const rate = parseCblRates(html, now.toISOString());
-  if (!isCblRateFresh(rate, now))
-    throw new Error("CBL published rate dated " + rate.date + " is outside the permitted " + CBL_MAX_AGE_DAYS + "-day window");
+  // Continue using the bank's latest dated publication until it posts a new rate.
+  if (rate.date > now.toISOString().slice(0, 10))
+    throw new Error("CBL published rate is dated in the future");
   cached = { rate, until: now.getTime() + CACHE_MS };
   return rate;
 }
