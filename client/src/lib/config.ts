@@ -14,6 +14,11 @@ export function getApiUrl(endpoint: string): string {
   if (endpoint.startsWith("http://") || endpoint.startsWith("https://")) {
     return endpoint;
   }
+  if (typeof window !== "undefined" &&
+      ["totaggroup.com", "www.totaggroup.com"].includes(window.location.hostname) &&
+      /^\/api\/(?:catering|kitchen)(?:[/?]|$)/.test(cleanEndpoint)) {
+    return cleanEndpoint;
+  }
   const base = getApiBaseUrl();
   return `${base}${cleanEndpoint}`;
 }
