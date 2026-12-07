@@ -22,6 +22,11 @@ const transitions = {
   deliver: { role: 'merchandise_delivery', from: 'out_for_delivery', to: 'delivered',
     input: z.object({}).strict() },
 };
+const staffStatuses = {
+  finance_reviewer: ['awaiting_finance','payment_verified','packed','out_for_delivery','delivered'],
+  merchandise_warehouse: ['payment_verified','packed','out_for_delivery','delivered'],
+  merchandise_delivery: ['packed','out_for_delivery','delivered'],
+};
 const staffRoles = new Set(['finance_reviewer','merchandise_warehouse','merchandise_delivery','staging_admin','auditor']);
 const error = (res, status, message) => res.status(status).json({error:message});
 const wrap = handler => (req,res,next) => handler(req,res).catch(next);
@@ -29,14 +34,15 @@ const wrap = handler => (req,res,next) => handler(req,res).catch(next);
 export function merchandiseOrders(pool) {
   const router = Router();
   router.get('/', wrap(async (req,res) => {
-    const {id:actor,role} = req.account;
+    const {id:actor,role,username} = req.account;
     if (role !== 'employee' && !staffRoles.has(role)) return error(res,403,'Merchandise review role required.');
     const {rows} = await pool.query(`
       SELECT id, product_name, quantity, subtotal, delivery_fee, total, status, receipt_reference
       FROM codex_staging.merchandise_orders
-      WHERE $1::boolean OR buyer_id=$2 ORDER BY created_at DESC,id LIMIT 100
-    `, [staffRoles.has(role),actor]);
-    res.json({role, orders:rows});
+      WHERE $1::boolean OR ($2::boolean AND buyer_id=$3) OR status=ANY($4::text[])
+      ORDER BY created_at DESC,id LIMIT 100
+    `, [role==='staging_admin'||role==='auditor',role==='employee',actor,staffStatuses[role]||[]]);
+    res.json({role, username, orders:rows});
   }));
 
   router.post('/', wrap(async (req,res) => {

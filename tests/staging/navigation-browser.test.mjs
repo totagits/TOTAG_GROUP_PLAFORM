@@ -41,6 +41,10 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
   const identities=(await pool.query('SELECT id,username,role FROM codex_staging.accounts')).rows;
   const employee=identities.find(a=>a.role==='employee');const submitted={};
   for(const area of ['finance','hr','catering']){const id=randomUUID();submitted[area]=id;await pool.query("INSERT INTO codex_staging.review_tasks(id,owner_id,area,title,status) VALUES($1,$2,$3,$4,'submitted')",[id,employee.id,area,'Synthetic '+area+' review'])}
+  await pool.query(`INSERT INTO codex_staging.merchandise_orders
+    (id,buyer_id,product_id,product_name,quantity,subtotal,delivery_fee,total,status,receipt_reference)
+    SELECT $1,$2,id,name,1,35,2.50,37.50,'awaiting_finance','STG-NAV-FINANCE'
+    FROM public.products WHERE sku='STG-MERCH-SCHOOL-ARMCHAIR'`,[randomUUID(),employee.id]);
   const listener=net.createServer();await new Promise(r=>listener.listen(0,'127.0.0.1',r));const port=listener.address().port;await new Promise(r=>listener.close(r));
   const origin='https://codex-navigation.invalid:'+port;
   const app=await createApp({...c,origin},pool);
@@ -261,36 +265,56 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
 
 
     }
-    if (role === 'staging_admin' || role === 'employee') {
+    const merchandiseHeading = {
+     staging_admin:'Merchandise Administration',
+     finance_reviewer:'Merchandise Finance',
+     employee:'Merchandise Buyer',
+    }[role];
+    if (merchandiseHeading) {
      await page.goto(origin+'/staging');
      await page.getByRole('link',{name:'Merchandise test orders',exact:true}).click();
      await page.waitForURL(origin+'/general-merchandise?review=orders');
-     const review = page.getByRole('region',{name:'Test order workflow'});
-     await review.waitFor();
-     assert.equal(await page.getByRole('link',{name:'Customer account',exact:true}).count(),0);
-     assert.equal(await page.getByRole('button',{name:'Staff Login',exact:true}).count(),0);
-     await page.getByRole('button',{name:'Open test orders',exact:true}).click();
-     assert.ok(await review.getByRole('heading').evaluate(heading=>heading===document.activeElement));
+     await page.getByRole('heading',{name:merchandiseHeading,exact:true}).waitFor();
+     assert.equal(await page.getByRole('link',{name:'Back to website'}).getAttribute('href'),'/');
+     assert.ok(await page.getByRole('button',{name:'Sign out',exact:true}).isVisible());
      if (role === 'staging_admin') {
-      await review.getByText(/This account can view test orders/).waitFor();
-      await review.getByRole('button',{name:'Switch review account'}).waitFor();
-      assert.equal(await review.getByRole('button',{name:'Place test order'}).count(),0);
+      await page.getByRole('heading',{name:'Order overview'}).waitFor();
+      assert.equal(await page.getByRole('button',{name:'Verify test receipt'}).count(),0);
       for (const legacy of ['/merchandise-account','/merchant-login','/#/order-tracking']) {
        await page.goto(origin+legacy);
        await page.waitForURL(origin+'/general-merchandise?review=orders');
-       await review.getByText(/This account can view test orders/).waitFor();
+       await page.getByRole('heading',{name:merchandiseHeading,exact:true}).waitFor();
       }
+     } else if (role === 'finance_reviewer') {
+      await page.getByRole('heading',{name:'Receipts awaiting verification'}).waitFor();
+      await page.getByLabel('Test receipt reference').fill('STG-NAV-FINANCE');
+      await page.getByLabel('Test receipt amount (USD)').fill('37.50');
+      await page.getByRole('button',{name:'Verify test receipt'}).click();
+      await page.getByText('No receipts are awaiting verification.',{exact:true}).waitFor();
+      await page.getByRole('button',{name:'View processed orders'}).click();
+      await page.getByText('Submitted test reference STG-NAV-FINANCE',{exact:true}).waitFor();
      } else {
-      await review.getByRole('option',{name:/Locally made school armchair.*35.00/}).waitFor({state:'attached'});
-      await page.getByRole('button',{name:'Open test checkout',exact:true}).click();
-      await review.getByLabel('Product').selectOption({label:'Locally made school armchair · US$35.00'});
-      await review.getByRole('button',{name:'Place test order',exact:true}).click();
-      await review.getByText('Locally made school armchair × 1 · USD 37.50',{exact:true}).waitFor();
-      await review.getByLabel('Test receipt reference').fill('STG-NAV-ARMCHAIR');
-      await review.getByRole('button',{name:'Submit test receipt',exact:true}).click();
-      await review.getByText('Submitted test reference STG-NAV-ARMCHAIR',{exact:true}).waitFor();
+      await page.getByRole('link',{name:'Storefront',exact:true}).click();
+      await page.getByRole('searchbox',{name:'Search catalog'}).fill('benches');
+      await page.getByRole('button',{name:'View School benches',exact:true}).click();
+      const dialog=page.getByRole('dialog',{name:'School benches'});
+      await dialog.getByRole('button',{name:'Request a test quote'}).click();
+      await dialog.getByLabel('Project requirements').fill('20 benches for a staging classroom');
+      await dialog.getByRole('button',{name:'Submit test quote request'}).click();
+      await dialog.getByText(/Test quote request submitted/).waitFor();
+      await dialog.getByRole('button',{name:'Close',exact:true}).click();
+      await page.getByRole('searchbox',{name:'Search catalog'}).fill('');
+      assert.equal((await context.request.get(origin+'/images/merchandise/offers.webp')).status(),200);
+      await page.getByRole('button',{name:'View Locally made school armchair',exact:true}).click();
+      await page.getByRole('link',{name:'Open test checkout',exact:true}).click();
+      await page.getByLabel('Product').selectOption({label:'Locally made school armchair · US$35.00'});
+      await page.getByRole('button',{name:'Place test order',exact:true}).click();
+      await page.getByText('Locally made school armchair × 1 · USD 37.50',{exact:true}).waitFor();
+      await page.getByLabel('Test receipt reference').last().fill('STG-NAV-ARMCHAIR');
+      await page.getByRole('button',{name:'Submit test receipt',exact:true}).click();
+      await page.getByText('Submitted test reference STG-NAV-ARMCHAIR',{exact:true}).waitFor();
      }
-     record(role+': Merchandise test order links and role controls');
+     record(role+': role-specific Merchandise workspace and storefront');
     }
     await page.goto(origin+'/#/admin-login');await page.waitForURL(origin+'/staging');
     await page.goto(origin+'/farm/login');await page.waitForURL(origin+'/staging');

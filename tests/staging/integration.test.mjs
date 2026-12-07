@@ -161,7 +161,16 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
     assert.equal((await post(employee,null,{id,productId,quantity:1})).status,200);
     assert.equal((await post(employee,null,{id,productId,quantity:2})).status,409);
     assert.equal((await post(warehouse,'pack')).status,409);
+    const canSee = async session => {
+     const {orders} = await (await request(path,session)).json();
+     return orders.some(order=>order.id===id);
+    };
+    assert.equal(await canSee(admin),true);
+    assert.equal(await canSee(finance),false);
+    assert.equal(await canSee(warehouse),false);
+    assert.equal(await canSee(delivery),false);
     assert.equal((await post(employee,'receipt',{reference:'STG-TEST-2026'})).status,200);
+    assert.equal(await canSee(finance),true);
     assert.equal((await post(employee,'verify',{reference:'STG-TEST-2026',amount:'37.50'})).status,403);
     assert.equal((await post(finance,'verify',{reference:'STG-TEST-2026',amount:'35.00'})).status,409);
     assert.equal((await post(finance,'verify',{reference:'STG-TEST-2026',amount:'37.50'})).status,200);
