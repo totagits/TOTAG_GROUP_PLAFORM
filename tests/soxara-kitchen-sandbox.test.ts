@@ -71,10 +71,19 @@ test("creates hosted checkout for the exact Kitchen order total and reuses its i
     assert.equal(body.amount, 2500);
     assert.equal(body.currency, "USD");
     assert.deepEqual(body.metadata, {order_id:"order-123"});
+    assert.equal(body.redirect_url, "https://kitchen-staging.totaggroup.com/catering/kitchen/track?order=order-123");
     return Response.json({success:true,data:{id:"test-link",link_code:"PL-TEST",amount:2500,currency:"USD"}});
   };
   const expected = {id:"test-link",checkoutUrl:"https://checkout.soxara.com/PL-TEST"};
-  assert.deepEqual(await createSoxaraTestLink("sxm_test_synthetic", "order-123", 2500, request), expected);
-  assert.deepEqual(await createSoxaraTestLink("sxm_test_synthetic", "order-123", 2500, request), expected);
-  await assert.rejects(() => createSoxaraTestLink("sxm_live_synthetic", "order-123", 2500, request), /test key/);
+  assert.deepEqual(await createSoxaraTestLink("sxm_test_synthetic", "order-123", 2500, undefined, request), expected);
+  assert.deepEqual(await createSoxaraTestLink("sxm_test_synthetic", "order-123", 2500, undefined, request), expected);
+  await assert.rejects(() => createSoxaraTestLink("sxm_live_synthetic", "order-123", 2500, undefined, request), /test key/);
+
+  const readExisting: typeof fetch = async (url, init) => {
+    assert.equal(String(url), "https://api.soxara.com/v1/api/payment-links/test-link");
+    assert.equal(init?.method, "GET");
+    return Response.json({success:true,data:{id:"test-link",link_code:"PL-TEST",amount:2500,currency:"USD"}});
+  };
+  assert.deepEqual(await createSoxaraTestLink("sxm_test_synthetic", "order-123", 2500, "test-link", readExisting), expected);
+  await assert.rejects(() => createSoxaraTestLink("sxm_test_synthetic", "order-123", 2501, "test-link", readExisting), /match the order/);
 });

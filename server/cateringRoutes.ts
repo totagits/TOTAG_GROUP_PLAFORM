@@ -324,7 +324,7 @@ const authenticateCateringIdentity = createCateringAuthenticator(JWT_SECRET);
 const authenticateCateringStaff = (req: CateringAuthRequest, res: Response, next: NextFunction) =>
   authenticateCateringIdentity(req, res, () => {
     storage.getCateringStaffById(req.staffUser!.id).then(account => {
-      if (!account?.isActive || ["delivery_driver","kitchen_finance"].includes(account.role) || account.role !== req.staffUser!.role)
+      if (!account?.isActive || ["delivery_driver","kitchen_finance","kitchen_sales","kitchen_dispatcher"].includes(account.role) || account.role !== req.staffUser!.role)
         return res.status(403).json({success:false,error:"Catering workspace access denied"});
       next();
     }).catch(next);
@@ -879,6 +879,8 @@ router.post("/staff", authenticateCateringStaff, requireCateringRole("account_ma
       logistics_coordinator: "Logistics & Transport Coordinator",
       delivery_driver: "Delivery Driver",
       kitchen_finance: "Kitchen Finance Reviewer",
+      kitchen_sales: "Kitchen Sales",
+      kitchen_dispatcher: "Kitchen Dispatcher",
       inventory_manager: "Inventory Manager",
     };
 
@@ -1193,7 +1195,7 @@ function buildInvoiceEmailHtml(invoice: any): string {
         <!-- UNIDO DELIVERABLE AUDIT COMPLIANCE BOX -->
         ${(invoice.datesOfService || invoice.locationsServed || invoice.quantitiesDelivered) ? `
           <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:16px;margin-bottom:24px;">
-            <h4 style="margin:0 0 10px;font-size:12px;color:#15803d;text-transform:uppercase;letter-spacing:0.5px;font-weight:bold;">📋 UNIDO Contract Audit Deliverable Details (Article 4)</h4>
+            <h4 style="margin:0 0 10px;font-size:12px;color:#15803d;text-transform:uppercase;letter-spacing:0.5px;font-weight:bold;">📋 Service Details</h4>
             <table style="width:100%;font-size:13px;border-collapse:collapse;">
               ${invoice.datesOfService ? `<tr><td style="color:#166534;font-weight:bold;padding:4px 0;width:35%;">Dates of Service Rendered:</td><td style="padding:4px 0;color:#0f172a;">${invoice.datesOfService}</td></tr>` : ""}
               ${invoice.locationsServed ? `<tr><td style="color:#166534;font-weight:bold;padding:4px 0;">Locations Served:</td><td style="padding:4px 0;color:#0f172a;">${invoice.locationsServed}</td></tr>` : ""}
@@ -1293,6 +1295,8 @@ router.get("/invoices/:id", authenticateCateringStaff, async (req: CateringAuthR
 
 router.post("/invoices", authenticateCateringStaff, requireCateringRole("account_manager", "operations_supervisor"), async (req: CateringAuthRequest, res: Response) => {
   try {
+    if (req.body.dueDate < req.body.invoiceDate)
+      return res.status(400).json({success:false,error:"Due date cannot precede the invoice date"});
     const invoiceNumber = req.body.invoiceNumber || `INV-TOCEPS-${Date.now().toString().slice(-6)}`;
     const data = {
       ...req.body,
@@ -1309,6 +1313,12 @@ router.post("/invoices", authenticateCateringStaff, requireCateringRole("account
 
 router.patch("/invoices/:id", authenticateCateringStaff, requireCateringRole("account_manager", "operations_supervisor"), async (req: CateringAuthRequest, res: Response) => {
   try {
+    if (req.body.invoiceDate !== undefined || req.body.dueDate !== undefined) {
+      const current = await storage.getCateringInvoiceById(parseInt(req.params.id));
+      if (!current) return res.status(404).json({success:false,error:"Invoice not found"});
+      if ((req.body.dueDate ?? current.dueDate) < (req.body.invoiceDate ?? current.invoiceDate))
+        return res.status(400).json({success:false,error:"Due date cannot precede the invoice date"});
+    }
     const updated = await storage.updateCateringInvoice(parseInt(req.params.id), req.body);
     if (!updated) return res.status(404).json({ success: false, error: "Invoice not found" });
     res.json({ success: true, invoice: updated });

@@ -1353,8 +1353,18 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createCateringEvent(event: InsertCateringEvent): Promise<CateringEvent> {
-    const [created] = await db.insert(cateringEvents).values(event).returning();
-    return created;
+    return db.transaction(async tx => {
+      if (event.requestId != null) {
+        // Serialize event creation for retries and concurrent clicks on the same request.
+        await tx.select({ id: cateringRequests.id }).from(cateringRequests)
+          .where(eq(cateringRequests.id, event.requestId)).for("update");
+        const [existing] = await tx.select().from(cateringEvents)
+          .where(eq(cateringEvents.requestId, event.requestId)).orderBy(cateringEvents.id).limit(1);
+        if (existing) return existing;
+      }
+      const [created] = await tx.insert(cateringEvents).values(event).returning();
+      return created;
+    });
   }
 
   async getCateringEvents(): Promise<CateringEvent[]> {
@@ -1429,8 +1439,20 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateCateringQuotation(id: number, updates: Partial<CateringQuotation>): Promise<CateringQuotation | undefined> {
-    const [updated] = await db.update(cateringQuotations).set({ ...updates, updatedAt: new Date() }).where(eq(cateringQuotations.id, id)).returning();
-    return updated || undefined;
+    return db.transaction(async tx => {
+      const [updated] = await tx.update(cateringQuotations)
+        .set({ ...updates, updatedAt: new Date() }).where(eq(cateringQuotations.id, id)).returning();
+      if (updated?.status === "accepted" && updated.requestId) {
+        await tx.update(cateringRequests).set({
+          guestCount: updated.guestCount,
+          quotationAmount: updated.totalAmount,
+          status: "confirmed",
+          updatedAt: new Date(),
+        }).where(and(eq(cateringRequests.id, updated.requestId),
+          inArray(cateringRequests.status, ["new", "reviewing", "quoted", "confirmed"])));
+      }
+      return updated;
+    });
   }
 
   async createCateringInvoice(invoice: InsertCateringInvoice): Promise<CateringInvoice> {

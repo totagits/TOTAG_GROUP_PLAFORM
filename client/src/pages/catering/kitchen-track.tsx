@@ -18,11 +18,40 @@ const commonFlow=["awaiting_quote","awaiting_payment","paid","accepted","prepari
 const pickupFlow=[...commonFlow,"collected"];
 const deliveryFlow=[...commonFlow,"dispatched","delivered"];
 function price(n:number|null){return n===null?"To be confirmed":kitchenMoney(n);}
+type TrackingReference = {id:string;token:string};
+const savedTrackingKey = "totag_kitchen_saved_order";
+const checkoutTrackingKey = "totag_kitchen_checkout_order:";
+
+function returnParams() {
+  return new URLSearchParams(window.location.search);
+}
+
+function readSavedRef(): TrackingReference | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(savedTrackingKey) || "null");
+    return typeof saved?.id === "string" && typeof saved?.token === "string" ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
 function readRef(){
-  const q=new URLSearchParams(window.location.search||window.location.hash.split("?")[1]||"");
+  const q=returnParams();
+  const fragment=new URLSearchParams(window.location.hash.split("?")[1]||"");
+  const fragmentId = fragment.get("order"), fragmentToken = fragment.get("token");
+  if (!q.has("order") && fragmentId && fragmentToken) return {id:fragmentId,token:fragmentToken};
   const id=q.get("order"),token=q.get("token");
   if(id&&token)return{id,token};
-  try{return JSON.parse(sessionStorage.getItem("totag_kitchen_order")||"null");}catch{return null;}
+  const saved = readSavedRef();
+  try {
+    if (id) {
+      const checkoutToken = sessionStorage.getItem(checkoutTrackingKey + id);
+      if (checkoutToken) return {id,token:checkoutToken};
+    }
+    const session = JSON.parse(sessionStorage.getItem("totag_kitchen_order")||"null");
+    if (session && (!id || session.id === id)) return session as TrackingReference;
+  } catch {}
+  return !id || saved?.id === id ? saved : null;
 }
 async function send(path:string,init?:RequestInit){
   const r=await fetch(getApiUrl("/api/kitchen"+path),{...init,headers:{"Content-Type":"application/json",...init?.headers}});
@@ -31,8 +60,10 @@ async function send(path:string,init?:RequestInit){
   return data;
 }
 export default function KitchenTracking(){
-  const [ref,setRef]=useState<{id:string;token:string}|null>(null);
-  const [lookup,setLookup]=useState("");const [secret,setSecret]=useState("");
+  const [ref,setRef]=useState<TrackingReference|null>(null);
+  const [savedRef,setSavedRef]=useState(readSavedRef);
+  const [trackingMessage,setTrackingMessage]=useState("");
+  const [lookup,setLookup]=useState(() => returnParams().get("order") ?? "");const [secret,setSecret]=useState("");
   const [order,setOrder]=useState<Order|null>(null);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState("");
@@ -45,6 +76,9 @@ export default function KitchenTracking(){
   const [manualMessage,setManualMessage]=useState("");
   const [cbl,setCbl]=useState<{date:string;buying:number;selling:number;sourceUrl:string}|null>(null);
   const [fxWarning,setFxWarning]=useState("Checking CBL exchange rates...");
+  const returnedPaymentId = returnParams().get("soxara_payment_id");
+  const showReturnedPaymentId = order?.paymentMethod === "soxara_sandbox" &&
+    order.id === returnParams().get("order") && returnedPaymentId && /^[A-Za-z0-9_-]{1,200}$/.test(returnedPaymentId);
   const loadCbl=async()=>{try{const rate=await send("/fx");setCbl(rate.cbl);setFxWarning("");}
     catch{setCbl(null);setFxWarning("CBL rates are not currently verifiable. LRD payments are disabled.");}};
   useEffect(()=>{const r=readRef();if(r)setRef(r);
@@ -73,7 +107,13 @@ export default function KitchenTracking(){
         token:ref.token,method,phone:mtnPhone,expectedLrdAmountMinor:amount,
         cblDate:method==="mtn"?cbl?.date:undefined,cblSellingRate:method==="mtn"?cbl?.selling:undefined
       })});
-      if(data.checkoutUrl){window.location.assign(data.checkoutUrl);return;}
+      if(data.checkoutUrl){
+        if (method === "soxara_sandbox") {
+          try { sessionStorage.setItem(checkoutTrackingKey + ref.id, ref.token); } catch {}
+        }
+        window.location.assign(data.checkoutUrl);
+        return;
+      }
       await verify();
       setError(data.message||"Payment initiated. Confirm the prompt on your phone, then verify payment.");
     }catch(e:any){setError(e.message);}finally{setLoading(false);}
@@ -106,6 +146,27 @@ export default function KitchenTracking(){
       setLoading(false);
     }
   }
+  function rememberTracking() {
+    if (!ref || !order) return;
+    try {
+      localStorage.setItem(savedTrackingKey, JSON.stringify(ref));
+      setSavedRef(ref);
+      setTrackingMessage("Tracking saved. You can reopen Track an order in this browser.");
+    } catch {
+      setTrackingMessage("This browser could not save tracking. Copy your private link to keep it.");
+    }
+  }
+
+  function forgetTracking() {
+    try {
+      localStorage.removeItem(savedTrackingKey);
+      setSavedRef(null);
+      setTrackingMessage("Saved tracking removed from this browser.");
+    } catch {
+      setTrackingMessage("This browser could not remove saved tracking.");
+    }
+  }
+
   function copyLink(){
     if(!ref)return;
     const url=window.location.origin+"/catering/kitchen/track?order="+encodeURIComponent(ref.id)+"&token="+encodeURIComponent(ref.token);
@@ -121,6 +182,9 @@ export default function KitchenTracking(){
         <input className="border rounded-lg p-3 w-full" required placeholder="Private tracking token" value={secret} onChange={e=>setSecret(e.target.value)}/>
         <button className="rounded-xl bg-green-800 text-white px-5 py-3 font-bold">Track order</button>
       </form>}
+      {savedRef && !order && <button type="button" onClick={forgetTracking} className="mt-3 text-sm underline">Remove saved tracking</button>}
+      {trackingMessage && <p role="status" className="my-3 text-sm">{trackingMessage}</p>}
+      {showReturnedPaymentId && <p className="my-3 text-sm">SoXara checkout reference for support <code>{returnedPaymentId}</code></p>}
       {error&&<p role="status" className="my-4 p-4 rounded-lg bg-amber-50 text-amber-900 border border-amber-200">{error}</p>}
       {ref&&!order&&!error&&<p className="text-center p-6">Loading order...</p>}
       {ref&&order&&<div className="space-y-5">
@@ -128,6 +192,11 @@ export default function KitchenTracking(){
           <div className="flex gap-3 justify-between items-start"><div><span className="text-xs uppercase font-bold text-orange-700">Order reference</span>
             <p className="font-mono break-all text-sm">{order.id}</p><h2 className="font-black text-2xl text-green-950 capitalize mt-2">{kitchenStatusLabel(order.status,order.fulfillment)}</h2></div>
             <button onClick={copyLink} className="border rounded-xl p-2 text-sm" title="Copy private tracking link"><Copy size={18}/></button>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-3 text-sm">
+            {savedRef?.id !== ref.id || savedRef.token !== ref.token ?
+              <button type="button" onClick={rememberTracking} className="underline">Save tracking on this browser</button> :
+              <button type="button" onClick={forgetTracking} className="underline">Remove saved tracking</button>}
           </div>
           <div className="mt-5 grid grid-cols-2 md:grid-cols-4 gap-2">{(order.fulfillment==="pickup"?pickupFlow:deliveryFlow).map((step,i)=>{
             const flow=order.fulfillment==="pickup"?pickupFlow:deliveryFlow;
@@ -147,7 +216,8 @@ export default function KitchenTracking(){
               <div className="flex justify-between text-lg font-bold text-green-800"><span>Paid or pending (LRD)</span><strong>L$ {(order.paymentAmountMinor/100).toFixed(2)}</strong></div>
             :cbl&&order.totalCents!==null?
               <div className="flex justify-between text-lg font-bold text-green-800"><span>CBL indicative LRD total</span><strong>L$ {(Math.round(order.totalCents*Math.round(cbl.selling*10000)/10000)/100).toFixed(2)}</strong></div>
-            :<p className="text-amber-900 text-sm">LRD equivalent requires a verified official CBL rate.</p>}
+             :order.totalCents===null?<p className="text-sm text-gray-600">The LRD total will appear after TOTAG confirms the final quotation.</p>
+            :<p className="text-amber-900 text-sm">The official CBL rate is currently unavailable.</p>}
             {order.cblRateDate&&order.exchangeRate?
               <p className="text-xs text-green-800">Checkout rate fixed at L$ {order.exchangeRate.toFixed(4)} / US$1 (CBL selling, published {order.cblRateDate}). <a className="underline" target="_blank" rel="noopener noreferrer" href={order.cblRateSource||"https://www.cbl.org.lr/research/buying-selling-rates?page=0"}>CBL source</a></p>
             :cbl&&<p className="text-xs text-gray-600">CBL selling rate L$ {cbl.selling.toFixed(4)} / US$1, published {cbl.date}. <a className="underline" href={cbl.sourceUrl} target="_blank" rel="noopener noreferrer">Verify rate</a>. Final amount confirmed when you initiate payment.</p>}
@@ -190,8 +260,11 @@ export default function KitchenTracking(){
                 </form>
               )}
             </div>
-          ) : order.paymentStatus==="pending"? <><p>Payment request sent; do not start a duplicate payment.</p>
-            <button disabled={loading} onClick={verify} className="rounded-lg bg-green-700 text-white px-4 py-2">Verify payment with provider</button></>:
+          ) : order.paymentStatus==="failed" && order.paymentMethod==="soxara_sandbox" ?
+            <><p role="status">SoXara reported that the test payment failed. You can reopen the test checkout or refresh to check for a later confirmation.</p>
+              <button disabled={loading} onClick={verify} className="rounded-lg bg-green-700 text-white px-4 py-2">Refresh payment status</button></> :
+            order.paymentStatus==="pending"? <><p>{order.paymentMethod==="soxara_sandbox" ? "Waiting for SoXara to confirm this test payment." : "Payment request sent; do not start a duplicate payment."}</p>
+            <button disabled={loading} onClick={verify} className="rounded-lg bg-green-700 text-white px-4 py-2">{order.paymentMethod==="mtn" ? "Verify payment with provider" : "Refresh payment status"}</button></>:
             <><div className="space-y-2"><label className="flex gap-2 items-center"><input type="radio" checked={payment==="mtn"} disabled={!methods.mtn} onChange={()=>setPayment("mtn")}/> MTN Mobile Money (LRD) {!methods.mtn&&"(not activated)"}</label>
               <label className="flex gap-2 items-center"><input type="radio" checked={payment==="card"} disabled={!methods.card} onChange={()=>setPayment("card")}/> Credit/debit card (USD) {!methods.card&&"(not activated)"}</label></div>
               {payment==="mtn"&&<><input className="border rounded-xl p-3 w-full" placeholder="MTN MoMo number: 231XXXXXXXXX" value={mtnPhone} onChange={e=>setMtnPhone(e.target.value)}/>
@@ -200,7 +273,7 @@ export default function KitchenTracking(){
               <button disabled={loading||!(payment==="mtn"?methods.mtn&&!!cbl:methods.card)} onClick={()=>void pay()} className="rounded-xl bg-orange-600 text-white font-bold px-5 py-3 disabled:opacity-40">Pay {payment==="mtn"&&cbl&&order.totalCents!==null?"L$ "+(Math.round(order.totalCents*Math.round(cbl.selling*10000)/10000)/100).toFixed(2):"US"+price(order.totalCents)} securely</button>
               {!methods.soxaraSandbox&&!methods.card&&!methods.mtn&&!methods.manualMtn&&!methods.manualOrange&&<p className="text-sm text-red-700">Digital payments are not yet configured. TOTAG will activate verified providers before accepting payment.</p>}</>}
           {methods.soxaraSandbox && (order.paymentStatus==="unpaid" ||
-            (order.paymentStatus==="pending" && order.paymentMethod==="soxara_sandbox")) && (
+            ((order.paymentStatus==="pending" || order.paymentStatus==="failed") && order.paymentMethod==="soxara_sandbox")) && (
             <button disabled={loading} onClick={()=>void pay("soxara_sandbox")}
               className="rounded-lg border border-green-800 px-4 py-2">Open SoXara test checkout (no real money)</button>
           )}
