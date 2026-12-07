@@ -55,12 +55,16 @@ export default function MerchandiseReview({products}: {products:CatalogProduct[]
     mutation.mutate({url:`${endpoint}/${orderId}/${action}`, body:Object.fromEntries(form)});
   }
 
+  const role = review.data?.role;
+  const isReadOnly = role === "staging_admin" || role === "auditor";
+
   return <section className="mx-auto max-w-5xl px-4 py-8" aria-labelledby="merchandise-review">
-    <h2 id="merchandise-review" className="text-xl font-semibold">Test order workflow</h2>
+    <h2 id="merchandise-review" tabIndex={-1} className="scroll-mt-56 text-xl font-semibold">Test order workflow</h2>
     <p className="my-2 text-sm">Use synthetic receipts and orders. No money moves.</p>
     {review.isLoading && <p role="status">Loading test orders…</p>}
-    {review.error && <p role="alert">{review.error.message}</p>}
-    {review.data?.role === "employee" && <form onSubmit={createOrder} className="my-4 flex flex-wrap items-end gap-3">
+    {review.error && <p role="alert">{review.error.message} <a href="/staging" className="underline">Open the staging workspace</a></p>}
+    {isReadOnly && <p className="my-2 text-sm">This account can view test orders. Sign out in the <a href="/staging" className="underline">staging workspace</a> and use the synthetic buyer, Finance, warehouse, or delivery account to take action.</p>}
+    {role === "employee" && <form onSubmit={createOrder} className="my-4 flex flex-wrap items-end gap-3">
       <label className="grid gap-1">Product
         <select name="productId" required className="rounded-md border p-2">
           <option value="">Choose a product</option>

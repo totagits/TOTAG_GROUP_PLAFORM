@@ -261,6 +261,30 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
 
 
     }
+    if (role === 'staging_admin' || role === 'employee') {
+     await page.goto(origin+'/staging');
+     await page.getByRole('link',{name:'Merchandise test orders',exact:true}).click();
+     await page.waitForURL(origin+'/general-merchandise?review=orders');
+     const review = page.getByRole('region',{name:'Test order workflow'});
+     await review.waitFor();
+     assert.equal(await page.getByRole('link',{name:'Customer account',exact:true}).count(),0);
+     assert.equal(await page.getByRole('button',{name:'Staff Login',exact:true}).count(),0);
+     await page.getByRole('button',{name:'Open test orders',exact:true}).click();
+     assert.ok(await review.getByRole('heading').evaluate(heading=>heading===document.activeElement));
+     if (role === 'staging_admin') {
+      await review.getByText(/This account can view test orders/).waitFor();
+      assert.equal(await review.getByRole('button',{name:'Place test order'}).count(),0);
+      for (const legacy of ['/merchandise-account','/merchant-login','/#/order-tracking']) {
+       await page.goto(origin+legacy);
+       await page.waitForURL(origin+'/general-merchandise?review=orders');
+       await review.getByText(/This account can view test orders/).waitFor();
+      }
+     } else {
+      await review.getByRole('option',{name:/Synthetic office chair/}).waitFor({state:'attached'});
+      await review.getByRole('button',{name:'Place test order'}).waitFor();
+     }
+     record(role+': Merchandise test order links and role controls');
+    }
     await page.goto(origin+'/#/admin-login');await page.waitForURL(origin+'/staging');
     await page.goto(origin+'/farm/login');await page.waitForURL(origin+'/staging');
     record(role+': native and SPA legacy sign-in links reuse review session');

@@ -60,6 +60,17 @@ export default function GeneralMerchandisePage() {
   const [, setLocation] = useLocation();
   const catalogPreview = isCodexReview();
 
+  function openTestOrders() {
+    document.getElementById("merchandise-review")?.scrollIntoView({ behavior: "smooth" });
+    document.getElementById("merchandise-review")?.focus({ preventScroll: true });
+  }
+
+  useEffect(() => {
+    if (catalogPreview && new URLSearchParams(window.location.search).get("review") === "orders") {
+      openTestOrders();
+    }
+  }, [catalogPreview]);
+
   // Fetch carousel slides from database
   const { data: carouselData, isLoading: carouselLoading } = useQuery({
     queryKey: ["/api/carousel-slides"],
@@ -344,10 +355,10 @@ export default function GeneralMerchandisePage() {
   return (
     <div className="min-h-screen bg-gray-50">
       <Header />
-      <a href="/merchandise-account" className="m-4 inline-block underline">Customer account</a>
-      {!showConfirmation && (checkoutConfirmation?.manualPayment || checkoutConfirmation?.checkoutToken) &&
+      {!catalogPreview && <a href="/merchandise-account" className="m-4 inline-block underline">Customer account</a>}
+      {!catalogPreview && !showConfirmation && (checkoutConfirmation?.manualPayment || checkoutConfirmation?.checkoutToken) &&
         <button type="button" className="m-4 underline" onClick={()=>setShowConfirmation(true)}>Resume checkout follow-up</button>}
-      <Dialog open={showConfirmation} onOpenChange={setShowConfirmation}>
+      <Dialog open={!catalogPreview && showConfirmation} onOpenChange={setShowConfirmation}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Order submitted</DialogTitle>
@@ -417,8 +428,16 @@ export default function GeneralMerchandisePage() {
                   className="bg-purple-600 hover:bg-purple-700 text-white px-8 py-3"
                 >
                   <Package className="h-5 w-5 mr-2" />
-                  Explore Our Platform
+                  {catalogPreview ? "Browse catalog" : "Explore Our Platform"}
                 </Button>
+                {catalogPreview ? <Button
+                  variant="outline"
+                  onClick={openTestOrders}
+                  className="border-purple-300 text-purple-700 hover:bg-purple-50 px-8 py-3"
+                >
+                  <Truck className="h-5 w-5 mr-2" />
+                  Open test orders
+                </Button> : <>
                 <Button 
                   variant="outline" 
                   onClick={() => window.location.href = '/order-tracking'}
@@ -443,6 +462,7 @@ export default function GeneralMerchandisePage() {
                   <CreditCard className="h-5 w-5 mr-2" />
                   My Credit Account
                 </Button>
+                </>}
               </div>
               
               {/* Key Features Grid */}
@@ -514,10 +534,7 @@ export default function GeneralMerchandisePage() {
               </div>
             </div>
 
-            {catalogPreview ? <a href="#merchandise-review" onClick={event=>{
-              event.preventDefault();
-              document.getElementById("merchandise-review")?.scrollIntoView({behavior:"smooth"});
-            }} className="text-sm underline">Test order workflow</a> : <div className="flex items-center space-x-4">
+            {catalogPreview ? <button type="button" onClick={openTestOrders} className="text-sm underline">Test order workflow</button> : <div className="flex items-center space-x-4">
               {/* Wholesale Partner Toggle */}
               <div className="flex items-center space-x-2">
                 <input
@@ -580,7 +597,7 @@ export default function GeneralMerchandisePage() {
 
       <main className="container mx-auto px-4 py-8">
         {/* Product Grid */}
-        <section className="mb-8" id="product-catalog">
+        <section className="mb-8 scroll-mt-56" id="product-catalog">
           {productsLoading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {[...Array(8)].map((_, idx) => (
