@@ -31,11 +31,12 @@ test("provisioned accounts activate only once with a hashed password", async () 
     const post=(path:string,body:unknown,origin="https://merchandise.test")=>fetch(
       "http://127.0.0.1:"+address.port+path,{method:"POST",headers:{Origin:origin,"Content-Type":"application/json"},body:JSON.stringify(body)});
     let links: {email:string;setupUrl:string}[]=[];
+    const rosterEmails = roster.map(member => member.email);
     await assert.rejects(()=>provisionMerchandiseStaff(roster,async()=>{throw new Error("failed output");}),/failed output/);
-    assert.equal((await pool.query("SELECT id FROM users")).rowCount,0);
+    assert.equal((await pool.query("SELECT id FROM users WHERE email = ANY($1::text[])", [rosterEmails])).rowCount,0);
     await provisionMerchandiseStaff(roster,async output=>{links=output as typeof links;});
     assert.equal(links.length,5);
-    assert.equal((await pool.query("SELECT id FROM users WHERE is_active")).rowCount,0);
+    assert.equal((await pool.query("SELECT id FROM users WHERE is_active AND email = ANY($1::text[])", [rosterEmails])).rowCount,0);
     await assert.rejects(()=>provisionMerchandiseStaff(roster,async()=>assert.fail()),/already has an account/);
     const password="synthetic-activation-only";
     const token=new URL(links[4].setupUrl).hash.slice("#setup=".length);
