@@ -189,7 +189,8 @@ export default function KitchenTracking(){
               <div className="flex justify-between text-lg font-bold text-green-800"><span>Paid or pending (LRD)</span><strong>L$ {(order.paymentAmountMinor/100).toFixed(2)}</strong></div>
             :cbl&&order.totalCents!==null?
               <div className="flex justify-between text-lg font-bold text-green-800"><span>CBL indicative LRD total</span><strong>L$ {(Math.round(order.totalCents*Math.round(cbl.selling*10000)/10000)/100).toFixed(2)}</strong></div>
-            :<p className="text-amber-900 text-sm">LRD equivalent requires a verified official CBL rate.</p>}
+             :order.totalCents===null?<p className="text-sm text-gray-600">The LRD total will appear after TOTAG confirms the final quotation.</p>
+            :<p className="text-amber-900 text-sm">The official CBL rate is currently unavailable.</p>}
             {order.cblRateDate&&order.exchangeRate?
               <p className="text-xs text-green-800">Checkout rate fixed at L$ {order.exchangeRate.toFixed(4)} / US$1 (CBL selling, published {order.cblRateDate}). <a className="underline" target="_blank" rel="noopener noreferrer" href={order.cblRateSource||"https://www.cbl.org.lr/research/buying-selling-rates?page=0"}>CBL source</a></p>
             :cbl&&<p className="text-xs text-gray-600">CBL selling rate L$ {cbl.selling.toFixed(4)} / US$1, published {cbl.date}. <a className="underline" href={cbl.sourceUrl} target="_blank" rel="noopener noreferrer">Verify rate</a>. Final amount confirmed when you initiate payment.</p>}
