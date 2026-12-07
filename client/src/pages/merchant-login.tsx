@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ import {
   ArrowLeft, 
   AlertCircle, 
   Building2,
+  Receipt,
   Users,
   Package,
   Truck
@@ -23,6 +24,12 @@ export default function MerchantLogin() {
     username: "",
     password: ""
   });
+  const [setupToken,setSetupToken] = useState(()=>
+    new URLSearchParams(window.location.hash.slice(1)).get("setup"));
+  useEffect(()=>{
+    if (setupToken && window.location.hash.startsWith("#setup="))
+      window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);
+  },[setupToken]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const { toast } = useToast();
@@ -33,19 +40,24 @@ export default function MerchantLogin() {
     setError("");
 
     try {
-      const response = await fetch("/api/auth/login", {
+      const response = await fetch(setupToken ? "/api/merchandise/staff/setup" : "/api/merchandise/staff/login", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          username: formData.username.trim(),
-          password: formData.password.trim()
+        body: JSON.stringify(setupToken ? {token:setupToken,password:formData.password} : {
+          username:formData.username.trim(),password:formData.password,
         }),
       });
 
       const result = await response.json();
 
+      if (result.success && setupToken) {
+        setSetupToken(null);
+        setFormData({username:"",password:""});
+        toast({title:"Password saved",description:"Sign in using your staff email and new password."});
+        return;
+      }
       if (result.success) {
         toast({
           title: "Login Successful",
@@ -68,7 +80,7 @@ export default function MerchantLogin() {
   };
 
   const handleInputChange = (field: string, value: string) => {
-    setFormData(prev => ({ ...prev, [field]: value.trim() }));
+    setFormData(prev => ({ ...prev, [field]: value }));
     setError(""); // Clear error when user starts typing
   };
 
@@ -111,9 +123,9 @@ export default function MerchantLogin() {
           {/* Login Form */}
           <Card>
             <CardHeader>
-              <CardTitle>Login to Your Account</CardTitle>
+              <CardTitle>{setupToken ? "Set your staff password" : "Login to Your Account"}</CardTitle>
               <CardDescription>
-                Enter your TGM staff credentials to access the merchant dashboard
+                {setupToken ? "Use at least 12 characters." : "Enter your TGM staff credentials to access the merchant dashboard."}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -125,17 +137,18 @@ export default function MerchantLogin() {
                   </Alert>
                 )}
 
-                <div className="space-y-2">
-                  <Label htmlFor="username">Username</Label>
+                {!setupToken && <div className="space-y-2">
+                  <Label htmlFor="username">Staff email</Label>
                   <Input
                     id="username"
                     type="text"
                     value={formData.username}
                     onChange={(e) => handleInputChange("username", e.target.value)}
-                    placeholder="Enter your username"
+                    placeholder="Enter your staff email"
+                    autoComplete="username"
                     required
                   />
-                </div>
+                </div>}
 
                 <div className="space-y-2">
                   <Label htmlFor="password">Password</Label>
@@ -145,6 +158,8 @@ export default function MerchantLogin() {
                     value={formData.password}
                     onChange={(e) => handleInputChange("password", e.target.value)}
                     placeholder="Enter your password"
+                    autoComplete={setupToken ? "new-password" : "current-password"}
+                    minLength={setupToken ? 12 : undefined}
                     required
                   />
                 </div>
@@ -154,7 +169,7 @@ export default function MerchantLogin() {
                   className="w-full bg-purple-600 hover:bg-purple-700" 
                   disabled={loading}
                 >
-                  {loading ? "Signing In..." : "Sign In"}
+                  {setupToken ? (loading ? "Saving…" : "Set password") : (loading ? "Signing In..." : "Sign In")}
                 </Button>
               </form>
             </CardContent>
@@ -208,6 +223,17 @@ export default function MerchantLogin() {
                   <div>
                     <h4 className="font-medium text-gray-900">Sales Team</h4>
                     <p className="text-sm text-gray-600">Customer relations and sales</p>
+                  </div>
+                </div>
+              </div>
+              <div className="bg-white rounded-lg p-4 border border-gray-200">
+                <div className="flex items-center space-x-3">
+                  <div className="w-10 h-10 bg-teal-100 rounded-lg flex items-center justify-center">
+                    <Receipt className="h-5 w-5 text-teal-600" />
+                  </div>
+                  <div>
+                    <h4 className="font-medium text-gray-900">Finance</h4>
+                    <p className="text-sm text-gray-600">Merchandise financial operations</p>
                   </div>
                 </div>
               </div>

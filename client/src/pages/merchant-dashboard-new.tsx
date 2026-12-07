@@ -1,3 +1,4 @@
+import { MerchandiseFinanceReview } from "./merchandise-manual-payment";
 import { useState, useEffect } from "react";
 import { Link } from "wouter";
 import { 
@@ -232,7 +233,12 @@ export default function MerchantDashboard() {
               <Button 
                 variant="outline" 
                 size="sm"
-                onClick={() => {
+                onClick={async () => {
+                  const response=await fetch("/api/merchandise/staff/logout",{method:"POST"}).catch(()=>null);
+                  if (!response?.ok) {
+                    toast({title:"Sign-out failed",description:"Please try again.",variant:"destructive"});
+                    return;
+                  }
                   localStorage.removeItem("merchantUser");
                   window.location.href = "/merchant-login";
                 }}
@@ -258,6 +264,7 @@ export default function MerchantDashboard() {
                 {(() => {
                   const allTabs = [
                     { id: "dashboard", label: "Dashboard", icon: BarChart3, roles: ["General Manager"] },
+                    { id: "payments", label: "Payment verification", icon: DollarSign, roles: ["General Manager", "Finance"] },
                     { id: "orders", label: "Orders", icon: ShoppingCart, roles: ["General Manager", "Sales Team"] },
                     { id: "credit", label: "Credit Management", icon: DollarSign, roles: ["General Manager", "Sales Team"] },
                     { id: "deliveries", label: "Deliveries", icon: Truck, roles: ["General Manager", "Delivery Staff"] },
@@ -460,6 +467,8 @@ export default function MerchantDashboard() {
           )}
 
           {/* Orders Management */}
+          {activeTab === "payments" && <MerchandiseFinanceReview />}
+
           {activeTab === "orders" && <OrderManagementInterface orders={orders} user={user} onUpdateOrder={handleUpdateOrder} />}
 
           {/* Credit Management */}

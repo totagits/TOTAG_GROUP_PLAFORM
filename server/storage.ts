@@ -1,4 +1,8 @@
 import { hashPassword, verifyPassword } from './core/passwords';
+import { customerTokenHash, ensureMerchandiseCustomerIdentity, merchandiseCustomerOrigin, newCustomerToken } from "./merchandiseCustomerIdentity";
+import { ensureMerchandisePayments, merchandisePaymentIntent } from "./merchandisePaymentIntent";
+import { randomUUID } from "node:crypto";
+import { MerchandiseCheckoutError, money, onlineMerchandiseOrder, priceMerchandiseOrder } from "./merchandiseCheckout";
 import {
   users, 
   contactInquiries, 
@@ -21,6 +25,7 @@ import {
   carouselSlides,
   websiteContent,
   orders,
+  orderItems,
   deliveries,
   customers,
   creditors,
@@ -143,7 +148,7 @@ import {
   type InsertCateringAuditLog,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, inArray, notExists, sql } from "drizzle-orm";
 
 export interface IStorage {
   // User methods
@@ -165,7 +170,7 @@ export interface IStorage {
   createService(service: InsertService): Promise<Service>;
 
   // Order and delivery tracking methods
-  createOrder(orderData: any): Promise<any>;
+  createOrder(orderData: any, account?: {id:number;email:string}|null): Promise<any>;
   getOrderByNumber(orderNumber: string): Promise<any>;
   getAllOrders(): Promise<any[]>;
   getAllDeliveries(): Promise<any[]>;
@@ -342,6 +347,13 @@ export interface IStorage {
 
 
 
+const pendingMerchandisePayment = and(
+  eq(orders.orderType,"retail"), eq(orders.paymentStatus,"pending"), inArray(orders.paymentMethod,["mtn_money","orange_money"]),
+);
+
+const deliveryMayAdvance = () => notExists(db.select({id:orders.id}).from(orders)
+  .where(and(eq(orders.id,deliveries.orderId),pendingMerchandisePayment)));
+
 export class DatabaseStorage implements IStorage {
   // User methods
   async getUser(id: number): Promise<User | undefined> {
@@ -356,7 +368,7 @@ export class DatabaseStorage implements IStorage {
 
   async validateLogin(username: string, password: string): Promise<User | null> {
     const user = await this.getUserByUsername(username);
-    if (!user || !user.isActive) return null;
+    if (!user || !user.isActive || user.department?.toLowerCase()==="tgm") return null;
     
     if (await verifyPassword(password, user.password)) {
       return user;
@@ -647,34 +659,63 @@ export class DatabaseStorage implements IStorage {
     return newLog;
   }
 
+  private async createOnlineMerchandiseOrder(input: unknown, account?: {id:number;email:string}|null) {
+    const parsed = onlineMerchandiseOrder.safeParse(input);
+    if (!parsed.success) throw new MerchandiseCheckoutError("Invalid checkout details or cart items.");
+    const { customerInfo, paymentMethod, deliveryOption, cartItems } = parsed.data;
+    const orderNumber = "TGM-" + randomUUID();
+    const trackingNumber = "TRK-" + randomUUID();
+    const intent = merchandisePaymentIntent(paymentMethod);
+    const email = customerInfo.email?.toLowerCase() || account?.email;
+    const accountId = email === account?.email ? account?.id : null;
+    const checkoutToken = merchandiseCustomerOrigin() && email && !accountId ? newCustomerToken() : null;
+    if (accountId || checkoutToken) await ensureMerchandiseCustomerIdentity();
+    if (intent) await ensureMerchandisePayments();
+    return db.transaction(async tx => {
+      const catalog = await tx.select({
+        id:products.id, price:products.price, stockQuantity:products.stockQuantity, status:products.status,
+      }).from(products).where(inArray(products.id, cartItems.map(item => item.id))).for("share");
+      const priced = priceMerchandiseOrder(parsed.data, catalog);
+      const [order] = await tx.insert(orders).values({
+        orderNumber, customerName:customerInfo.firstName + " " + customerInfo.lastName,
+        customerPhone:customerInfo.phone, customerEmail:email || null,
+        deliveryAddress:deliveryOption === "pickup" ? "TGM Store - In-Store Pickup" : customerInfo.address + ", " + customerInfo.city,
+        orderType:"retail", status:"pending", paymentStatus:"pending", paymentMethod, deliveryOption,
+        subtotal:priced.subtotal, deliveryFee:priced.deliveryFee, total:priced.total,
+      }).returning();
+      await tx.insert(orderItems).values(priced.items.map(({totalCents,...item}) => ({
+        ...item, orderId:order.id, totalPrice:money(totalCents),
+      })));
+      const [delivery] = await tx.insert(deliveries).values({
+        orderId:order.id, deliveryMethod:deliveryOption, status:"pending", trackingNumber,
+      }).returning();
+      if (intent) await tx.execute(sql`INSERT INTO merchandise_manual_payments
+        (order_id,token_hash,provider,recipient_number,recipient_name)
+        VALUES(${order.id},${intent.tokenHash},${paymentMethod},${intent.number},${intent.name})`);
+      if (accountId || checkoutToken) await tx.execute(sql`INSERT INTO merchandise_customer_orders
+        (order_id,account_id,checkout_hash) VALUES(${order.id},${accountId ?? null},${checkoutToken ? customerTokenHash(checkoutToken) : null})`);
+      return {order,delivery,orderNumber,trackingNumber,checkoutToken,manualPayment:intent && {
+        token:intent.token,name:intent.name,number:intent.number,
+      }};
+    });
+  }
+
   // Order and delivery tracking methods
-  async createOrder(orderData: any): Promise<any> {
+  async createOrder(orderData: any, account?: {id:number;email:string}|null): Promise<any> {
+    if (orderData && Object.hasOwn(orderData,"customerInfo")) return this.createOnlineMerchandiseOrder(orderData,account);
     try {
       // Generate unique order number
       const orderNumber = `TGM-${Date.now()}-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
       
-      // Handle different order structures (online vs in-store)
-      let subtotal, deliveryFee, total, customerInfo, deliveryAddress;
-      
-      if (orderData.customerInfo) {
-        // Online order structure
-        subtotal = parseFloat(orderData.subtotal);
-        deliveryFee = parseFloat(orderData.deliveryFee || "0");
-        total = subtotal + deliveryFee;
-        customerInfo = orderData.customerInfo;
-        deliveryAddress = `${customerInfo.address}, ${customerInfo.city}`;
-      } else {
-        // In-store order structure
-        subtotal = parseFloat(orderData.total || "0");
-        deliveryFee = 0;
-        total = subtotal;
-        customerInfo = {
-          name: orderData.customerName,
-          phone: orderData.customerPhone,
-          email: orderData.customerEmail
-        };
-        deliveryAddress = orderData.deliveryAddress || "TGM Store - In-Store Pickup";
-      }
+      const subtotal = parseFloat(orderData.total || "0");
+      const deliveryFee = 0;
+      const total = subtotal;
+      const customerInfo = {
+        name: orderData.customerName,
+        phone: orderData.customerPhone,
+        email: orderData.customerEmail
+      };
+      const deliveryAddress = orderData.deliveryAddress || "TGM Store - In-Store Pickup";
 
       // Create customer record if needed (required for credit orders)
       let customerId = null;
@@ -717,7 +758,7 @@ export class DatabaseStorage implements IStorage {
         customerEmail: customerInfo.email || orderData.customerEmail,
         orderNumber,
         status: orderData.orderType === "in_store" ? "Processing" : "confirmed",
-        orderType: orderData.orderType || (orderData.customerInfo?.isWholesalePartner ? "wholesale" : "retail"),
+        orderType: orderData.orderType || "retail",
         subtotal: subtotal.toString(),
         deliveryFee: deliveryFee.toString(),
         total: total.toString(),
@@ -832,8 +873,15 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createDelivery(deliveryData: any): Promise<any> {
-    const [delivery] = await db.insert(deliveries).values(deliveryData).returning();
-    return delivery;
+    return db.transaction(async tx => {
+      if (deliveryData.orderId != null) {
+        const [order]=await tx.select({held:sql<boolean>`coalesce(${pendingMerchandisePayment},false)`})
+          .from(orders).where(eq(orders.id,deliveryData.orderId)).for("update");
+        if (order?.held) throw new MerchandiseCheckoutError("Order is awaiting payment verification.");
+      }
+      const [delivery]=await tx.insert(deliveries).values(deliveryData).returning();
+      return delivery;
+    });
   }
 
   async updateDeliveryStatus(trackingNumber: string, status: string, location?: string): Promise<any> {
@@ -854,7 +902,7 @@ export class DatabaseStorage implements IStorage {
       const [delivery] = await db
         .update(deliveries)
         .set(updateData)
-        .where(eq(deliveries.trackingNumber, trackingNumber))
+        .where(and(eq(deliveries.trackingNumber, trackingNumber),deliveryMayAdvance()))
         .returning();
         
       return delivery;
@@ -873,7 +921,7 @@ export class DatabaseStorage implements IStorage {
         ...updateData,
         updatedAt: new Date()
       })
-      .where(eq(deliveries.id, deliveryId))
+      .where(and(eq(deliveries.id, deliveryId),deliveryMayAdvance()))
       .returning();
     
     return delivery;
@@ -946,7 +994,7 @@ export class DatabaseStorage implements IStorage {
   async updateOrderStatus(id: number, updates: any): Promise<any> {
     const [order] = await db.update(orders)
       .set({ ...updates, updatedAt: new Date() })
-      .where(eq(orders.id, id))
+      .where(and(eq(orders.id,id),sql`not coalesce(${pendingMerchandisePayment},false)`))
       .returning();
     return order;
   }
@@ -954,7 +1002,7 @@ export class DatabaseStorage implements IStorage {
   async updateDeliveryById(id: number, updates: any): Promise<any> {
     const [delivery] = await db.update(deliveries)
       .set({ ...updates, updatedAt: new Date() })
-      .where(eq(deliveries.id, id))
+      .where(and(eq(deliveries.id, id),deliveryMayAdvance()))
       .returning();
     return delivery;
   }
@@ -1081,12 +1129,14 @@ export class DatabaseStorage implements IStorage {
 
   // Order methods for customer dashboard
   async getOrdersByCustomer(customerPhone: string, customerName: string): Promise<Order[]> {
+    await ensureMerchandiseCustomerIdentity();
     const result = await db.select()
       .from(orders)
       .where(
         and(
           eq(orders.customerPhone, customerPhone),
-          eq(orders.customerName, customerName)
+          eq(orders.customerName, customerName),
+          sql`NOT EXISTS (SELECT 1 FROM merchandise_customer_orders c WHERE c.order_id=${orders.id})`
         )
       )
       .orderBy(orders.createdAt);
