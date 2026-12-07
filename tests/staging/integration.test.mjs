@@ -35,15 +35,16 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
    try{await assert.rejects(()=>migrate(c.migrationDatabase),/unjournaled/)}finally{await root.query('DROP TABLE public.unjournaled_probe')}
   });
   await check('uninitialized database is not ready',()=>assert.rejects(()=>ready(pool)));
-  await check('empty PostgreSQL16 initializes all83 enterprise tables',async()=>{assert.deepEqual(await migrate(c.migrationDatabase),{applied:2,total:2});await ready(pool)});
-  await check('repeat migrations do not change data',async()=>assert.deepEqual(await migrate(c.migrationDatabase),{applied:0,total:2}));
+  const migrationCount=(await files()).length;
+  await check('empty PostgreSQL16 initializes all83 enterprise tables',async()=>{assert.deepEqual(await migrate(c.migrationDatabase),{applied:migrationCount,total:migrationCount});await ready(pool)});
+  await check('repeat migrations do not change data',async()=>assert.deepEqual(await migrate(c.migrationDatabase),{applied:0,total:migrationCount}));
   for(const f of await files())await copyFile(path.join(migrationsDirectory,f.name),path.join(temp,f.name));
   await check('failed migration rolls back DDL and journal atomically',async()=>{
-   await writeFile(path.join(temp,'0003_failure.sql'),'CREATE TABLE codex_staging.rollback_probe(id int); SELECT * FROM codex_staging.deliberately_missing;');
+   await writeFile(path.join(temp,'0004_failure.sql'),'CREATE TABLE codex_staging.rollback_probe(id int); SELECT * FROM codex_staging.deliberately_missing;');
    await assert.rejects(()=>migrate(c.migrationDatabase,temp));
    assert.equal((await root.query("SELECT to_regclass('codex_staging.rollback_probe') AS table_name")).rows[0].table_name,null);
-   assert.equal((await root.query('SELECT count(*)::int AS n FROM codex_staging.schema_migrations')).rows[0].n,2);
-   await rm(path.join(temp,'0003_failure.sql'));
+   assert.equal((await root.query('SELECT count(*)::int AS n FROM codex_staging.schema_migrations')).rows[0].n,migrationCount);
+   await rm(path.join(temp,'0004_failure.sql'));
   });
   await check('migration checksum drift is rejected',async()=>{
    const name=(await files())[0].name;await writeFile(path.join(temp,name),(await readFile(path.join(temp,name),'utf8'))+'\n-- drift');
@@ -139,6 +140,42 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
   });
   await check('legacy writes, payment, email and provider webhooks blocked',async()=>{
    for(const p of ['/api/stripe/webhook','/api/saas/register','/api/catering/auth/login','/api/send-email','/api/payments/mobile-money']){const r=await request(p,{...admin,method:'POST',body:{synthetic:true}});assert.equal(r.status,503);assert.equal((await r.json()).code,'STAGING_QUARANTINE')}
+  });
+  await check('synthetic Merchandise order passes checkout, Finance, warehouse and delivery',async()=>{
+   const output='/app/run/merchandise-'+randomUUID()+'.json';
+   try {
+    await provision(c,output,['merchandise_warehouse','merchandise_delivery']);
+    const {accounts:staff}=JSON.parse(await readFile(output,'utf8'));
+    const [warehouse,delivery]=await Promise.all(staff.map(async({username,password})=>{
+     const login=await request('/staging/login',{method:'POST',body:{username,password}});
+     assert.equal(login.status,303);
+     return {cookie:login.headers.get('set-cookie').split(';')[0]};
+    }));
+    const path='/api/merchandise/review/orders', id=randomUUID();
+    const post=(session,action,body={})=>request(path+(action?'/'+id+'/'+action:''),{...session,method:'POST',body});
+    const {products}=await(await request('/api/merchandise/catalog',employee)).json();
+    const productId=products.find(p=>p.sku==='STG-MERCH-CHAIR').id;
+    assert.equal((await request(path)).status,401);
+    assert.equal((await post(finance,null,{id,productId,quantity:1})).status,403);
+    assert.equal((await post(employee,null,{id,productId,quantity:1})).status,201);
+    assert.equal((await post(employee,null,{id,productId,quantity:1})).status,200);
+    assert.equal((await post(employee,null,{id,productId,quantity:2})).status,409);
+    assert.equal((await post(warehouse,'pack')).status,409);
+    assert.equal((await post(employee,'receipt',{reference:'STG-TEST-2026'})).status,200);
+    assert.equal((await post(employee,'verify',{reference:'STG-TEST-2026',amount:'15.00'})).status,403);
+    assert.equal((await post(finance,'verify',{reference:'STG-TEST-2026',amount:'14.00'})).status,409);
+    assert.equal((await post(finance,'verify',{reference:'STG-TEST-2026',amount:'15.00'})).status,200);
+    assert.equal((await post(delivery,'dispatch')).status,409);
+    assert.equal((await post(warehouse,'pack')).status,200);
+    assert.equal((await post(warehouse,'dispatch')).status,403);
+    assert.equal((await post(delivery,'dispatch')).status,200);
+    assert.equal((await post(delivery,'deliver')).status,200);
+    assert.equal((await post(delivery,'deliver')).status,409);
+    const {orders}=await(await request(path,employee)).json();
+    assert.equal(orders.find(o=>o.id===id)?.status,'delivered');
+    const {rows}=await root.query("SELECT action FROM codex_staging.audit_events WHERE subject_id=$1 ORDER BY id",[id]);
+    assert.deepEqual(rows.map(row=>row.action),['merchandise_order_created','merchandise_receipt','merchandise_verify','merchandise_pack','merchandise_dispatch','merchandise_deliver']);
+   } finally { await rm(output,{force:true}); }
   });
   await check('static website gated and CSP prevents backend egress',async()=>{
    const r=await request('/',admin);assert.equal(r.status,200);const html=await r.text();assert.ok(html.includes('browser-guard.js'));assert.ok(html.includes('Review workspace'));

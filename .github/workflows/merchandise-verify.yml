@@ -2,7 +2,7 @@ name: TOTAG Merchandise verification
 
 on:
   push:
-    branches: [codex/enterprise-platform, codex/shared-staging-merchandise]
+    branches: [codex/enterprise-platform, codex/shared-staging-merchandise, codex/shared-staging-merchandise-orders]
   workflow_dispatch:
 
 permissions:

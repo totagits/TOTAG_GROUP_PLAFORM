@@ -42,6 +42,7 @@ import { merchandiseDeliveryFees } from "@shared/merchandiseCheckout";
 import TGMLogo from "@assets/Logo for TGM2_1753622327252.png";
 import { useQuery } from "@tanstack/react-query";
 import { isCodexReview } from "@/components/staging-notice";
+import MerchandiseReview from "@/components/merchandise-review";
 
 // Liberian cities for delivery selection
 const liberianCities = [
@@ -513,7 +514,10 @@ export default function GeneralMerchandisePage() {
               </div>
             </div>
 
-            {catalogPreview ? <p className="text-sm text-gray-700">Staging catalog preview. Checkout is disabled.</p> : <div className="flex items-center space-x-4">
+            {catalogPreview ? <a href="#merchandise-review" onClick={event=>{
+              event.preventDefault();
+              document.getElementById("merchandise-review")?.scrollIntoView({behavior:"smooth"});
+            }} className="text-sm underline">Test order workflow</a> : <div className="flex items-center space-x-4">
               {/* Wholesale Partner Toggle */}
               <div className="flex items-center space-x-2">
                 <input
@@ -542,6 +546,8 @@ export default function GeneralMerchandisePage() {
           </div>
         </div>
       </section>
+
+      {catalogPreview && <MerchandiseReview products={products} />}
 
       {/* Category Filters */}
       <section className="bg-gray-50 py-4">

@@ -6,6 +6,7 @@ import{readFile}from'node:fs/promises';
 import path from'node:path';
 import{fileURLToPath}from'node:url';
 import{ready}from'./database.mjs';
+import{merchandiseOrders}from'./merchandise-orders.mjs';
 const hash=v=>createHash('sha256').update(v).digest('hex');
 const cookieName='__Host-totag-codex-session';
 const cookieOptions={httpOnly:true,secure:true,sameSite:'strict',path:'/'};
@@ -94,6 +95,7 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
   `);
   res.json({success:true,products,checkoutEnabled:false});
  }));
+ app.use('/api/merchandise/review/orders',merchandiseOrders(pool));
  app.use('/api',(_req,res)=>res.status(503).json({error:'Legacy ERP and external integrations are disabled in this staging candidate',code:'STAGING_QUARANTINE'}));
  app.get(['/admin-login','/farm/login','/catering/ops/login','/saas/login','/merchant-login','/tgm-enterprise-login'],(_req,res)=>res.redirect(303,'/staging'));
  app.use(express.static(publicDirectory,{index:false,fallthrough:true,cacheControl:false,dotfiles:'deny'}));
