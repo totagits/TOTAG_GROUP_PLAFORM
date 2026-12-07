@@ -304,7 +304,12 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
       await dialog.getByText(/Test quote request submitted/).waitFor();
       await dialog.getByRole('button',{name:'Close',exact:true}).click();
       await page.getByRole('searchbox',{name:'Search catalog'}).fill('');
-      assert.equal((await context.request.get(origin+'/images/merchandise/offers.webp')).status(),200);
+      assert.ok(await page.evaluate(async () => {
+       const image=new Image();
+       image.src='/images/merchandise/offers.webp';
+       await image.decode();
+       return image.naturalWidth===1536;
+      }));
       await page.getByRole('button',{name:'View Locally made school armchair',exact:true}).click();
       await page.getByRole('link',{name:'Open test checkout',exact:true}).click();
       await page.getByLabel('Product').selectOption({label:'Locally made school armchair · US$35.00'});
