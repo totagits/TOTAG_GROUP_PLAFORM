@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
+import { advanceHandoff, fulfillmentScopes, handoffTransitions } from './merchandise-handoff.mjs';
 
 const uuid = z.string().uuid();
 const bodyText = max => z.string().trim().min(1).max(max);
@@ -23,7 +24,7 @@ const schemas = {
 };
 const rfqColumns = `r.id,r.offer,r.brief,r.created_at,r.assigned_to,s.username AS sales_contact,
   coalesce(v.version,0) AS latest_version,h.id AS handoff_id,h.kind AS handoff_kind,
-  h.version AS accepted_version,h.accepted_at`;
+  h.version AS accepted_version,h.accepted_at,h.fulfillment_status`;
 const rfqJoins = `LEFT JOIN codex_staging.accounts s ON s.id=r.assigned_to
   LEFT JOIN LATERAL (SELECT max(version) AS version FROM codex_staging.merchandise_quote_versions WHERE rfq_id=r.id) v ON true
   LEFT JOIN codex_staging.merchandise_quote_handoffs h ON h.rfq_id=r.id`;
@@ -39,13 +40,13 @@ function canSee(actor, row) {
   if (actor.role==='employee') return actor.id===row.buyer_id;
   if (actor.role==='merchandise_sales') return !row.assigned_to || row.assigned_to===actor.id;
   if (actor.role==='finance_reviewer') return Boolean(row.handoff_id);
-  return actor.role==='staging_admin';
+  return actor.role==='staging_admin' || Boolean(fulfillmentScopes[actor.role]?.includes(row.fulfillment_status));
 }
 
 export function merchandiseRfqs(pool) {
   const router=Router();
   router.use((req,res,next)=>{
-    if (!['employee','merchandise_sales','staging_admin','finance_reviewer'].includes(req.account.role)) {
+    if (!['employee','merchandise_sales','staging_admin','finance_reviewer'].includes(req.account.role) && !Object.hasOwn(fulfillmentScopes,req.account.role)) {
       return deny(res,403,'This account cannot access Merchandise quote requests.');
     }
     next();
@@ -58,9 +59,11 @@ export function merchandiseRfqs(pool) {
       WHERE ($1='employee' AND r.buyer_id=$2)
          OR ($1='merchandise_sales' AND (r.assigned_to IS NULL OR r.assigned_to=$2))
          OR $1='staging_admin' OR ($1='finance_reviewer' AND h.id IS NOT NULL)
-      ORDER BY (h.id IS NOT NULL),r.created_at DESC,r.id LIMIT 100`,[actor.role,actor.id]);
+         OR h.fulfillment_status=ANY($3::text[])
+      ORDER BY CASE WHEN $1='finance_reviewer' AND h.fulfillment_status='awaiting_finance' THEN 0 ELSE 1 END,
+        (h.id IS NOT NULL),r.created_at DESC,r.id LIMIT 100`,[actor.role,actor.id,fulfillmentScopes[actor.role]??[]]);
     res.json({role:actor.role,username:actor.username,requests:rows.map(row=>
-      actor.role==='finance_reviewer'?{...row,brief:null}:row)});
+      actor.role==='finance_reviewer'||fulfillmentScopes[actor.role]?{...row,brief:null}:row)});
   }));
 
   router.post('/',wrap(async(req,res)=>{
@@ -81,26 +84,36 @@ export function merchandiseRfqs(pool) {
   router.get('/:id',wrap(async(req,res)=>{
     if(!uuid.safeParse(req.params.id).success) return deny(res,404,'Quote request unavailable.');
     const actor=req.account;
-    const {rows:[row]}=await pool.query(`SELECT ${rfqColumns},r.buyer_id
+    const {rows:[row]}=await pool.query(`SELECT ${rfqColumns},r.buyer_id,h.receipt_reference,h.receipt_amount_cents,h.finance_note
       FROM codex_staging.merchandise_rfqs r ${rfqJoins} WHERE r.id=$1`,[req.params.id]);
     if(!row || !canSee(actor,row)) return deny(res,404,'Quote request unavailable.');
     const participant=(actor.role==='employee' && actor.id===row.buyer_id) ||
       (actor.role==='merchandise_sales' && actor.id===row.assigned_to);
     const messages=participant?await pool.query(`SELECT id,CASE WHEN author_id=$2 THEN 'Customer' ELSE 'Sales' END AS author,
       body,created_at FROM codex_staging.merchandise_rfq_messages WHERE rfq_id=$1 ORDER BY created_at,id`,[row.id,row.buyer_id]):{rows:[]};
+    const acceptedOnly=actor.role==='finance_reviewer'||Boolean(fulfillmentScopes[actor.role]);
     const versions=await pool.query(`SELECT version,line_items,total_cents,scope,delivery,payment_terms,
       expires_on::text AS expires_on,issued_at FROM codex_staging.merchandise_quote_versions
-      WHERE rfq_id=$1 AND ($2<>'finance_reviewer' OR version=$3) ORDER BY version DESC`,[row.id,actor.role,row.accepted_version]);
+      WHERE rfq_id=$1 AND (NOT $2::boolean OR version=$3) ORDER BY version DESC`,[row.id,acceptedOnly,row.accepted_version]);
+    const actions=Object.entries(handoffTransitions).filter(([,transition])=>transition.role===actor.role &&
+      transition.from.includes(row.fulfillment_status)).map(([name])=>name);
     delete row.buyer_id;
-    if(actor.role==='finance_reviewer') row.brief=null;
-    res.json({request:row,messages:messages.rows,versions:versions.rows,
+    if(acceptedOnly) row.brief=null;
+    if(fulfillmentScopes[actor.role]||actor.role==='merchandise_sales'){
+      delete row.receipt_reference;
+      delete row.receipt_amount_cents;
+      delete row.finance_note;
+    }
+    res.json({request:row,messages:messages.rows,versions:versions.rows,actions,
       canReply:participant && !row.handoff_id,canIssue:actor.role==='merchandise_sales' && actor.id===row.assigned_to && !row.handoff_id,
       canClaim:actor.role==='merchandise_sales' && !row.assigned_to,
       canAccept:actor.role==='employee' && !row.handoff_id});
   }));
 
   router.post('/:id/:action',wrap(async(req,res)=>{
-    const action=req.params.action,schema=Object.hasOwn(schemas,action)?schemas[action]:null;
+    const action=req.params.action;
+    const transition=Object.hasOwn(handoffTransitions,action)?handoffTransitions[action]:null;
+    const schema=transition?.schema??(Object.hasOwn(schemas,action)?schemas[action]:null);
     if(!schema || !uuid.safeParse(req.params.id).success) return deny(res,404,'Quote action unavailable.');
     const input=schema.safeParse(req.body);
     if(!input.success) return deny(res,400,'Check the details and try again.');
@@ -108,12 +121,22 @@ export function merchandiseRfqs(pool) {
     let committed=false;
     try{
       await db.query('BEGIN');
-      const {rows:[row]}=await db.query(`SELECT r.*,h.id AS handoff_id,h.version AS accepted_version
+      const {rows:[row]}=await db.query(`SELECT r.*,h.id AS handoff_id,h.version AS accepted_version,h.fulfillment_status
         FROM codex_staging.merchandise_rfqs r LEFT JOIN codex_staging.merchandise_quote_handoffs h ON h.rfq_id=r.id
         WHERE r.id=$1 FOR UPDATE OF r`,[id]);
       // Read acceptance after acquiring the request lock so concurrent changes see the new handoff.
       if(!row || !canSee(actor,row)) return deny(res,404,'Quote request unavailable.');
-      const {rows:[handoff]}=await db.query('SELECT id,version FROM codex_staging.merchandise_quote_handoffs WHERE rfq_id=$1',[id]);
+      const {rows:[handoff]}=await db.query(`SELECT h.*,v.total_cents FROM codex_staging.merchandise_quote_handoffs h
+        JOIN codex_staging.merchandise_quote_versions v ON v.rfq_id=h.rfq_id AND v.version=h.version
+        WHERE h.rfq_id=$1`,[id]);
+      if(transition){
+        const outcome=await advanceHandoff(db,actor,row,handoff,action,transition,data);
+        if(outcome.error) return deny(res,outcome.status,outcome.error);
+        await audit(db,actor.id,action,id);
+        await db.query('COMMIT');
+        committed=true;
+        return res.json({id:outcome.id});
+      }
       const customer=actor.role==='employee' && actor.id===row.buyer_id;
       const sales=actor.role==='merchandise_sales' && actor.id===row.assigned_to;
       if(action==='accept' && customer && handoff?.version===data.version) return res.json({id:handoff.id});

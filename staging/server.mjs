@@ -71,7 +71,7 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
   const a=req.account;const{rows}=await pool.query('SELECT id,owner_id,area,title,status,approved_by FROM codex_staging.review_tasks WHERE $1 OR owner_id=$2 OR area=$3 ORDER BY created_at,id',[['staging_admin','auditor'].includes(a.role),a.id,areaFor[a.role]||'__none__']);res.json(rows);
  }));
  app.post('/api/staging/tasks',wrap(async(req,res)=>{
-  const a=req.account,{title,area}=req.body;if(['auditor','merchandise_sales'].includes(a.role))return res.sendStatus(403);
+  const a=req.account,{title,area}=req.body;if(['auditor','merchandise_sales','merchandise_implementation'].includes(a.role))return res.sendStatus(403);
   if(typeof title!=='string'||!title.trim()||title.length>160||!['general','finance','hr','catering'].includes(area))return res.sendStatus(400);
   if(!['staging_admin','employee'].includes(a.role)&&areaFor[a.role]!==area)return res.sendStatus(403);
   const id=randomUUID(),client=await pool.connect();

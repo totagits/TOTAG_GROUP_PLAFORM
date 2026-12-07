@@ -18,6 +18,7 @@ export async function quoteRequest<T>(path = "", body?: object): Promise<T> {
 
 type RequestRow = {
   id: string; offer: string; brief: string | null; sales_contact: string | null; latest_version: number;
+  fulfillment_status: string | null; receipt_reference?: string; receipt_amount_cents?: string; finance_note?: string;
   handoff_id: string | null; handoff_kind: string | null; accepted_version: number | null; created_at: string;
 };
 type Item = { description: string; quantity: number; unitCents: number };
@@ -27,18 +28,31 @@ type Quote = {
 };
 type Detail = {
   request: RequestRow; messages: { id: string; author: string; body: string; created_at: string }[];
-  versions: Quote[]; canReply: boolean; canIssue: boolean; canClaim: boolean; canAccept: boolean;
+  actions: string[]; versions: Quote[]; canReply: boolean; canIssue: boolean; canClaim: boolean; canAccept: boolean;
 };
 const money = (cents: number | string) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(cents) / 100);
-const label = (row: RequestRow) => row.handoff_id ? "Accepted" : row.latest_version ? "Quote issued" : row.sales_contact ? "In discussion" : "Awaiting Sales";
+const statusLabels: Record<string,string> = {
+  awaiting_receipt:"Awaiting test receipt", awaiting_finance:"Awaiting Finance",
+  receipt_rejected:"Receipt needs correction", ready_to_pack:"Ready to pack",
+  ready_to_dispatch:"Ready to dispatch", out_for_delivery:"Out for delivery", delivered:"Delivered",
+  ready_for_implementation:"Ready for implementation",
+  implementation_in_progress:"Implementation in progress", implementation_completed:"Implementation completed",
+};
+const fulfillmentActions: Record<string,string> = {
+  pack:"Mark packed", dispatch:"Dispatch order", deliver:"Mark delivered",
+  "start-implementation":"Start implementation", "complete-implementation":"Complete implementation",
+};
+const label = (row: RequestRow) => row.handoff_id ? statusLabels[row.fulfillment_status ?? ""] ?? "Accepted" : row.latest_version ? "Quote issued" : row.sales_contact ? "In discussion" : "Awaiting Sales";
 const titles: Record<string, string> = {
   employee: "My Quote Requests", merchandise_sales: "Merchandise Sales Inbox",
-  staging_admin: "Merchandise Quote Overview", finance_reviewer: "Accepted Merchandise Quotes",
+  staging_admin: "Merchandise Quote Overview", finance_reviewer: "Quote Payment Review",
+  merchandise_warehouse:"Quoted Orders · Warehouse", merchandise_delivery:"Quoted Orders · Delivery",
+  merchandise_implementation:"School ERP Implementation Queue",
 };
 
 export default function MerchandiseQuotes() {
   const [selected, setSelected] = useState(() => new URLSearchParams(window.location.search).get("request") ?? "");
-  const list = useQuery({ queryKey: [quoteEndpoint], queryFn: () => quoteRequest<{role: string; username: string; requests: RequestRow[]}>(), retry: false });
+  const list = useQuery({ queryKey: [quoteEndpoint], queryFn: () => quoteRequest<{role: string; username: string; requests: RequestRow[]}>(), retry: false, refetchInterval: 12000 });
   const detail = useQuery({ queryKey: [quoteEndpoint, selected], queryFn: () => quoteRequest<Detail>("/" + encodeURIComponent(selected)), enabled: !!selected, retry: false, refetchInterval: 12000 });
   const action = useMutation({
     mutationFn: ({ name, body }: { name: string; body: object }) => quoteRequest<{id: string; version?: number}>("/" + encodeURIComponent(selected) + "/" + name, body),
@@ -105,6 +119,9 @@ export default function MerchandiseQuotes() {
           {current.request.handoff_id && <p className="rounded-lg bg-emerald-50 p-4">
             Quote v{current.request.accepted_version} accepted. {current.request.handoff_kind === "project" ? "Project" : "Order"} handoff reference {current.request.handoff_id}.
           </p>}
+          {current.request.handoff_id && latest && <QuoteHandoff key={current.request.id+current.request.fulfillment_status}
+            row={current.request} actions={current.actions ?? []} total={latest.total_cents} pending={action.isPending}
+            submit={(name,body)=>action.mutate({name,body})} />}
           {(current.canReply || current.messages.length > 0) && <div className="space-y-3 border-t pt-4">
             <h3 className="font-semibold">Customer and Sales conversation</h3>
             {current.messages.map(message => <article key={message.id} className="rounded-lg bg-slate-50 p-3">
@@ -141,6 +158,47 @@ export default function MerchandiseQuotes() {
       </section>
     </div>}
   </main>;
+}
+
+function QuoteHandoff({row,actions,total,pending,submit}: {
+  row:RequestRow; actions:string[]; total:string; pending:boolean; submit:(name:string,body:object)=>void;
+}) {
+  const showReceiptForm=actions.includes("submit-receipt")||actions.includes("verify-receipt");
+  const receiptAction=actions.includes("submit-receipt")?"submit-receipt":"verify-receipt";
+  const operationalActions=actions.filter(action=>Object.hasOwn(fulfillmentActions,action));
+  const [returning,setReturning]=useState(false);
+  function sendReceipt(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data=new FormData(event.currentTarget);
+    submit(receiptAction,{reference:data.get("reference"),amount:data.get("amount")});
+  }
+  function returnReceipt(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data=new FormData(event.currentTarget);
+    submit("return-receipt",{note:data.get("note")});
+  }
+
+  return <section aria-label="Payment and fulfillment" className="space-y-3 rounded-xl border bg-slate-50 p-4">
+    <div className="flex flex-wrap justify-between gap-2">
+      <h3 className="font-semibold">Payment and fulfillment</h3>
+      <span className="font-medium">{label(row)}</span>
+    </div>
+    <p className="text-sm">Accepted total {money(total)}</p>
+    {row.receipt_reference && <p className="text-sm">Test receipt {row.receipt_reference} · {money(row.receipt_amount_cents ?? 0)}</p>}
+    {row.finance_note && <p className="text-sm">Finance note · {row.finance_note}</p>}
+    {showReceiptForm && !returning && <form className="flex flex-wrap items-end gap-3" onSubmit={sendReceipt}>
+      {receiptAction==="submit-receipt" && <p className="w-full text-sm text-slate-600">Use a simulated receipt for the full accepted total. No payment is collected here.</p>}
+      <label className="grid gap-1">Quote receipt reference<Input name="reference" placeholder="RFQ-TEST1234" required maxLength={44} /></label>
+      <label className="grid gap-1">Quote receipt amount (USD)<Input name="amount" placeholder="0.00" inputMode="decimal" pattern="[0-9]{1,12}\.[0-9]{2}" required /></label>
+      <Button disabled={pending}>{receiptAction==="submit-receipt"?"Submit quote receipt":"Verify quote receipt"}</Button>
+    </form>}
+    {actions.includes("return-receipt") && (returning ? <form className="space-y-2" onSubmit={returnReceipt}>
+      <label className="grid gap-1">Reason for correction<Textarea name="note" maxLength={500} required /></label>
+      <div className="flex gap-2"><Button disabled={pending}>Send correction request</Button>
+      <Button type="button" variant="outline" onClick={()=>setReturning(false)}>Cancel</Button></div>
+    </form> : <Button type="button" variant="outline" disabled={pending} onClick={()=>setReturning(true)}>Request receipt correction</Button>)}
+    {operationalActions.map(action=><Button type="button" key={action} disabled={pending} onClick={()=>submit(action,{})}>{fulfillmentActions[action]}</Button>)}
+  </section>;
 }
 
 function QuoteForm({latest,pending,cancel,issue}: {latest?:Quote;pending:boolean;cancel:()=>void;issue:(body:object)=>void}) {
