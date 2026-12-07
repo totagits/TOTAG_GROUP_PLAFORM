@@ -312,12 +312,12 @@ router.post("/orders/:id/pay",asyncRoute(async(req,res)=>{
       WHERE id=$1 AND total_cents=$2 AND currency='USD' AND status='awaiting_payment'
         AND ((payment_status='unpaid' AND payment_reference IS NULL)
           OR (payment_status IN ('pending','failed') AND payment_method='soxara_sandbox'))
-      RETURNING id
+      RETURNING payment_reference
     `, [order.id, amount]);
     if (!claim.rowCount) return problem(res,409,"This order is not eligible for sandbox checkout");
 
     try {
-      const link = await createSoxaraTestLink(config.key, order.id, amount);
+      const link = await createSoxaraTestLink(config.key, order.id, amount, claim.rows[0].payment_reference ?? undefined);
       const saved = await pool.query(`
         UPDATE kitchen_orders SET payment_reference=$2, updated_at=NOW()
         WHERE id=$1 AND payment_method='soxara_sandbox' AND payment_status IN ('pending','failed')

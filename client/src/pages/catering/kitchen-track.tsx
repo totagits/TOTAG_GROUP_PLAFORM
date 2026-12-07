@@ -20,6 +20,11 @@ const deliveryFlow=[...commonFlow,"dispatched","delivered"];
 function price(n:number|null){return n===null?"To be confirmed":kitchenMoney(n);}
 type TrackingReference = {id:string;token:string};
 const savedTrackingKey = "totag_kitchen_saved_order";
+const checkoutTrackingKey = "totag_kitchen_checkout_order:";
+
+function returnParams() {
+  return new URLSearchParams(window.location.search);
+}
 
 function readSavedRef(): TrackingReference | null {
   try {
@@ -31,10 +36,22 @@ function readSavedRef(): TrackingReference | null {
 }
 
 function readRef(){
-  const q=new URLSearchParams(window.location.search||window.location.hash.split("?")[1]||"");
+  const q=returnParams();
+  const fragment=new URLSearchParams(window.location.hash.split("?")[1]||"");
+  const fragmentId = fragment.get("order"), fragmentToken = fragment.get("token");
+  if (!q.has("order") && fragmentId && fragmentToken) return {id:fragmentId,token:fragmentToken};
   const id=q.get("order"),token=q.get("token");
   if(id&&token)return{id,token};
-  try{return JSON.parse(sessionStorage.getItem("totag_kitchen_order")||"null") ?? readSavedRef();}catch{return readSavedRef();}
+  const saved = readSavedRef();
+  try {
+    if (id) {
+      const checkoutToken = sessionStorage.getItem(checkoutTrackingKey + id);
+      if (checkoutToken) return {id,token:checkoutToken};
+    }
+    const session = JSON.parse(sessionStorage.getItem("totag_kitchen_order")||"null");
+    if (session && (!id || session.id === id)) return session as TrackingReference;
+  } catch {}
+  return !id || saved?.id === id ? saved : null;
 }
 async function send(path:string,init?:RequestInit){
   const r=await fetch(getApiUrl("/api/kitchen"+path),{...init,headers:{"Content-Type":"application/json",...init?.headers}});
@@ -46,7 +63,7 @@ export default function KitchenTracking(){
   const [ref,setRef]=useState<TrackingReference|null>(null);
   const [savedRef,setSavedRef]=useState(readSavedRef);
   const [trackingMessage,setTrackingMessage]=useState("");
-  const [lookup,setLookup]=useState("");const [secret,setSecret]=useState("");
+  const [lookup,setLookup]=useState(() => returnParams().get("order") ?? "");const [secret,setSecret]=useState("");
   const [order,setOrder]=useState<Order|null>(null);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState("");
@@ -59,6 +76,9 @@ export default function KitchenTracking(){
   const [manualMessage,setManualMessage]=useState("");
   const [cbl,setCbl]=useState<{date:string;buying:number;selling:number;sourceUrl:string}|null>(null);
   const [fxWarning,setFxWarning]=useState("Checking CBL exchange rates...");
+  const returnedPaymentId = returnParams().get("soxara_payment_id");
+  const showReturnedPaymentId = order?.paymentMethod === "soxara_sandbox" &&
+    order.id === returnParams().get("order") && returnedPaymentId && /^[A-Za-z0-9_-]{1,200}$/.test(returnedPaymentId);
   const loadCbl=async()=>{try{const rate=await send("/fx");setCbl(rate.cbl);setFxWarning("");}
     catch{setCbl(null);setFxWarning("CBL rates are not currently verifiable. LRD payments are disabled.");}};
   useEffect(()=>{const r=readRef();if(r)setRef(r);
@@ -87,7 +107,13 @@ export default function KitchenTracking(){
         token:ref.token,method,phone:mtnPhone,expectedLrdAmountMinor:amount,
         cblDate:method==="mtn"?cbl?.date:undefined,cblSellingRate:method==="mtn"?cbl?.selling:undefined
       })});
-      if(data.checkoutUrl){window.location.assign(data.checkoutUrl);return;}
+      if(data.checkoutUrl){
+        if (method === "soxara_sandbox") {
+          try { sessionStorage.setItem(checkoutTrackingKey + ref.id, ref.token); } catch {}
+        }
+        window.location.assign(data.checkoutUrl);
+        return;
+      }
       await verify();
       setError(data.message||"Payment initiated. Confirm the prompt on your phone, then verify payment.");
     }catch(e:any){setError(e.message);}finally{setLoading(false);}
@@ -158,6 +184,7 @@ export default function KitchenTracking(){
       </form>}
       {savedRef && !order && <button type="button" onClick={forgetTracking} className="mt-3 text-sm underline">Remove saved tracking</button>}
       {trackingMessage && <p role="status" className="my-3 text-sm">{trackingMessage}</p>}
+      {showReturnedPaymentId && <p className="my-3 text-sm">SoXara checkout reference for support <code>{returnedPaymentId}</code></p>}
       {error&&<p role="status" className="my-4 p-4 rounded-lg bg-amber-50 text-amber-900 border border-amber-200">{error}</p>}
       {ref&&!order&&!error&&<p className="text-center p-6">Loading order...</p>}
       {ref&&order&&<div className="space-y-5">

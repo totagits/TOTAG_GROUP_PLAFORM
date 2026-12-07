@@ -67,12 +67,19 @@ function soxaraTestApi(key:string,request:typeof fetch) {
   };
 }
 
-export async function createSoxaraTestLink(key:string, orderId:string, amount:number, request:typeof fetch=fetch) {
+export async function createSoxaraTestLink(key:string, orderId:string, amount:number, existingLinkId?:string, request:typeof fetch=fetch) {
   const call = soxaraTestApi(key, request);
-  const link = linkSchema.parse(await call("/payment-links", {
+  // Keep an existing checkout usable and preserve its association with payment notifications.
+  const redirect = new URL("https://kitchen-staging.totaggroup.com/catering/kitchen/track");
+  redirect.searchParams.set("order", orderId);
+  const link = linkSchema.parse(existingLinkId
+    ? await call("/payment-links/" + encodeURIComponent(existingLinkId))
+    : await call("/payment-links", {
     title:"TOTAG Kitchen sandbox checkout", amount, currency:"USD", accepted_methods:["momo"], metadata:{order_id:orderId},
+    redirect_url:redirect.toString(),
   }, orderId));
-  if (link.amount !== amount || link.currency !== "USD") throw new Error("SoXara checkout amount or currency did not match.");
+  if (link.amount !== amount || link.currency !== "USD" || (existingLinkId && link.id !== existingLinkId))
+    throw new Error("SoXara checkout did not match the order.");
   return {id:link.id, checkoutUrl:"https://checkout.soxara.com/" + link.link_code};
 }
 
