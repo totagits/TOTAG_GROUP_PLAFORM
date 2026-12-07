@@ -41,6 +41,7 @@ import { useToast } from "@/hooks/use-toast";
 import { merchandiseDeliveryFees } from "@shared/merchandiseCheckout";
 import TGMLogo from "@assets/Logo for TGM2_1753622327252.png";
 import { useQuery } from "@tanstack/react-query";
+import { isCodexReview } from "@/components/staging-notice";
 
 // Liberian cities for delivery selection
 const liberianCities = [
@@ -56,10 +57,12 @@ const liberianCities = [
 export default function GeneralMerchandisePage() {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
+  const catalogPreview = isCodexReview();
 
   // Fetch carousel slides from database
   const { data: carouselData, isLoading: carouselLoading } = useQuery({
     queryKey: ["/api/carousel-slides"],
+    enabled: !catalogPreview,
   });
   
   const carouselSlides = (carouselData as any)?.slides || [];
@@ -109,7 +112,7 @@ export default function GeneralMerchandisePage() {
 
   // Fetch products from database
   const { data: productsData, isLoading: productsLoading } = useQuery({
-    queryKey: ["/api/admin/products"],
+    queryKey: [catalogPreview ? "/api/merchandise/catalog" : "/api/admin/products"],
   });
   
   const products = (productsData as any)?.products || [];
@@ -226,7 +229,7 @@ export default function GeneralMerchandisePage() {
   const filteredProducts = products.filter((product: any) => {
     const categoryMatch = selectedCategory === "all" || product.category === selectedCategory;
     const searchMatch = product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                       product.description.toLowerCase().includes(searchQuery.toLowerCase());
+                       (product.description ?? "").toLowerCase().includes(searchQuery.toLowerCase());
     return categoryMatch && searchMatch;
   });
 
@@ -510,7 +513,7 @@ export default function GeneralMerchandisePage() {
               </div>
             </div>
 
-            <div className="flex items-center space-x-4">
+            {catalogPreview ? <p className="text-sm text-gray-700">Staging catalog preview. Checkout is disabled.</p> : <div className="flex items-center space-x-4">
               {/* Wholesale Partner Toggle */}
               <div className="flex items-center space-x-2">
                 <input
@@ -535,7 +538,7 @@ export default function GeneralMerchandisePage() {
                   <Badge className="absolute -top-2 -right-2 bg-red-500">{getTotalItems()}</Badge>
                 )}
               </Button>
-            </div>
+            </div>}
           </div>
         </div>
       </section>
@@ -646,11 +649,11 @@ export default function GeneralMerchandisePage() {
                       
                       <Button
                         onClick={() => addToCart(product)}
-                        disabled={product.stockQuantity === 0}
+                        disabled={catalogPreview || product.stockQuantity === 0}
                         className="w-full"
                         size="sm"
                       >
-                        {product.stockQuantity === 0 ? "Out of Stock" : "Add to Cart"}
+                        {catalogPreview ? "Catalog preview" : product.stockQuantity === 0 ? "Out of Stock" : "Add to Cart"}
                       </Button>
                     </div>
                   </div>
@@ -1019,7 +1022,7 @@ export default function GeneralMerchandisePage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                   <img
-                    src={selectedProduct.image}
+                    src={selectedProduct.imageUrl || "/api/placeholder/400/300"}
                     alt={selectedProduct.name}
                     className="w-full h-64 object-cover rounded-lg"
                   />
@@ -1062,16 +1065,11 @@ export default function GeneralMerchandisePage() {
                   </div>
                   
                   <div className="text-sm text-gray-600">
-                    <strong>Stock:</strong> {selectedProduct.stock} units available
+                    <strong>Stock:</strong> {selectedProduct.stockQuantity} units available
                   </div>
                   
                   <div className="text-2xl font-bold text-green-600">
-                    ${customerInfo.isWholesalePartner ? selectedProduct.wholeSalePrice.toFixed(2) : selectedProduct.price.toFixed(2)}
-                    {customerInfo.isWholesalePartner && (
-                      <div className="text-sm text-gray-500 line-through">
-                        Regular: ${selectedProduct.price.toFixed(2)}
-                      </div>
-                    )}
+                    LRD ${Number(selectedProduct.price).toFixed(2)}
                   </div>
                   
                   <Button
@@ -1079,10 +1077,10 @@ export default function GeneralMerchandisePage() {
                       addToCart(selectedProduct);
                       setSelectedProduct(null);
                     }}
-                    disabled={selectedProduct.stock === 0}
+                    disabled={catalogPreview || selectedProduct.stockQuantity === 0}
                     className="w-full"
                   >
-                    {selectedProduct.stock === 0 ? "Out of Stock" : "Add to Cart"}
+                    {catalogPreview ? "Catalog preview" : selectedProduct.stockQuantity === 0 ? "Out of Stock" : "Add to Cart"}
                   </Button>
                 </div>
               </div>

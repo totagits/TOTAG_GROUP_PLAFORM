@@ -86,6 +86,14 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
  }));
  app.get('/api/staging/audit',wrap(async(req,res)=>{if(!['staging_admin','auditor'].includes(req.account.role))return res.sendStatus(403);const{rows}=await pool.query('SELECT id,actor_id,action,subject_id,created_at FROM codex_staging.audit_events ORDER BY id DESC LIMIT 100');res.json(rows)}));
+ app.get('/api/merchandise/catalog',wrap(async(_req,res)=>{
+  const {rows:products}=await pool.query(`
+   SELECT id,sku,name,coalesce(description,'') AS description,category,price,
+     stock_quantity AS "stockQuantity",image_url AS "imageUrl",specifications
+   FROM public.products WHERE status='active' ORDER BY name,id LIMIT 500
+  `);
+  res.json({success:true,products,checkoutEnabled:false});
+ }));
  app.use('/api',(_req,res)=>res.status(503).json({error:'Legacy ERP and external integrations are disabled in this staging candidate',code:'STAGING_QUARANTINE'}));
  app.get(['/admin-login','/farm/login','/catering/ops/login','/saas/login','/merchant-login','/tgm-enterprise-login'],(_req,res)=>res.redirect(303,'/staging'));
  app.use(express.static(publicDirectory,{index:false,fallthrough:true,cacheControl:false,dotfiles:'deny'}));
