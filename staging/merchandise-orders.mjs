@@ -51,7 +51,7 @@ export function merchandiseOrders(pool) {
           (id,buyer_id,product_id,product_name,quantity,subtotal,delivery_fee,total)
         SELECT $1,$2,p.id,p.name,$4::int,p.price*$4::int,$5::numeric,p.price*$4::int+$5::numeric
         FROM public.products p
-        WHERE p.id=$3 AND p.sku='STG-MERCH-CHAIR' AND p.status='active' AND p.stock_quantity >= $4
+        WHERE p.id=$3 AND p.sku='STG-MERCH-SCHOOL-ARMCHAIR' AND p.status='active' AND p.stock_quantity >= $4
           AND p.price>0 AND p.price*$4::int+$5::numeric<100000000
         ON CONFLICT (id) DO NOTHING RETURNING id
       )

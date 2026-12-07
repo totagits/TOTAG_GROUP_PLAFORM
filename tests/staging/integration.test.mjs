@@ -154,7 +154,7 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
     const path='/api/merchandise/review/orders', id=randomUUID();
     const post=(session,action,body={})=>request(path+(action?'/'+id+'/'+action:''),{...session,method:'POST',body});
     const {products}=await(await request('/api/merchandise/catalog',employee)).json();
-    const productId=products.find(p=>p.sku==='STG-MERCH-CHAIR').id;
+    const productId=products.find(p=>p.sku==='STG-MERCH-SCHOOL-ARMCHAIR').id;
     assert.equal((await request(path)).status,401);
     assert.equal((await post(finance,null,{id,productId,quantity:1})).status,403);
     assert.equal((await post(employee,null,{id,productId,quantity:1})).status,201);
@@ -162,9 +162,9 @@ test('isolated PostgreSQL16 Docker deployment contract',{timeout:120000},async t
     assert.equal((await post(employee,null,{id,productId,quantity:2})).status,409);
     assert.equal((await post(warehouse,'pack')).status,409);
     assert.equal((await post(employee,'receipt',{reference:'STG-TEST-2026'})).status,200);
-    assert.equal((await post(employee,'verify',{reference:'STG-TEST-2026',amount:'15.00'})).status,403);
-    assert.equal((await post(finance,'verify',{reference:'STG-TEST-2026',amount:'14.00'})).status,409);
-    assert.equal((await post(finance,'verify',{reference:'STG-TEST-2026',amount:'15.00'})).status,200);
+    assert.equal((await post(employee,'verify',{reference:'STG-TEST-2026',amount:'37.50'})).status,403);
+    assert.equal((await post(finance,'verify',{reference:'STG-TEST-2026',amount:'35.00'})).status,409);
+    assert.equal((await post(finance,'verify',{reference:'STG-TEST-2026',amount:'37.50'})).status,200);
     assert.equal((await post(delivery,'dispatch')).status,409);
     assert.equal((await post(warehouse,'pack')).status,200);
     assert.equal((await post(warehouse,'dispatch')).status,403);

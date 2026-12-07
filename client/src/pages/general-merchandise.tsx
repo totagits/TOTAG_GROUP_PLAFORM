@@ -55,6 +55,15 @@ const liberianCities = [
   "Foya", "Lofa Bridge", "Zorzor", "Salayea"
 ];
 
+const merchandiseQuoteOfferings = [
+  ["School benches", "Seating for classrooms and shared school spaces."],
+  ["School uniforms with embroidery", "Uniforms customized with the student’s name and school logo."],
+  ["Custom school website with ERP", "A school website with an integrated administration portal."],
+  ["Solar water pumps", "Solar-powered pumping sized to the site and water needs."],
+  ["Dryers", "Dryers selected to suit the intended use and capacity."],
+  ["Solar systems", "Solar power systems sized to the site’s energy needs."],
+];
+
 export default function GeneralMerchandisePage() {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
@@ -617,6 +626,17 @@ export default function GeneralMerchandisePage() {
               <h3 className="text-lg font-medium text-gray-900">No products found</h3>
               <p className="text-gray-600">Try adjusting your search or category filters</p>
             </div>
+          ) : catalogPreview ? (
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {filteredProducts.map((product: {id:number; name:string; description:string; price:string}) => (
+                <article key={product.id} className="rounded-lg border bg-white p-5">
+                  <h3 className="text-lg font-semibold">{product.name}</h3>
+                  <p className="mt-2 text-sm text-gray-600">{product.description}</p>
+                  <p className="my-4 font-bold text-green-700">US&#36;{Number(product.price).toFixed(2)}</p>
+                  <Button onClick={openTestOrders}>Open test checkout</Button>
+                </article>
+              ))}
+            </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {filteredProducts.map((product: any) => (
@@ -685,6 +705,15 @@ export default function GeneralMerchandisePage() {
             </div>
           )}
         </section>
+        {catalogPreview && <section aria-labelledby="quote-offerings" className="mb-8">
+          <h2 id="quote-offerings" className="mb-4 text-xl font-semibold">Products and services priced by quotation</h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {merchandiseQuoteOfferings.map(([name,description]) => <article key={name} className="rounded-lg border bg-white p-5">
+              <h3 className="font-semibold">{name}</h3>
+              <p className="mt-2 text-sm text-gray-600">{description}</p>
+            </article>)}
+          </div>
+        </section>}
       </main>
 
 

@@ -273,6 +273,7 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
      assert.ok(await review.getByRole('heading').evaluate(heading=>heading===document.activeElement));
      if (role === 'staging_admin') {
       await review.getByText(/This account can view test orders/).waitFor();
+      await review.getByRole('button',{name:'Switch review account'}).waitFor();
       assert.equal(await review.getByRole('button',{name:'Place test order'}).count(),0);
       for (const legacy of ['/merchandise-account','/merchant-login','/#/order-tracking']) {
        await page.goto(origin+legacy);
@@ -280,8 +281,14 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
        await review.getByText(/This account can view test orders/).waitFor();
       }
      } else {
-      await review.getByRole('option',{name:/Synthetic office chair/}).waitFor({state:'attached'});
-      await review.getByRole('button',{name:'Place test order'}).waitFor();
+      await review.getByRole('option',{name:/Locally made school armchair.*35.00/}).waitFor({state:'attached'});
+      await page.getByRole('button',{name:'Open test checkout',exact:true}).click();
+      await review.getByLabel('Product').selectOption({label:'Locally made school armchair · US$35.00'});
+      await review.getByRole('button',{name:'Place test order',exact:true}).click();
+      await review.getByText('Locally made school armchair × 1 · USD 37.50',{exact:true}).waitFor();
+      await review.getByLabel('Test receipt reference').fill('STG-NAV-ARMCHAIR');
+      await review.getByRole('button',{name:'Submit test receipt',exact:true}).click();
+      await review.getByText('Submitted test reference STG-NAV-ARMCHAIR',{exact:true}).waitFor();
      }
      record(role+': Merchandise test order links and role controls');
     }
