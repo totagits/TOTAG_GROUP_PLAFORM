@@ -1,6 +1,7 @@
-import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
+import { verifySoxaraSignature } from "../server/soxaraPayments";
 
 const identifier = z.string().regex(/^[A-Za-z0-9_-]{1,200}$/);
 const linkSchema = z.object({id:identifier,link_code:identifier,amount:z.number().int(),currency:z.string()});
@@ -19,17 +20,7 @@ export function matchSoxaraTestPayment(checkout:Checkout,input:unknown) {
 }
 
 export function readSoxaraTestNotification(raw:Buffer,signature:string,secret:string,nowSeconds:number) {
-  const parts=signature.split(",");
-  const times=parts.filter(part=>part.startsWith("t="));
-  const signatures=parts.filter(part=>part.startsWith("v1="));
-  const timestamp=times[0]?.slice(2) ?? "";
-  if (!secret || times.length!==1 || !/^\d{1,12}$/.test(timestamp) || Math.abs(nowSeconds-Number(timestamp))>300)
-    throw new Error("Invalid notification timestamp.");
-  const expected=createHmac("sha256",secret).update(timestamp+".").update(raw).digest();
-  if (!signatures.some(part=>{
-    const hex=part.slice(3);
-    return /^[0-9a-f]{64}$/i.test(hex) && timingSafeEqual(expected,Buffer.from(hex,"hex"));
-  })) throw new Error("Invalid notification signature.");
+  verifySoxaraSignature(raw, signature, secret, nowSeconds);
   const event=z.object({
     type:z.enum(["payment.completed","payment.failed"]),
     data:z.object({payment:paymentSchema}),

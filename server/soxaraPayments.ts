@@ -1,0 +1,118 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+
+export const settlementSubsidiaries = [
+  "cargo", "farm", "petroleum", "construction", "merchandise",
+  "it-services", "catering", "stationery", "solar",
+] as const;
+
+type Subsidiary = (typeof settlementSubsidiaries)[number];
+const providerId = z.string().regex(/^[A-Za-z0-9_-]{1,200}$/);
+const currency = z.enum(["USD", "LRD"]);
+const amount = z.number().int().positive().safe();
+const walletSchema = z.record(z.enum(settlementSubsidiaries), providerId);
+const linkSchema = z.object({
+  id: providerId,
+  link_code: z.string().regex(/^PL-[A-Za-z0-9_-]+$/),
+  amount,
+  currency,
+  sub_merchant_id: providerId,
+});
+const paymentSchema = z.object({
+  id: providerId,
+  payment_link_id: providerId,
+  amount,
+  currency,
+  environment: z.literal("live"),
+  status: z.enum(["completed", "failed"]),
+});
+const eventSchema = z.object({
+  type: z.enum(["payment.completed", "payment.failed"]),
+  data: z.object({ payment: paymentSchema, link: linkSchema.pick({ id: true, sub_merchant_id: true }) }),
+});
+
+export function liveSoxaraConfig(env = process.env) {
+  const key = env.SOXARA_LIVE_API_KEY ?? "";
+  const secret = env.SOXARA_LIVE_WEBHOOK_SECRET;
+  if (env.APP_ENV === "codex-staging" || env.SOXARA_LIVE_ENABLED !== "true" ||
+      !/^sxm_live_[A-Za-z0-9_-]+$/.test(key) || !secret) return null;
+  try {
+    const wallets = walletSchema.parse(JSON.parse(env.SOXARA_LIVE_SUB_MERCHANT_IDS ?? "{}"));
+    const ids = settlementSubsidiaries.map(subsidiary => wallets[subsidiary]);
+    if (ids.some(id => !id) || new Set(ids).size !== settlementSubsidiaries.length) return null;
+    return { key, secret, wallets };
+  } catch {
+    return null;
+  }
+}
+
+type Config = NonNullable<ReturnType<typeof liveSoxaraConfig>>;
+
+export async function createLiveSoxaraLink(config: Config, checkout: {
+  subsidiary: Subsidiary;
+  orderId: string;
+  title: string;
+  amount: number;
+  currency: z.infer<typeof currency>;
+  redirectPath: string;
+}, request: typeof fetch = fetch) {
+  const walletId = providerId.parse(config.wallets[checkout.subsidiary]);
+  const orderId = providerId.parse(checkout.orderId);
+  const redirect = new URL(checkout.redirectPath, "https://totaggroup.com");
+  if (redirect.origin !== "https://totaggroup.com" || redirect.username || redirect.password)
+    throw new Error("Invalid SoXara return URL");
+
+  const response = await request("https://api.soxara.com/v1/api/payment-links", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + config.key,
+      "Content-Type": "application/json",
+      "X-Idempotency-Key": "totag:" + checkout.subsidiary + ":" + orderId,
+    },
+    body: JSON.stringify({
+      title: checkout.title,
+      amount: amount.parse(checkout.amount),
+      currency: currency.parse(checkout.currency),
+      sub_merchant_id: walletId,
+      settlement: "direct",
+      redirect_url: redirect.href,
+      metadata: { subsidiary: checkout.subsidiary, order_id: orderId },
+    }),
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error("SoXara link request failed");
+  const { data: link } = z.object({ success: z.literal(true), data: linkSchema }).parse(await response.json());
+  if (link.sub_merchant_id !== walletId || link.amount !== checkout.amount || link.currency !== checkout.currency)
+    throw new Error("SoXara link did not match the order and settlement wallet");
+  return { id: link.id, code: link.link_code };
+}
+
+export function soxaraCheckoutUrl(code: string) {
+  return "https://checkout.soxara.com/" + linkSchema.shape.link_code.parse(code);
+}
+
+export function verifySoxaraSignature(raw: Buffer, signature: string, secret: string, nowSeconds: number) {
+  const parts = signature.split(",").map(part => part.trim());
+  const timestamps = parts.filter(part => part.startsWith("t="));
+  const timestamp = timestamps[0]?.slice(2) ?? "";
+  if (!secret || timestamps.length !== 1 || !/^\d{1,12}$/.test(timestamp) ||
+      Math.abs(nowSeconds - Number(timestamp)) > 300)
+    throw new Error("Invalid SoXara notification timestamp");
+
+  const expected = createHmac("sha256", secret).update(timestamp + ".").update(raw).digest();
+  const verified = parts.filter(part => part.startsWith("v1=")).some(part => {
+    const hex = part.slice(3);
+    return /^[0-9a-f]{64}$/i.test(hex) && timingSafeEqual(expected, Buffer.from(hex, "hex"));
+  });
+  if (!verified) throw new Error("Invalid SoXara notification signature");
+}
+
+export function readLiveSoxaraNotification(raw: Buffer, signature: string, secret: string, nowSeconds: number) {
+  verifySoxaraSignature(raw, signature, secret, nowSeconds);
+  const event = eventSchema.parse(JSON.parse(raw.toString("utf8")));
+  const { payment, link } = event.data;
+  if (event.type !== "payment." + payment.status || link.id !== payment.payment_link_id)
+    throw new Error("SoXara notification did not match its payment link");
+  return { payment, walletId: link.sub_merchant_id };
+}

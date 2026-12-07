@@ -12,6 +12,8 @@ import kitchenInventoryRoutes from "./kitchenInventoryRoutes";
 import kitchenStaffRoutes from "./kitchenStaffRoutes";
 import { createSoxaraTestLink, readSoxaraTestNotification } from "../scripts/soxara-kitchen-sandbox";
 
+import { createLiveSoxaraLink, liveSoxaraConfig, readLiveSoxaraNotification, soxaraCheckoutUrl } from "./soxaraPayments";
+
 const router = Router();
 const DRIVER_ROLE = "delivery_driver";
 const STAFF_ROLES = ["account_manager","operations_supervisor","head_chef","logistics_coordinator","food_safety_supervisor","inventory_manager","team_lead"];
@@ -89,6 +91,14 @@ async function initDb() {
       confirmed_by INTEGER,
       UNIQUE (method, confirmed_reference)
     )`);
+  await pool.query(`ALTER TABLE kitchen_orders
+    ADD COLUMN IF NOT EXISTS soxara_wallet_id TEXT,
+    ADD COLUMN IF NOT EXISTS soxara_link_code TEXT,
+    ADD COLUMN IF NOT EXISTS soxara_started_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS soxara_failed_payment_id TEXT`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS kitchen_soxara_payment_id_idx
+    ON kitchen_orders(provider_transaction_id)
+    WHERE payment_method='soxara_live' AND provider_transaction_id IS NOT NULL`);
   await pool.query("CREATE INDEX IF NOT EXISTS kitchen_orders_status_idx ON kitchen_orders(status, created_at DESC)");
   await pool.query("CREATE INDEX IF NOT EXISTS kitchen_events_order_idx ON kitchen_order_events(order_id, created_at)");
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS kitchen_orders_payment_reference_idx ON kitchen_orders(payment_reference) WHERE payment_reference IS NOT NULL");
@@ -113,7 +123,9 @@ function scrubOrder(order:any, events:any[]) {
     deliveryFeeCents:order.delivery_fee_cents,totalCents:order.total_cents,
     fulfillment:order.fulfillment,status:order.status,paymentStatus:order.payment_status,
     paymentMethod:order.payment_method,paymentCurrency:order.payment_currency,paymentAmountMinor:order.payment_amount_minor,cblRateDate:order.cbl_rate_date,cblRateSource:order.cbl_rate_source,cblRateSide:order.cbl_rate_side,exchangeRate:order.exchange_rate_lrd_per_usd?Number(order.exchange_rate_lrd_per_usd):null,driverName:order.driver_name,
-    driverPhone:order.driver_phone,events:events.map(e=>({status:e.status,note:e.note,at:e.created_at})),
+    driverPhone:order.driver_phone,
+    soxaraPaymentId:order.payment_method==="soxara_live" ? order.provider_transaction_id ?? order.soxara_failed_payment_id : null,
+    events:events.map(e=>({status:e.status,note:e.note,at:e.created_at})),
     createdAt:order.created_at,updatedAt:order.updated_at };
 }
 async function loadOrder(id:string) {
@@ -183,7 +195,7 @@ async function reconcileMtn(order:any) {
 }
 router.get("/catalog",(_req,res)=>{
   res.json({success:true,products:KITCHEN_CATALOG,sides:KITCHEN_SIDES,
-    payments:{soxaraSandbox:!!soxaraSandboxConfig(),card:!!stripe,mtn:mtnConfigured(),orange:false,manualMtn:!!manualMerchant("mtn_manual"),manualOrange:!!manualMerchant("orange_manual")},
+    payments:{soxaraLive:!!liveSoxaraConfig(),soxaraSandbox:!!soxaraSandboxConfig(),card:!!stripe,mtn:mtnConfigured(),orange:false,manualMtn:!!manualMerchant("mtn_manual"),manualOrange:!!manualMerchant("orange_manual")},
     note:"Juice prices are fixed to the published menu. Delivery fees require staff quotation where applicable. No live payment is claimed without provider verification."});
 });
 router.get("/fx",asyncRoute(async(_req,res)=>{
@@ -298,6 +310,50 @@ router.post("/orders/:id/pay",asyncRoute(async(req,res)=>{
   await ensureDb();
   const order=await loadOrder(req.params.id);
   if(!order || !tokenMatches(order,String(req.body?.token||""))) return problem(res,404,"Order not found");
+  if (req.body?.method === "soxara_live") {
+    const config = liveSoxaraConfig();
+    if (!config) return problem(res,503,"SoXara live checkout is unavailable");
+    const wallet = config.wallets.catering;
+    const amount = order.total_cents;
+    if (!Number.isSafeInteger(amount) || amount <= 0 || order.currency !== "USD")
+      return problem(res,409,"The order must have a final USD total");
+
+    const claim = await pool.query(`
+      UPDATE kitchen_orders SET payment_method='soxara_live',
+        payment_status=CASE WHEN payment_status='failed' THEN 'failed' ELSE 'pending' END,
+        payment_amount_minor=$2, payment_currency='USD', soxara_wallet_id=$3,
+        soxara_started_at=COALESCE(soxara_started_at,NOW()), updated_at=NOW()
+      WHERE id=$1 AND total_cents=$2 AND currency='USD' AND status='awaiting_payment'
+        AND ((payment_status='unpaid' AND payment_reference IS NULL)
+          OR (payment_status IN ('pending','failed') AND payment_method='soxara_live'
+              AND soxara_wallet_id=$3))
+      RETURNING payment_status, soxara_link_code,
+        soxara_started_at > NOW() - INTERVAL '23 hours' AS can_retry_link_creation
+    `, [order.id,amount,wallet]);
+    const claimed = claim.rows[0];
+    if (!claimed) return problem(res,409,"The order payment has changed. Refresh order tracking");
+    if (claimed.soxara_link_code) return res.json({success:true,paymentStatus:claimed.payment_status,
+      checkoutUrl:soxaraCheckoutUrl(claimed.soxara_link_code)});
+    if (!claimed.can_retry_link_creation)
+      return problem(res,409,"Contact TOTAG to reconcile the existing checkout before trying again");
+
+    try {
+      const link = await createLiveSoxaraLink(config,{
+        subsidiary:"catering", orderId:order.id, title:"TOTAG Kitchen order " + order.id,
+        amount, currency:"USD", redirectPath:"/catering/kitchen/track?soxara_return=1",
+      });
+      const saved = await pool.query(`
+        UPDATE kitchen_orders SET payment_reference=$2, soxara_link_code=$3, updated_at=NOW()
+        WHERE id=$1 AND payment_method='soxara_live' AND payment_status IN ('pending','failed')
+          AND soxara_wallet_id=$4 AND (payment_reference IS NULL OR payment_reference=$2)
+        RETURNING payment_status
+      `, [order.id,link.id,link.code,wallet]);
+      if (!saved.rowCount) return problem(res,409,"The order payment has changed. Refresh order tracking");
+      return res.json({success:true,paymentStatus:saved.rows[0].payment_status,checkoutUrl:soxaraCheckoutUrl(link.code)});
+    } catch {
+      return problem(res,502,"SoXara checkout is temporarily unavailable. Reopen this order to retry");
+    }
+  }
   if (req.body?.method === "soxara_sandbox") {
     const config = soxaraSandboxConfig();
     if (!config) return problem(res,503,"SoXara sandbox checkout is disabled");
@@ -695,4 +751,58 @@ export const kitchenSoxaraTestWebhook = asyncRoute(async (req, res) => {
       || order.payment_amount_minor !== payment.amount || order.payment_currency !== payment.currency)
     return res.sendStatus(409);
   return res.json({received:true});
+});
+
+
+export const liveSoxaraWebhook = asyncRoute(async (req, res) => {
+  const config = liveSoxaraConfig();
+  if (!config) return res.sendStatus(404);
+  if (!Buffer.isBuffer(req.body)) return res.sendStatus(415);
+  let notification;
+  try {
+    notification = readLiveSoxaraNotification(req.body, req.get("Soxara-Signature") ?? "",
+      config.secret, Math.floor(Date.now() / 1000));
+  } catch {
+    return res.sendStatus(400);
+  }
+
+  const { payment, walletId } = notification;
+  await ensureDb();
+  const values = [payment.payment_link_id,payment.id,payment.amount,payment.currency,walletId];
+  if (payment.status === "failed") {
+    await pool.query(`
+      UPDATE kitchen_orders SET payment_status='failed',soxara_failed_payment_id=$2,updated_at=NOW()
+      WHERE payment_method='soxara_live' AND payment_reference=$1
+        AND payment_amount_minor=$3 AND total_cents=$3 AND payment_currency=$4 AND currency=$4
+        AND soxara_wallet_id=$5 AND status='awaiting_payment'
+        AND payment_status IN ('pending','failed') AND soxara_failed_payment_id IS DISTINCT FROM $2
+    `, values);
+  } else {
+    await pool.query(`
+      WITH paid AS (
+        UPDATE kitchen_orders SET status='paid',payment_status='paid',
+          provider_transaction_id=$2,updated_at=NOW()
+        WHERE payment_method='soxara_live' AND payment_reference=$1
+          AND payment_amount_minor=$3 AND total_cents=$3 AND payment_currency=$4 AND currency=$4
+          AND soxara_wallet_id=$5 AND status='awaiting_payment' AND payment_status IN ('pending','failed')
+        RETURNING id
+      )
+      INSERT INTO kitchen_order_events(order_id,status,note)
+        SELECT id,'paid','SoXara payment confirmed for the Catering settlement wallet.' FROM paid
+    `, values);
+  }
+  const matched = await pool.query(`
+    SELECT payment_status, provider_transaction_id, soxara_failed_payment_id, payment_amount_minor,
+      payment_currency, soxara_wallet_id
+    FROM kitchen_orders WHERE payment_method='soxara_live' AND payment_reference=$1
+  `, [payment.payment_link_id]);
+  const order = matched.rows[0];
+  // Other SoXara dashboard links can deliver events to the same endpoint.
+  if (!order) return res.sendStatus(204);
+  if (order.payment_amount_minor !== payment.amount || order.payment_currency !== payment.currency ||
+      order.soxara_wallet_id !== walletId) return res.sendStatus(409);
+  if (payment.status === "completed" &&
+      (order.payment_status !== "paid" || order.provider_transaction_id !== payment.id))
+    return res.sendStatus(409);
+  return res.sendStatus(204);
 });

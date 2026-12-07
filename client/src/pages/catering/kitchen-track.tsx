@@ -11,7 +11,7 @@ type Order = {id:string;status:string;paymentStatus:string;paymentMethod?:string
   items:{name:string;variant:string;quantity:number;unitPriceCents:number|null;sides:string[]}[];
   subtotalCents:number|null;deliveryFeeCents:number|null;totalCents:number|null;
   driverName:string|null;driverPhone:string|null;createdAt:string;
-  paymentCurrency?:string|null;paymentAmountMinor?:number|null;cblRateDate?:string|null;cblRateSource?:string|null;exchangeRate?:number|null;
+  soxaraPaymentId?:string|null;paymentCurrency?:string|null;paymentAmountMinor?:number|null;cblRateDate?:string|null;cblRateSource?:string|null;exchangeRate?:number|null;
   manualPayment?:{merchant_number:string;merchant_name:string;submitted:boolean}|null;
   events:{status:string;note:string|null;at:string}[]};
 const commonFlow=["awaiting_quote","awaiting_payment","paid","accepted","preparing","ready"];
@@ -52,7 +52,7 @@ export default function KitchenTracking(){
   const [error,setError]=useState("");
   const [payment,setPayment]=useState<"card"|"mtn">("mtn");
   const [mtnPhone,setMtnPhone]=useState("");
-  const [methods,setMethods]=useState({soxaraSandbox:false,card:false,mtn:false,manualMtn:false,manualOrange:false});
+  const [methods,setMethods]=useState({soxaraLive:false,soxaraSandbox:false,card:false,mtn:false,manualMtn:false,manualOrange:false});
   const [sender,setSender]=useState("");
   const [transaction,setTransaction]=useState("");
   const [receipt,setReceipt]=useState<File|null>(null);
@@ -75,7 +75,7 @@ export default function KitchenTracking(){
     try{const data=await send("/orders/"+ref.id+"/verify",{method:"POST",body:JSON.stringify({token:ref.token})});setOrder(data.order);setError("");}
     catch(e:any){setError(e.message);}finally{setLoading(false);}
   }
-  async function pay(method: "card" | "mtn" | "soxara_sandbox" = payment){
+  async function pay(method: "card" | "mtn" | "soxara_sandbox" | "soxara_live" = payment){
     if(!ref)return;setLoading(true);setError("");
     try{
       if(method==="mtn" && (!cbl || !order || order.totalCents===null))
@@ -87,7 +87,11 @@ export default function KitchenTracking(){
         token:ref.token,method,phone:mtnPhone,expectedLrdAmountMinor:amount,
         cblDate:method==="mtn"?cbl?.date:undefined,cblSellingRate:method==="mtn"?cbl?.selling:undefined
       })});
-      if(data.checkoutUrl){window.location.assign(data.checkoutUrl);return;}
+      if(data.checkoutUrl){
+        if(method==="soxara_live") sessionStorage.setItem("totag_kitchen_order", JSON.stringify(ref));
+        window.location.assign(data.checkoutUrl);
+        return;
+      }
       await verify();
       setError(data.message||"Payment initiated. Confirm the prompt on your phone, then verify payment.");
     }catch(e:any){setError(e.message);}finally{setLoading(false);}
@@ -217,6 +221,7 @@ export default function KitchenTracking(){
         {order.status==="awaiting_payment"&&<section className="bg-white rounded-2xl border p-6 space-y-3">
           <h3 className="font-black text-xl"><WalletCards className="inline"/> Secure checkout — final quotation approved</h3>
           <p className="text-sm text-gray-700">Review the confirmed total above and choose an activated payment provider. Kitchen starts your order after TOTAG confirms the payment.</p>
+          {order.soxaraPaymentId && <p className="text-sm">SoXara payment reference <span className="font-mono">{order.soxaraPaymentId}</span></p>}
           {order.manualPayment ? (
             <div className="space-y-3">
               {order.manualPayment.submitted ? (
@@ -232,24 +237,34 @@ export default function KitchenTracking(){
                 </form>
               )}
             </div>
-          ) : order.paymentStatus==="failed" && order.paymentMethod==="soxara_sandbox" ?
+          ) : order.paymentMethod==="soxara_live" ?
+            <p role="status">{order.paymentStatus==="failed"
+              ? "SoXara reported an unsuccessful payment. Reopen checkout to retry."
+              : "Awaiting payment confirmation from SoXara."}</p> :
+            order.paymentStatus==="failed" && order.paymentMethod==="soxara_sandbox" ?
             <><p role="status">SoXara reported that the test payment failed. You can reopen the test checkout or refresh to check for a later confirmation.</p>
               <button disabled={loading} onClick={verify} className="rounded-lg bg-green-700 text-white px-4 py-2">Refresh payment status</button></> :
             order.paymentStatus==="pending"? <><p>{order.paymentMethod==="soxara_sandbox" ? "Waiting for SoXara to confirm this test payment." : "Payment request sent; do not start a duplicate payment."}</p>
             <button disabled={loading} onClick={verify} className="rounded-lg bg-green-700 text-white px-4 py-2">{order.paymentMethod==="mtn" ? "Verify payment with provider" : "Refresh payment status"}</button></>:
-            <><div className="space-y-2"><label className="flex gap-2 items-center"><input type="radio" checked={payment==="mtn"} disabled={!methods.mtn} onChange={()=>setPayment("mtn")}/> MTN Mobile Money (LRD) {!methods.mtn&&"(not activated)"}</label>
+            methods.soxaraLive ? null : <><div className="space-y-2"><label className="flex gap-2 items-center"><input type="radio" checked={payment==="mtn"} disabled={!methods.mtn} onChange={()=>setPayment("mtn")}/> MTN Mobile Money (LRD) {!methods.mtn&&"(not activated)"}</label>
               <label className="flex gap-2 items-center"><input type="radio" checked={payment==="card"} disabled={!methods.card} onChange={()=>setPayment("card")}/> Credit/debit card (USD) {!methods.card&&"(not activated)"}</label></div>
               {payment==="mtn"&&<><input className="border rounded-xl p-3 w-full" placeholder="MTN MoMo number: 231XXXXXXXXX" value={mtnPhone} onChange={e=>setMtnPhone(e.target.value)}/>
                 {cbl&&order.totalCents!==null?<p className="bg-amber-50 border border-amber-200 p-3 rounded-lg text-sm font-semibold">MTN will request LRD {(Math.round(order.totalCents*Math.round(cbl.selling*10000)/10000)/100).toFixed(2)} at the official CBL selling rate L$ {cbl.selling.toFixed(4)} / US$1, published {cbl.date}. Approve only if the phone prompt shows this exact amount.</p>
                 :<p className="bg-amber-50 border border-amber-200 p-3 rounded-lg text-sm text-amber-800">{fxWarning} <button className="underline" type="button" onClick={loadCbl}>Retry CBL verification</button></p>}</>}
               <button disabled={loading||!(payment==="mtn"?methods.mtn&&!!cbl:methods.card)} onClick={()=>void pay()} className="rounded-xl bg-orange-600 text-white font-bold px-5 py-3 disabled:opacity-40">Pay {payment==="mtn"&&cbl&&order.totalCents!==null?"L$ "+(Math.round(order.totalCents*Math.round(cbl.selling*10000)/10000)/100).toFixed(2):"US"+price(order.totalCents)} securely</button>
               {!methods.soxaraSandbox&&!methods.card&&!methods.mtn&&!methods.manualMtn&&!methods.manualOrange&&<p className="text-sm text-red-700">Digital payments are not yet configured. TOTAG will activate verified providers before accepting payment.</p>}</>}
+          {methods.soxaraLive && (order.paymentStatus==="unpaid" || order.paymentMethod==="soxara_live") && (
+            <button disabled={loading} onClick={()=>void pay("soxara_live")}
+              className="rounded-lg bg-green-800 text-white font-bold px-5 py-3 disabled:opacity-50">
+              {order.paymentMethod==="soxara_live" ? "Reopen SoXara checkout" : "Pay with SoXara"}
+            </button>
+          )}
           {methods.soxaraSandbox && (order.paymentStatus==="unpaid" ||
             ((order.paymentStatus==="pending" || order.paymentStatus==="failed") && order.paymentMethod==="soxara_sandbox")) && (
             <button disabled={loading} onClick={()=>void pay("soxara_sandbox")}
               className="rounded-lg border border-green-800 px-4 py-2">Open SoXara test checkout (no real money)</button>
           )}
-          {order.paymentStatus==="unpaid" && (methods.manualMtn || methods.manualOrange) && (
+          {order.paymentStatus==="unpaid" && !methods.soxaraLive && (methods.manualMtn || methods.manualOrange) && (
             <div className="flex flex-wrap gap-2 border-t pt-3">
               {methods.manualMtn && <button disabled={loading} onClick={()=>void manualPayment("mtn_manual")} className="rounded-lg border border-green-800 px-4 py-2">Transfer with MTN MoMo (USD)</button>}
               {methods.manualOrange && <button disabled={loading} onClick={()=>void manualPayment("orange_manual")} className="rounded-lg border border-green-800 px-4 py-2">Transfer with Orange Money (USD)</button>}

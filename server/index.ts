@@ -1,7 +1,7 @@
 try {
   await import("dotenv/config");
 } catch (e) {}
-import { kitchenStripeWebhook, kitchenSoxaraTestWebhook } from "./kitchenRoutes";
+import { kitchenStripeWebhook, kitchenSoxaraTestWebhook, liveSoxaraWebhook } from "./kitchenRoutes";
 import express, { type Request, Response, NextFunction } from "express";
 
 
@@ -124,6 +124,9 @@ app.use((req, res, next) => {
 app.post("/api/kitchen/payments/stripe/webhook", express.raw({type:"application/json"}), kitchenStripeWebhook);
 app.post("/api/kitchen/payments/soxara/test-webhook",
   express.raw({type:"application/json",limit:"64kb"}), kitchenSoxaraTestWebhook);
+
+app.post("/api/payments/soxara/webhook",
+  express.raw({type:"application/json",limit:"64kb"}), liveSoxaraWebhook);
 
 // Apply JSON middleware AFTER webhook route
 app.use(express.json({ limit: '10mb' }));
