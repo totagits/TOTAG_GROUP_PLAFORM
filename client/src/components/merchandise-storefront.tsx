@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowRight, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { quoteRequest, quotesPath } from "./merchandise-quotes";
 import type { CatalogProduct } from "./merchandise-review";
 
 const ordersPath = "/general-merchandise?review=orders";
@@ -19,26 +20,12 @@ const offers = [
 ];
 const categories = ["All offers", ...new Set(offers.map(offer=>offer.category))];
 
-async function submitQuote(name: string, brief: string) {
-  const session = await fetch("/api/staging/session");
-  if (!session.ok) throw new Error("Sign in to the review workspace and try again.");
-  const {token} = await session.json();
-  const headers = {"Content-Type":"application/json", "X-Codex-Access-Token":token};
-  const created = await fetch("/api/staging/tasks", {
-    method:"POST", headers, body:JSON.stringify({area:"general",title:`Merchandise quote · ${name} · ${brief}`}),
-  });
-  if (!created.ok) throw new Error("Use the test buyer account to request a quotation.");
-  const {id} = await created.json();
-  const submitted = await fetch(`/api/staging/tasks/${id}/submit`, {method:"POST",headers,body:"{}"});
-  if (!submitted.ok) throw new Error("Your request was saved as a draft. Submit it from the review workspace.");
-  return id as string;
-}
-
 export default function MerchandiseStorefront({products}: {products: CatalogProduct[]}) {
   const [category,setCategory] = useState("All offers");
   const [search,setSearch] = useState("");
   const [selected,setSelected] = useState<number | null>(null);
   const [requesting,setRequesting] = useState(false);
+  const attempt = useRef<{id:string;offer:string;brief:string}>();
   const [brief,setBrief] = useState("");
   const session = useQuery({
     queryKey:["/api/staging/session","merchandise-storefront"],
@@ -49,7 +36,7 @@ export default function MerchandiseStorefront({products}: {products: CatalogProd
     },
     retry:false,
   });
-  const quote = useMutation({mutationFn:({name,details}: {name:string;details:string})=>submitQuote(name,details)});
+  const quote = useMutation({mutationFn:(body:{id:string;offer:string;brief:string})=>quoteRequest<{id:string}>("",body)});
   const offer = selected === null ? undefined : offers[selected];
   const chair = products.find(product=>product.sku==="STG-MERCH-SCHOOL-ARMCHAIR");
   const price = chair ? `US$${Number(chair.price).toFixed(2)}` : "Price unavailable";
@@ -59,6 +46,7 @@ export default function MerchandiseStorefront({products}: {products: CatalogProd
     `${item.name} ${item.category} ${item.summary}`.toLowerCase().includes(search.trim().toLowerCase()));
   const open = (index:number)=>{
     quote.reset();
+    attempt.current=undefined;
     setBrief("");
     setRequesting(false);
     setSelected(index);
@@ -66,7 +54,12 @@ export default function MerchandiseStorefront({products}: {products: CatalogProd
 
   function sendQuote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (offer && brief.trim().length >= 5) quote.mutate({name:offer.name,details:brief.trim()});
+    const details=brief.trim();
+    if (!offer || details.length<5) return;
+    if (attempt.current?.offer!==offer.name || attempt.current.brief!==details) {
+      attempt.current={id:crypto.randomUUID(),offer:offer.name,brief:details};
+    }
+    quote.mutate(attempt.current);
   }
 
   return <main id="product-catalog" className="mx-auto max-w-7xl scroll-mt-40 px-4 py-12 sm:px-8">
@@ -75,7 +68,10 @@ export default function MerchandiseStorefront({products}: {products: CatalogProd
         <h2 className="text-3xl font-semibold tracking-tight text-slate-900">Merchandise storefront</h2>
         <p className="mt-2 text-slate-600">School essentials, education technology, and solar equipment.</p>
       </div>
-      <Button variant="outline" asChild><a href={ordersPath}>Open test orders <ArrowRight className="ml-2 h-4 w-4" /></a></Button>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" asChild><a href={quotesPath}>Quote requests</a></Button>
+        <Button variant="outline" asChild><a href={ordersPath}>Open test orders <ArrowRight className="ml-2 h-4 w-4" /></a></Button>
+      </div>
     </div>
     <div className="my-7 flex flex-wrap items-center gap-3">
       <div className="relative min-w-52 flex-1">
@@ -114,12 +110,12 @@ export default function MerchandiseStorefront({products}: {products: CatalogProd
           <strong className="text-emerald-800">{price}</strong>
           <Button asChild><a href={ordersPath}>{canBuy ? "Open test checkout" : "Open order workspace"}</a></Button>
         </div> : quote.isSuccess ? <p role="status" className="rounded-md bg-emerald-50 p-3 text-emerald-900">
-          Test quote request submitted. <a href="/staging" className="underline">View it in the review workspace</a>.
+          Test quote request submitted. <a href={quotesPath + "&request=" + quote.data.id} className="underline">Open My Quote Requests</a>.
         </p> : requesting ? <form onSubmit={sendQuote} className="grid gap-3">
           <label className="grid gap-2 text-sm font-medium">Project requirements
-            <Textarea placeholder={offer.quotePrompt} required minLength={5} maxLength={65} value={brief} onChange={event=>setBrief(event.target.value)} />
+            <Textarea placeholder={offer.quotePrompt} required minLength={5} maxLength={2000} value={brief} onChange={event=>setBrief(event.target.value)} />
           </label>
-          <p className="text-xs text-slate-600">Use sample details only. {brief.length}/65 characters.</p>
+          <p className="text-xs text-slate-600">Use sample details only. {brief.length}/2000 characters.</p>
           {quote.error && <p role="alert" className="text-sm text-red-700">{quote.error.message}</p>}
           <Button type="submit" disabled={quote.isPending}>Submit test quote request</Button>
         </form> : <div className="flex flex-wrap items-center justify-between gap-3">

@@ -42,6 +42,7 @@ import { merchandiseDeliveryFees } from "@shared/merchandiseCheckout";
 import TGMLogo from "@assets/Logo for TGM2_1753622327252.png";
 import { useQuery } from "@tanstack/react-query";
 import { isCodexReview } from "@/components/staging-notice";
+import MerchandiseQuotes from "@/components/merchandise-quotes";
 import MerchandiseReview from "@/components/merchandise-review";
 import MerchandiseStorefront from "@/components/merchandise-storefront";
 
@@ -343,7 +344,11 @@ export default function GeneralMerchandisePage() {
   ];
 
   if (catalogPreview) {
-    if (new URLSearchParams(window.location.search).get("review") === "orders") {
+    const review = new URLSearchParams(window.location.search).get("review");
+    if (review === "quotes") {
+      return <div className="min-h-screen bg-slate-50"><MerchandiseQuotes /></div>;
+    }
+    if (review === "orders") {
       return <div className="min-h-screen bg-slate-50"><MerchandiseReview products={products} /></div>;
     }
     return <div className="min-h-screen bg-slate-50">

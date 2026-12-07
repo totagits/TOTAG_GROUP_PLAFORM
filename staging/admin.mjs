@@ -29,8 +29,9 @@ if(process.argv[1]&&new URL(import.meta.url).pathname===process.argv[1]){
   if(process.argv[2]==='migrate'){if(!c.migrationDatabase)throw new Error('MIGRATION_DATABASE_URL required');result=await migrate(c.migrationDatabase)}
   else if(process.argv[2]==='provision')result=await provision(c,process.argv[3]);
   else if(process.argv[2]==='provision-merchandise')result=await provision(c,process.argv[3],['merchandise_warehouse','merchandise_delivery']);
+  else if(process.argv[2]==='provision-merchandise-sales')result=await provision(c,process.argv[3],['merchandise_sales']);
   else if(process.argv[2]==='accounts-status')result=await accountStatus(c);
-  else throw new Error('Expected migrate, accounts-status, provision or provision-merchandise /app/run/private-file.json');
+  else throw new Error('Expected migrate, accounts-status, provision, provision-merchandise or provision-merchandise-sales /app/run/private-file.json');
   console.log(JSON.stringify({event:'staging_admin_success',...result}));
  }catch(e){console.error(JSON.stringify({event:'staging_admin_failed',reason:/^(Invalid staging configuration:|MIGRATION_DATABASE_URL required|Expected |Private output)/.test(e.message)?e.message:'Migration or provisioning failed; no credentials logged',sqlstate:/^[A-Z0-9]{5}$/.test(e.code||'')?e.code:undefined}));process.exit(1)}
 }

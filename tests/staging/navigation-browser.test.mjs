@@ -36,7 +36,7 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
   await root.query('REVOKE ALL ON DATABASE totag_codex_staging FROM PUBLIC; GRANT CONNECT ON DATABASE totag_codex_staging TO codex_staging_app,codex_staging_migrator; GRANT CREATE ON DATABASE totag_codex_staging TO codex_staging_migrator; REVOKE CREATE ON SCHEMA public FROM PUBLIC; GRANT USAGE,CREATE ON SCHEMA public TO codex_staging_migrator');
   await migrate(dsns.codex_staging_migrator);
   const c={database:dsns.codex_staging_app,secret:secret(),ttl:900};
-  await provision(c,credentialsFile);const accounts=JSON.parse(await readFile(credentialsFile,'utf8')).accounts;assert.equal(accounts.length,6);
+  await provision(c,credentialsFile,[...roles,'merchandise_sales']);const accounts=JSON.parse(await readFile(credentialsFile,'utf8')).accounts;assert.equal(accounts.length,7);
   pool=poolFor(c.database);
   const identities=(await pool.query('SELECT id,username,role FROM codex_staging.accounts')).rows;
   const employee=identities.find(a=>a.role==='employee');const submitted={};
@@ -328,6 +328,70 @@ test('UI001: responsive banner, corporate/subsidiary navigation and six role wor
    }finally{await context.close()}
   }
   assert.equal(logins,6,'Navigation must not require duplicate application authentication');
+  const rfqContexts=[];
+  try {
+   async function openQuotes(role){
+    const context=await browser.newContext({ignoreHTTPSErrors:true,httpCredentials:{username:'review',password:gate},viewport:viewports[0]});
+    rfqContexts.push(context);
+    const page=await context.newPage(), account=accounts.find(a=>a.role===role);
+    await page.goto(origin+'/staging/login');
+    await page.locator('[name=username]').fill(account.username);
+    await page.locator('[name=password]').fill(account.password);
+    await Promise.all([page.waitForURL(origin+'/staging'),page.getByRole('button',{name:'Sign in',exact:true}).click()]);
+    await page.getByRole('link',{name:'Merchandise quote requests',exact:true}).click();
+    return page;
+   }
+   const sales=await openQuotes('merchandise_sales'), buyer=await openQuotes('employee');
+   await sales.getByRole('heading',{name:'Merchandise Sales Inbox'}).waitFor();
+   await buyer.getByRole('heading',{name:'My Quote Requests'}).waitFor();
+   const bench=page=>page.getByRole('button',{name:/School benches/});
+   await bench(sales).click();
+   await sales.getByRole('button',{name:'Claim request'}).click();
+   await sales.getByLabel('Reply',{exact:true}).fill('What delivery date and bench dimensions work?');
+   await sales.getByRole('button',{name:'Send reply'}).click();
+   await sales.getByText('What delivery date and bench dimensions work?',{exact:true}).waitFor();
+   await bench(buyer).click();
+   await buyer.getByText('What delivery date and bench dimensions work?',{exact:true}).waitFor();
+   await buyer.getByLabel('Reply',{exact:true}).fill('January delivery, standard classroom size.');
+   await buyer.getByRole('button',{name:'Send reply'}).click();
+   await buyer.getByText('January delivery, standard classroom size.',{exact:true}).waitFor();
+   await sales.reload();
+   await bench(sales).click();
+   await sales.getByText('January delivery, standard classroom size.',{exact:true}).waitFor();
+   await sales.getByRole('button',{name:'Draft quotation'}).click();
+   await sales.getByLabel('Description',{exact:true}).fill('School bench');
+   await sales.getByLabel('Quantity',{exact:true}).fill('20');
+   await sales.getByLabel('Unit price (USD)',{exact:true}).fill('50');
+   await sales.getByLabel('Scope',{exact:true}).fill('20 benches for one classroom');
+   await sales.getByLabel('Delivery or implementation',{exact:true}).fill('January delivery');
+   await sales.getByLabel('Payment terms',{exact:true}).fill('Due before dispatch');
+   await sales.getByLabel('Expiry date (UTC)',{exact:true}).fill(new Date(Date.now()+86400000*14).toISOString().slice(0,10));
+   await sales.getByRole('button',{name:'Issue quote'}).click();
+   await sales.getByRole('button',{name:'Draft revision'}).click();
+   await sales.getByLabel('Unit price (USD)',{exact:true}).fill('48');
+   await sales.getByRole('button',{name:'Issue quote'}).click();
+   await sales.getByText(/Quote v2/).waitFor();
+   await buyer.reload();
+   await bench(buyer).click();
+   const {rows:[rfq]}=await pool.query("SELECT id FROM codex_staging.merchandise_rfqs WHERE offer='School benches'");
+   const finance=await openQuotes('finance_reviewer');
+   const rfqUrl='/api/merchandise/review/quotes/'+rfq.id;
+   assert.equal(await finance.evaluate(async url=>(await fetch(url)).status,rfqUrl),404);
+   assert.equal(await buyer.evaluate(async url=>(await fetch(url+'/accept',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:1})
+   })).status,rfqUrl),409);
+   await buyer.getByRole('button',{name:'Accept quote v2',exact:true}).click();
+   await buyer.getByText(/Quote v2 accepted. Order handoff reference/).waitFor();
+   assert.equal(await buyer.getByRole('button',{name:'Accept quote v1',exact:true}).count(),0);
+   await finance.reload();
+   await bench(finance).click();
+   await finance.getByText(/Quote v2 accepted. Order handoff reference/).waitFor();
+   assert.equal(await finance.getByText('January delivery, standard classroom size.',{exact:true}).count(),0);
+   record('Merchandise RFQ: buyer submits, Sales claims, both reply, Sales revises and buyer accepts an order handoff');
+  } finally {
+   await Promise.all(rfqContexts.map(context=>context.close()));
+  }
+
   const evidence={source:process.env.CODEX_SOURCE_SHA,passed:checks.length,checks,roles,viewports,applicationLogins:logins,scope:'Built website on loopback HTTPS through real Nginx Basic, six generated PostgreSQL16 review accounts; no live hosts or credentials'};
   await writeFile(output+'/evidence.json',JSON.stringify(evidence,null,2)+'\n');console.log('STAGING_NAVIGATION_EVIDENCE '+JSON.stringify(evidence));
  }finally{

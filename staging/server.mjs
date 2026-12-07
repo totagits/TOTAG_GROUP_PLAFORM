@@ -6,6 +6,7 @@ import{readFile}from'node:fs/promises';
 import path from'node:path';
 import{fileURLToPath}from'node:url';
 import{ready}from'./database.mjs';
+import{merchandiseRfqs}from'./merchandise-rfqs.mjs';
 import{merchandiseOrders}from'./merchandise-orders.mjs';
 const hash=v=>createHash('sha256').update(v).digest('hex');
 const cookieName='__Host-totag-codex-session';
@@ -25,6 +26,7 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
   if(!['GET','HEAD'].includes(req.method)&&req.headers.origin!==c.origin)return res.status(403).json({error:'Exact staging Origin required'});
   next();
  });
+ app.use('/api/merchandise/review/quotes',express.json({limit:'64kb'}));
  app.use(express.json({limit:'8kb'}));app.use(express.urlencoded({extended:false,limit:'8kb'}));
  app.get('/health/live',(_req,res)=>res.json({status:'live'}));
  app.get('/health/ready',wrap(async(_req,res)=>{try{const permit=verifyIsolation?await verifyIsolation():null;await ready(pool,migrationDirectory);if(permit)res.set('X-Codex-Isolation-Generation',permit.generation);res.json({status:'ready'})}catch{res.status(503).json({status:'not_ready'})}}));
@@ -53,7 +55,7 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
   next();
  }));
  app.post('/staging/logout',wrap(async(req,res)=>{await pool.query('DELETE FROM codex_staging.sessions WHERE token_hash=$1',[req.account.token_hash]);res.clearCookie(cookieName,cookieOptions);res.redirect(303,'/staging/login')}));
- app.get('/staging',(_req,res)=>res.type('html').send(page('Synthetic review workspace','<p>This candidate supports deployment and role-workflow review. Full enterprise modules remain under rehabilitation. Payments, email and external integrations are disabled.</p><nav><a href="/">Inspect website</a><a href="/general-merchandise?review=orders">Merchandise test orders</a><form method="post" action="/staging/logout"><button>Sign out</button></form></nav><p id="identity"></p><form id="task-form"><h2>Create a review task</h2><label>Title<input id="title" required maxlength="160"></label><label>Area<select id="area"><option>general</option><option>finance</option><option>hr</option><option>catering</option></select></label><button>Create synthetic task</button></form><p id="message" role="status"></p><section id="tasks"></section><script src="/staging-assets/workspace.js" defer></script>')));
+ app.get('/staging',(_req,res)=>res.type('html').send(page('Synthetic review workspace','<p>This candidate supports deployment and role-workflow review. Full enterprise modules remain under rehabilitation. Payments, email and external integrations are disabled.</p><nav><a href="/">Inspect website</a><a href="/general-merchandise?review=orders">Merchandise test orders</a><a href="/general-merchandise?review=quotes">Merchandise quote requests</a><form method="post" action="/staging/logout"><button>Sign out</button></form></nav><p id="identity"></p><form id="task-form"><h2>Create a review task</h2><label>Title<input id="title" required maxlength="160"></label><label>Area<select id="area"><option>general</option><option>finance</option><option>hr</option><option>catering</option></select></label><button>Create synthetic task</button></form><p id="message" role="status"></p><section id="tasks"></section><script src="/staging-assets/workspace.js" defer></script>')));
  app.get('/api/staging/session',(req,res)=>res.json({token:jwt.sign({token_use:'staging_access',sid:req.account.token_hash},c.secret,{algorithm:'HS256',subject:req.account.id,issuer:c.origin+'/staging',audience:'totag-codex-staging-api',expiresIn:c.ttl}),user:{id:req.account.id,username:req.account.username,role:req.account.role}}));
  app.use('/api/staging',(req,res,next)=>{
   try{const m=/^Bearer ([A-Za-z0-9_.-]+)$/i.exec(req.headers.authorization||'');
@@ -69,7 +71,7 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
   const a=req.account;const{rows}=await pool.query('SELECT id,owner_id,area,title,status,approved_by FROM codex_staging.review_tasks WHERE $1 OR owner_id=$2 OR area=$3 ORDER BY created_at,id',[['staging_admin','auditor'].includes(a.role),a.id,areaFor[a.role]||'__none__']);res.json(rows);
  }));
  app.post('/api/staging/tasks',wrap(async(req,res)=>{
-  const a=req.account,{title,area}=req.body;if(a.role==='auditor')return res.sendStatus(403);
+  const a=req.account,{title,area}=req.body;if(['auditor','merchandise_sales'].includes(a.role))return res.sendStatus(403);
   if(typeof title!=='string'||!title.trim()||title.length>160||!['general','finance','hr','catering'].includes(area))return res.sendStatus(400);
   if(!['staging_admin','employee'].includes(a.role)&&areaFor[a.role]!==area)return res.sendStatus(403);
   const id=randomUUID(),client=await pool.connect();
@@ -95,12 +97,13 @@ export async function createApp(c,pool,{publicDirectory=path.resolve('dist/publi
   `);
   res.json({success:true,products,checkoutEnabled:false});
  }));
+ app.use('/api/merchandise/review/quotes',merchandiseRfqs(pool));
  app.use('/api/merchandise/review/orders',merchandiseOrders(pool));
  app.use('/api',(_req,res)=>res.status(503).json({error:'Legacy ERP and external integrations are disabled in this staging candidate',code:'STAGING_QUARANTINE'}));
  app.get(['/merchandise-account','/merchant-login','/order-tracking','/tgm-enterprise-login'],(_req,res)=>res.redirect(303,'/general-merchandise?review=orders'));
  app.get(['/admin-login','/farm/login','/catering/ops/login','/saas/login'],(_req,res)=>res.redirect(303,'/staging'));
  app.use(express.static(publicDirectory,{index:false,fallthrough:true,cacheControl:false,dotfiles:'deny'}));
  app.get('*',wrap(async(_req,res)=>{let html=await readFile(path.join(publicDirectory,'index.html'),'utf8');html=html.replace('<html','<html data-codex-staging="true"');html=html.replace('<head>','<head><link rel="stylesheet" href="/staging-assets/website.css"><script src="/staging-assets/browser-guard.js"></script>');html=html.replace('<body>','<body><aside class="codex-staging-notice" data-codex-fallback-notice role="note" aria-label="Codex staging notice">Codex staging: synthetic review only. <a href="/staging">Review workspace</a>. Enterprise modules and external integrations remain disabled.</aside>');res.type('html').send(html)}));
- app.use((err,_req,res,_next)=>{const status=err.status===400?400:503;console.error(JSON.stringify({event:'staging_request_failed',status}));res.status(status).json({error:status===400?'Invalid request':'Staging service unavailable'})});
+ app.use((err,_req,res,_next)=>{const status=[400,413].includes(err.status)?err.status:503;console.error(JSON.stringify({event:'staging_request_failed',status}));res.status(status).json({error:status===413?'Request is too large':status===400?'Invalid request':'Staging service unavailable'})});
  return app;
 }

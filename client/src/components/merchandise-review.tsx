@@ -76,6 +76,7 @@ export default function MerchandiseReview({products}: {products:CatalogProduct[]
     <nav aria-label="Merchandise workspace navigation" className="mb-8 flex flex-wrap items-center gap-3">
       <Button variant="outline" asChild><a href="/">Back to website</a></Button>
       <Button variant="outline" asChild><a href="/general-merchandise">Storefront</a></Button>
+      <Button variant="outline" asChild><a href="/general-merchandise?review=quotes">Quote requests</a></Button>
       <Button variant="outline" asChild><a href="/staging">Review workspace</a></Button>
       <form method="post" action="/staging/logout" className="sm:ml-auto">
         <Button type="submit">Sign out</Button>
