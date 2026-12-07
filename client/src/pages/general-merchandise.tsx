@@ -1,3 +1,5 @@
+import { merchandiseAccountRequest } from "./merchandise-account";
+import { MerchandiseReceiptForm, type MerchandisePaymentInstructions } from "./merchandise-manual-payment";
 import SubsidiaryHeroCarousel from "@/components/subsidiary-hero-carousel";
 import Header from "@/components/header";
 import { useState, useEffect } from "react";
@@ -36,8 +38,7 @@ import {
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
-import PaymentProcessing from "./payment-processing";
+import { merchandiseDeliveryFees } from "@shared/merchandiseCheckout";
 import TGMLogo from "@assets/Logo for TGM2_1753622327252.png";
 import { useQuery } from "@tanstack/react-query";
 
@@ -86,10 +87,16 @@ export default function GeneralMerchandisePage() {
   // Payment and delivery state
   const [paymentMethod, setPaymentMethod] = useState("");
   const [deliveryOption, setDeliveryOption] = useState("");
+  type Confirmation = {orderNumber:string;total:string;mobile:boolean;manualPayment:MerchandisePaymentInstructions|null;checkoutToken?:string|null;submitted?:boolean};
+  const [checkoutConfirmation,setCheckoutConfirmation] = useState<Confirmation|null>(()=>{
+    try {return JSON.parse(sessionStorage.getItem("tgm_pending_receipt") || "null");}
+    catch{return null;}
+  });
+  const [showConfirmation,setShowConfirmation]=useState(Boolean(checkoutConfirmation));
+  const [accountLinkMessage,setAccountLinkMessage]=useState("");
+  const [requestingAccountLink,setRequestingAccountLink]=useState(false);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
-  const [showPaymentProcessing, setShowPaymentProcessing] = useState(false);
   const [currentCarouselIndex, setCurrentCarouselIndex] = useState(0);
-  const [orderDetails, setOrderDetails] = useState<any>(null);
 
   // Enhanced v2 features with interoperability
   const [showWholesaleForm, setShowWholesaleForm] = useState(false);
@@ -108,7 +115,7 @@ export default function GeneralMerchandisePage() {
   const products = (productsData as any)?.products || [];
 
   // Categories for filtering - dynamically generated from products
-  const categories = Array.from(new Set(products.map((product: any) => product.category).filter(Boolean)));
+  const categories = Array.from(new Set<string>(products.flatMap((product: { category?: string }) => product.category ? [product.category] : [])));
 
   // Payment methods for Liberia
   const paymentMethods = [
@@ -117,7 +124,7 @@ export default function GeneralMerchandisePage() {
       name: "MTN Mobile Money",
       description: "Pay with your MTN Mobile Money account",
       icon: Phone,
-      fees: "2% transaction fee",
+      fees: "Await payment instructions",
       color: "bg-yellow-50 border-yellow-200"
     },
     {
@@ -125,7 +132,7 @@ export default function GeneralMerchandisePage() {
       name: "Orange Money",
       description: "Pay with your Orange Money account",
       icon: Phone,
-      fees: "2.5% transaction fee",
+      fees: "Await payment instructions",
       color: "bg-orange-50 border-orange-200"
     },
     {
@@ -146,7 +153,7 @@ export default function GeneralMerchandisePage() {
       description: "Delivered by our professional drivers",
       time: "2-5 business days",
       fee: "$2.50 delivery fee",
-      feeAmount: 2.50,
+      feeAmount: merchandiseDeliveryFees.tgm_delivery / 100,
       tracking: true
     },
     {
@@ -155,7 +162,7 @@ export default function GeneralMerchandisePage() {
       description: "Pick up from our Monrovia location",
       time: "Available immediately",
       fee: "Free",
-      feeAmount: 0,
+      feeAmount: merchandiseDeliveryFees.pickup / 100,
       tracking: false
     }
   ];
@@ -225,156 +232,40 @@ export default function GeneralMerchandisePage() {
 
   const processOrder = async () => {
     setIsProcessingPayment(true);
-    
     try {
-      // Step 1: Validate customer information
-      const missingFields = [];
-      if (!customerInfo.firstName) missingFields.push("First Name");
-      if (!customerInfo.lastName) missingFields.push("Last Name");
-      if (!customerInfo.phone) missingFields.push("Phone Number");
-      if (!customerInfo.address) missingFields.push("Address");
-      if (!customerInfo.city) missingFields.push("City");
-      if (!paymentMethod) missingFields.push("Payment Method");
-      if (!deliveryOption) missingFields.push("Delivery Option");
-      
-      if (missingFields.length > 0) {
-        toast({
-          title: "⚠️ Missing Information",
-          description: `Please fill in: ${missingFields.join(", ")}`,
-          variant: "destructive",
-          duration: 5000,
-        });
-        setIsProcessingPayment(false);
-        return;
-      }
-
-      // Step 2: Prepare order data
-      const orderData = {
-        customerInfo: {
-          firstName: customerInfo.firstName,
-          lastName: customerInfo.lastName,
-          email: customerInfo.email || `${customerInfo.firstName.toLowerCase()}${customerInfo.lastName.toLowerCase()}@customer.tgm`,
-          phone: customerInfo.phone,
-          address: customerInfo.address,
-          city: customerInfo.city,
-          isWholesalePartner: customerInfo.isWholesalePartner
-        },
-        paymentMethod,
-        deliveryOption,
-        cartItems: cartItems.map(item => ({
-          id: item.id,
-          name: item.name,
-          price: customerInfo.isWholesalePartner ? item.wholeSalePrice : item.price,
-          quantity: item.quantity
-        })),
-        subtotal: getSubtotal().toFixed(2),
-        deliveryFee: getDeliveryFee().toFixed(2)
+      const response = await fetch("/api/orders", {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          customerInfo, paymentMethod, deliveryOption,
+          cartItems:cartItems.map(({id,quantity}) => ({id,quantity})),
+        }),
+        credentials:"include",
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || "Failed to place order");
+      setIsCheckoutOpen(false);
+      setIsCartOpen(false);
+      setCartItems([]);
+      const confirmation:Confirmation={
+        orderNumber:result.orderNumber,total:result.order.total,mobile:paymentMethod!=="cash",
+        manualPayment:result.manualPayment,checkoutToken:result.checkoutToken,
       };
-
-      console.log("🚀 Processing order with data:", orderData);
-      console.log("🌐 Current domain:", window.location.hostname);
-      console.log("📡 API URL will be:", import.meta.env.PROD ? 'https://totaggroup.com/api/orders' : 'http://localhost:5000/api/orders');
-
-      // Show progress toast
-      toast({
-        title: "Processing Order...",
-        description: "Connecting to TGM server and processing your order",
-        duration: 2000,
-      });
-
-      // Step 3: Make API call to place order with timeout
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 second timeout
-
-      try {
-        const response = await apiRequest("POST", "/api/orders", orderData);
-        clearTimeout(timeoutId);
-        
-        console.log("✅ API Response received");
-        const result = await response.json();
-
-        if (result.success) {
-          console.log("🎉 Order placed successfully:", result);
-          
-          // Step 4: Show payment processing page with order details
-          setIsCheckoutOpen(false);
-          setShowPaymentProcessing(true);
-          
-          // Store order details for payment processing
-          setOrderDetails({
-            orderNumber: result.orderNumber,
-            trackingNumber: result.trackingNumber,
-            orderId: result.order.id
-          });
-          
-          toast({
-            title: "✅ Order Placed Successfully",
-            description: `Order ${result.orderNumber} has been created and is being processed.`,
-            duration: 3000,
-          });
-        } else {
-          throw new Error(result.message || "Failed to place order");
-        }
-      } catch (apiError) {
-        clearTimeout(timeoutId);
-        throw apiError;
+      setAccountLinkMessage("");
+      setCheckoutConfirmation(confirmation);
+      setShowConfirmation(true);
+      if (confirmation.manualPayment || confirmation.checkoutToken) {
+        try {sessionStorage.setItem("tgm_pending_receipt",JSON.stringify(confirmation));} catch {}
       }
-      
-    } catch (error: any) {
-      console.error("❌ Order placement error:", error);
-      
-      let errorMessage = "There was an error processing your order. Please try again.";
-      let errorTitle = "Order Failed";
-      
-      // Provide specific error messages based on error type
-      if (error.message.includes('Network error') || error.message.includes('fetch')) {
-        errorTitle = "Connection Problem";
-        errorMessage = "Unable to connect to TGM servers. Please check your internet connection and try again. If the problem persists, the service may be temporarily unavailable.";
-      } else if (error.message.includes('timeout') || error.name === 'AbortError') {
-        errorTitle = "Request Timeout";
-        errorMessage = "The order is taking longer than expected to process. Please try again or contact customer service if the problem continues.";
-      } else if (error.message.includes('404') || error.message.includes('Not Found')) {
-        errorTitle = "Service Unavailable";
-        errorMessage = "TGM order processing service is currently unavailable. Please try again later or contact customer support.";
-      } else if (error.message.includes('500') || error.message.includes('Internal Server Error')) {
-        errorTitle = "Server Error";
-        errorMessage = "There's a temporary issue with our servers. Please try again in a few minutes.";
-      }
-      
+    } catch (error) {
       toast({
-        title: errorTitle,
-        description: errorMessage,
-        variant: "destructive",
-        duration: 8000,
+        title:"Could not place order",
+        description:error instanceof Error ? error.message : "Please try again.",
+        variant:"destructive",
       });
-      
+    } finally {
       setIsProcessingPayment(false);
     }
-  };
-
-  const handlePaymentComplete = () => {
-    // Clear cart and reset forms
-    setCartItems([]);
-    setIsCartOpen(false);
-    setShowPaymentProcessing(false);
-    setCustomerInfo({
-      firstName: "",
-      lastName: "",
-      email: "",
-      phone: "",
-      address: "",
-      city: "",
-      isWholesalePartner: false,
-      partnerCompany: ""
-    });
-    setPaymentMethod("");
-    setDeliveryOption("");
-  };
-
-  const handlePaymentCancel = () => {
-    setShowPaymentProcessing(false);
-    setIsCheckoutOpen(true);
-    setIsProcessingPayment(false);
   };
 
   // Handle place order
@@ -446,26 +337,43 @@ export default function GeneralMerchandisePage() {
     { id: 3, name: "Office Solutions Pro", category: "Office Supplies", rating: 4.9, orders: 234, value: 980000 }
   ];
 
-  // Show payment processing page if in payment flow
-  if (showPaymentProcessing) {
-    return (
-      <PaymentProcessing
-        orderData={{
-          customerInfo,
-          paymentMethod,
-          deliveryOption,
-          cartItems,
-          totalAmount: getTotalPrice()
-        }}
-        onComplete={handlePaymentComplete}
-        onCancel={handlePaymentCancel}
-      />
-    );
-  }
-
   return (
     <div className="min-h-screen bg-gray-50">
       <Header />
+      <a href="/merchandise-account" className="m-4 inline-block underline">Customer account</a>
+      {!showConfirmation && (checkoutConfirmation?.manualPayment || checkoutConfirmation?.checkoutToken) &&
+        <button type="button" className="m-4 underline" onClick={()=>setShowConfirmation(true)}>Resume checkout follow-up</button>}
+      <Dialog open={showConfirmation} onOpenChange={setShowConfirmation}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Order submitted</DialogTitle>
+            <DialogDescription>Order {checkoutConfirmation?.orderNumber} · US${checkoutConfirmation?.total}</DialogDescription>
+          </DialogHeader>
+          {checkoutConfirmation?.submitted ? <p role="status">Receipt received. Your order stays pending until Finance confirms funds.</p>
+            : checkoutConfirmation?.manualPayment ? <MerchandiseReceiptForm instructions={checkoutConfirmation.manualPayment} total={checkoutConfirmation.total} onSubmitted={()=>{
+              setCheckoutConfirmation({...checkoutConfirmation,submitted:true,manualPayment:null});
+              try {
+                if (checkoutConfirmation.checkoutToken) {
+                  sessionStorage.setItem("tgm_pending_receipt",JSON.stringify({...checkoutConfirmation,submitted:true,manualPayment:null}));
+                } else sessionStorage.removeItem("tgm_pending_receipt");
+              } catch {}
+            }}/>
+            : <p>{checkoutConfirmation?.mobile ? "Payment is pending. Wait for TOTAG to confirm payment instructions before sending funds." : "Payment is due on delivery or pickup."}</p>}
+          {checkoutConfirmation?.checkoutToken && <div className="grid gap-2 border-t pt-3">
+            <button type="button" className="justify-self-start underline" disabled={requestingAccountLink} onClick={async()=>{
+              setRequestingAccountLink(true);
+              setAccountLinkMessage("");
+              try {
+                await merchandiseAccountRequest("/link",{checkoutToken:checkoutConfirmation.checkoutToken});
+                setAccountLinkMessage("Check your checkout email for the link to access this order.");
+              } catch(error) {
+                setAccountLinkMessage(error instanceof Error?error.message:"Unable to request a link.");
+              } finally {setRequestingAccountLink(false);}
+            }}>Email me a link to this order</button>
+            {accountLinkMessage && <p role="status">{accountLinkMessage}</p>}
+          </div>}
+        </DialogContent>
+      </Dialog>
 
       {/* Standardized Photo Carousel Hero Section */}
       <SubsidiaryHeroCarousel
@@ -1045,7 +953,7 @@ export default function GeneralMerchandisePage() {
                   {cartItems.map((item) => (
                     <div key={item.id} className="flex justify-between">
                       <span>{item.name} x {item.quantity}</span>
-                      <span>${(customerInfo.isWholesalePartner ? item.wholeSalePrice * item.quantity : item.price * item.quantity).toFixed(2)}</span>
+                      <span>${(Number(item.price) * item.quantity).toFixed(2)}</span>
                     </div>
                   ))}
                   

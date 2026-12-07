@@ -46,6 +46,7 @@ import CateringDashboard from "@/pages/catering/ops/dashboard";
 import GeneralMerchandisePage from "@/pages/general-merchandise";
 import OrderTrackingPage from "@/pages/order-tracking";
 import MerchantDashboard from "@/pages/merchant-dashboard-new";
+import MerchandiseAccount from "@/pages/merchandise-account";
 import MerchantLogin from "@/pages/merchant-login";
 import TGMEnterpriseLogin from "@/pages/tgm-enterprise-login";
 import TGMEnterpriseDashboard from "@/pages/tgm-enterprise-dashboard";
@@ -112,6 +113,8 @@ const useHybridLocation = () => {
   const getPath = () => {
     if (typeof window === "undefined") return "/";
     const rawHash = window.location.hash;
+    if (window.location.pathname === "/merchandise-account" && rawHash.startsWith("#verify=")) return "/merchandise-account";
+    if (window.location.pathname === "/merchant-login" && rawHash.startsWith("#setup=")) return "/merchant-login";
     
     // Check if hash is an in-page anchor (e.g. #contact, #about, #services)
     if (rawHash && !rawHash.startsWith("#/")) {
@@ -217,6 +220,7 @@ function Router() {
         <Route path="/solar" component={SolarPage} />
         <Route path="/order-tracking" component={OrderTrackingPage} />
 
+        <Route path="/merchandise-account" component={MerchandiseAccount} />
         <Route path="/merchant-login" component={MerchantLogin} />
         <Route path="/merchant-dashboard-new" component={MerchantDashboard} />
         <Route path="/customer-dashboard" component={CustomerDashboard} />

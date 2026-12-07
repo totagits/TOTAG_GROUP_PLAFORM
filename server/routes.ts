@@ -1,3 +1,10 @@
+import { createMerchandiseCustomersRouter } from "./merchandiseCustomers";
+import { merchandiseCustomerSession } from "./merchandiseCustomerIdentity";
+import merchandisePayments from "./merchandisePayments";
+import { merchandiseStaffSetup } from "./merchandiseStaffSetup";
+import { merchandiseStaffLogin, merchandiseStaffLogout, requireMerchandiseStaff } from "./merchandiseStaff";
+import { z } from "zod";
+import { MerchandiseCheckoutError } from "./merchandiseCheckout";
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
@@ -1218,23 +1225,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.use("/api/merchandise/customer",createMerchandiseCustomersRouter());
+  app.use("/api/merchandise/payments",merchandisePayments);
+  app.post("/api/merchandise/staff/setup", merchandiseStaffSetup);
+  app.post("/api/merchandise/staff/login", merchandiseStaffLogin);
+  app.post("/api/merchandise/staff/logout", merchandiseStaffLogout);
+  const manageCatalog = requireMerchandiseStaff("General Manager");
+  const manageOrders = requireMerchandiseStaff("General Manager", "Sales Team");
+  const manageDeliveries = requireMerchandiseStaff("General Manager", "Delivery Staff");
+  const readMerchandise = requireMerchandiseStaff();
+
   // Order tracking and e-commerce APIs
-  app.post("/api/orders", async (req, res) => {
+  app.post("/api/orders", (req,res,next) => {
+    if (req.body && Object.hasOwn(req.body,"customerInfo")) return next();
+    return manageOrders(req,res,next);
+  }, async (req, res) => {
     try {
       const orderData = req.body;
-      console.log("Creating order with data:", orderData);
       
-      const result = await storage.createOrder(orderData);
+      const account = orderData && Object.hasOwn(orderData,"customerInfo") ? await merchandiseCustomerSession(req) : null;
+      const result = await storage.createOrder(orderData,account);
+      res.set("Cache-Control","no-store");
       
       res.json({ 
         success: true, 
         orderNumber: result.orderNumber,
         trackingNumber: result.trackingNumber,
+        manualPayment: result.manualPayment ?? null,
+        checkoutToken: result.checkoutToken ?? null,
         order: result.order,
         delivery: result.delivery
       });
     } catch (error) {
-      console.error("Error creating order:", error);
+      if (error instanceof MerchandiseCheckoutError) {
+        return res.status(400).json({ success:false, error:error.message });
+      }
+      console.error("Error creating order");
       res.status(500).json({ 
         success: false, 
         error: "Failed to create order" 
@@ -1269,12 +1295,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/deliveries/:trackingNumber/status", async (req, res) => {
+  app.patch("/api/deliveries/:trackingNumber/status", manageDeliveries, async (req, res) => {
     try {
       const { trackingNumber } = req.params;
       const { status, location } = req.body;
       
       const delivery = await storage.updateDeliveryStatus(trackingNumber, status, location);
+      if (!delivery) return res.status(409).json({success:false,message:"Delivery unavailable for this update"});
       
       res.json({ 
         success: true, 
@@ -1292,7 +1319,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Merchant dashboard API routes
   
   // Get all orders (for merchant dashboard)
-  app.get("/api/orders", async (req, res) => {
+  app.get("/api/orders", readMerchandise, async (req, res) => {
     try {
       const orders = await storage.getAllOrders();
       res.json({ success: true, orders });
@@ -1306,7 +1333,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get all deliveries (for merchant dashboard)
-  app.get("/api/deliveries", async (req, res) => {
+  app.get("/api/deliveries", readMerchandise, async (req, res) => {
     try {
       const deliveries = await storage.getAllDeliveries();
       res.json({ success: true, deliveries });
@@ -1320,7 +1347,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Create delivery (initiate delivery for order)
-  app.post("/api/deliveries", async (req, res) => {
+  app.post("/api/deliveries", manageDeliveries, async (req, res) => {
     try {
       const deliveryData = {
         orderId: req.body.orderId,
@@ -1349,7 +1376,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update delivery status
-  app.patch("/api/deliveries/:id", async (req, res) => {
+  app.patch("/api/deliveries/:id", manageDeliveries, async (req, res) => {
     try {
       const deliveryId = parseInt(req.params.id);
       const updateData = {
@@ -1454,7 +1481,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/admin/products", async (req, res) => {
+  app.post("/api/admin/products", manageCatalog, async (req, res) => {
     try {
       const productData = req.body;
       
@@ -1498,7 +1525,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/admin/products/:id", async (req, res) => {
+  app.put("/api/admin/products/:id", manageCatalog, async (req, res) => {
     try {
       const { id } = req.params;
       const productData = req.body;
@@ -1543,7 +1570,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/admin/products/:id", async (req, res) => {
+  app.delete("/api/admin/products/:id", manageCatalog, async (req, res) => {
     try {
       const { id } = req.params;
       await storage.deleteProduct(parseInt(id));
@@ -1691,11 +1718,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update product inventory (for Warehouse Staff)
-  app.patch("/api/admin/products/:id", async (req, res) => {
+  app.patch("/api/admin/products/:id", requireMerchandiseStaff("General Manager", "Warehouse Staff"), async (req, res) => {
     try {
       const { id } = req.params;
-      const updateData = req.body;
-      const product = await storage.updateProduct(parseInt(id), updateData);
+      const input=z.object({quantity:z.number().int().min(0).max(2147483647)}).strict().safeParse(req.body);
+      if (!input.success) return res.status(400).json({success:false,message:"Provide a valid stock quantity."});
+      const product = await storage.updateProduct(parseInt(id), {stockQuantity:input.data.quantity});
       res.json({ success: true, product });
     } catch (error) {
       console.error("Error updating product:", error);
@@ -1704,28 +1732,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update order status (for Sales Team and General Manager)
-  app.patch("/api/orders/:id", async (req, res) => {
+  app.patch("/api/orders/:id", manageOrders, async (req, res) => {
     try {
       const { id } = req.params;
-      const updateData = req.body;
-      const order = await storage.updateOrderStatus(parseInt(id), updateData);
+      const input=z.object({status:z.string().trim().min(1).max(32)}).strict().safeParse(req.body);
+      if (!input.success) return res.status(400).json({success:false,message:"Provide an order status only."});
+      const order = await storage.updateOrderStatus(parseInt(id), input.data);
+      if (!order) return res.status(409).json({success:false,message:"Order unavailable for this update"});
       res.json({ success: true, order });
     } catch (error) {
       console.error("Error updating order:", error);
       res.status(500).json({ success: false, message: "Failed to update order" });
-    }
-  });
-
-  // Update delivery status (for Delivery Staff and General Manager)
-  app.patch("/api/deliveries/:id", async (req, res) => {
-    try {
-      const { id } = req.params;
-      const updateData = req.body;
-      const delivery = await storage.updateDeliveryById(parseInt(id), updateData);
-      res.json({ success: true, delivery });
-    } catch (error) {
-      console.error("Error updating delivery:", error);
-      res.status(500).json({ success: false, message: "Failed to update delivery" });
     }
   });
 
