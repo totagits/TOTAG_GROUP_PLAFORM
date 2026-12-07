@@ -160,19 +160,19 @@ app.use((req, res, next) => {
 });
 
 (async () => {
-  // Import seed function
-  const { seedMerchantUsers } = await import("./merchant-seed");
-  const { seedFarmUsers } = await import("./farm-seed");
-  
-  // Seed merchant users and demo accounts in background (non-blocking)
-  (async () => {
-    try {
-      await seedMerchantUsers();
-      await seedFarmUsers();
-    } catch (err) {
-      console.warn('⚠️ Startup seeding background note:', err);
-    }
-  })();
+  // Merchandise staging uses individually provisioned accounts.
+  if (process.env.APP_ENV !== "merchandise-staging") {
+    void (async () => {
+      try {
+        const { seedMerchantUsers } = await import("./merchant-seed");
+        const { seedFarmUsers } = await import("./farm-seed");
+        await seedMerchantUsers();
+        await seedFarmUsers();
+      } catch (err) {
+        console.warn('⚠️ Startup seeding background note:', err);
+      }
+    })();
+  }
 
   const server = await registerRoutes(app);
 
