@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +20,6 @@ import {
   Building2,
   User,
   DollarSign,
-  Shield,
   ArrowLeft
 } from "lucide-react";
 import { Link } from "wouter";
@@ -32,74 +31,7 @@ export default function OrderTrackingPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Sample order data for demonstration
-  const sampleOrders = [
-    {
-      orderNumber: "TGM-2025-001",
-      customerName: "Michael Gwoah",
-      phone: "+231777666999",
-      address: "Thinkers Village, Monrovia",
-      totalAmount: "47.50",
-      paymentMethod: "MTN Mobile Money",
-      orderDate: "2025-01-26",
-      estimatedDelivery: "2025-01-28",
-      currentStatus: "in_transit",
-      items: [
-        { name: "Premium Rice (50kg)", quantity: 1, price: "45.00" }
-      ],
-      deliveryHistory: [
-        {
-          status: "order_placed",
-          title: "Order Placed",
-          description: "Your order has been received and confirmed",
-          timestamp: "2025-01-26 10:30 AM",
-          location: "TOTAG Warehouse, Monrovia",
-          completed: true
-        },
-        {
-          status: "processing",
-          title: "Order Processing",
-          description: "Items are being prepared and packaged",
-          timestamp: "2025-01-26 02:15 PM",
-          location: "TOTAG Warehouse, Monrovia", 
-          completed: true
-        },
-        {
-          status: "dispatched",
-          title: "Order Dispatched",
-          description: "Package has left our warehouse",
-          timestamp: "2025-01-26 04:45 PM",
-          location: "TOTAG Distribution Center",
-          completed: true
-        },
-        {
-          status: "in_transit",
-          title: "In Transit",
-          description: "Package is on the way to your location",
-          timestamp: "2025-01-26 08:20 PM",
-          location: "En route to Monrovia",
-          completed: false,
-          current: true
-        },
-        {
-          status: "out_for_delivery",
-          title: "Out for Delivery",
-          description: "Package is with delivery partner for final delivery",
-          timestamp: "Expected: 2025-01-28 10:00 AM",
-          location: "Monrovia Delivery Hub",
-          completed: false
-        },
-        {
-          status: "delivered",
-          title: "Delivered",
-          description: "Package has been delivered successfully",
-          timestamp: "Expected: 2025-01-28 12:00 PM",
-          location: "Thinkers Village, Monrovia",
-          completed: false
-        }
-      ]
-    }
-  ];
+  const lookupVersion = useRef(0);
 
   // Check for tracking number from payment completion
   useEffect(() => {
@@ -109,15 +41,18 @@ export default function OrderTrackingPage() {
     if (orderNumber) {
       setTrackingNumber(orderNumber);
       // Auto-search when component loads with order number
-      setTimeout(() => handleTrackOrder(orderNumber), 100);
+      void handleTrackOrder(orderNumber);
     }
   }, []);
 
   const handleTrackOrder = async (orderNum?: string) => {
-    const searchNumber = orderNum || trackingNumber;
-    
-    if (!searchNumber.trim()) {
-      setError("Please enter a tracking number");
+    const searchNumber = (orderNum ?? trackingNumber).trim();
+    const version = ++lookupVersion.current;
+    setOrderData(null);
+
+    if (!searchNumber) {
+      setIsLoading(false);
+      setError("Please enter an order number");
       return;
     }
 
@@ -125,10 +60,17 @@ export default function OrderTrackingPage() {
     setError("");
 
     try {
-      const response = await fetch(`/api/orders/${searchNumber}`);
-      const result = await response.json();
+      const response = await fetch(`/api/orders/${encodeURIComponent(searchNumber)}`);
+      if (version !== lookupVersion.current) return;
+      if (response.status === 404) {
+        setError("Order not found. Please check your order number.");
+        return;
+      }
+      if (!response.ok) throw new Error("Tracking request failed");
 
-      if (result.success) {
+      const result = await response.json();
+      if (version !== lookupVersion.current) return;
+      if (result.success && result.order) {
         // Map database order to display format
         const mappedOrder = {
           orderNumber: result.order.orderNumber,
@@ -207,36 +149,14 @@ export default function OrderTrackingPage() {
         setOrderData(mappedOrder);
         setError("");
       } else {
-        // Fallback to sample data for demo
-        const order = sampleOrders.find(o => 
-          o.orderNumber.toLowerCase() === searchNumber.toLowerCase()
-        );
-
-        if (order) {
-          setOrderData(order);
-          setError("");
-        } else {
-          setError("Order not found. Please check your tracking number and try again.");
-          setOrderData(null);
-        }
+        throw new Error("Invalid tracking response");
       }
-    } catch (err) {
-      console.error("Error fetching order:", err);
-      
-      // Fallback to sample data
-      const order = sampleOrders.find(o => 
-        o.orderNumber.toLowerCase() === searchNumber.toLowerCase()
-      );
-
-      if (order) {
-        setOrderData(order);
-        setError("");
-      } else {
-        setError("Unable to fetch order data. Please try again later.");
-        setOrderData(null);
+    } catch {
+      if (version === lookupVersion.current) {
+        setError("Order tracking is temporarily unavailable. Please try again later.");
       }
     } finally {
-      setIsLoading(false);
+      if (version === lookupVersion.current) setIsLoading(false);
     }
   };
 
@@ -291,10 +211,6 @@ export default function OrderTrackingPage() {
                 </div>
               </div>
             </div>
-            <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
-              <Shield className="h-3 w-3 mr-1" />
-              Blockchain Verified
-            </Badge>
           </div>
         </div>
       </header>
@@ -313,10 +229,10 @@ export default function OrderTrackingPage() {
             <CardContent>
               <div className="flex gap-4">
                 <div className="flex-1">
-                  <Label htmlFor="tracking">Order Number / Tracking ID</Label>
+                  <Label htmlFor="tracking">Order number</Label>
                   <Input
                     id="tracking"
-                    placeholder="Enter your order number (e.g., TGM-2025-001)"
+                    placeholder="Enter your order number"
                     value={trackingNumber}
                     onChange={(e) => setTrackingNumber(e.target.value)}
                     onKeyPress={(e) => e.key === 'Enter' && handleTrackOrder()}
@@ -345,29 +261,6 @@ export default function OrderTrackingPage() {
                   </div>
                 </div>
               )}
-            </CardContent>
-          </Card>
-
-          {/* Sample Order for Demo */}
-          <Card className="mb-6 bg-blue-50 border-blue-200">
-            <CardContent className="pt-6">
-              <div className="text-center">
-                <h3 className="font-medium text-blue-900 mb-2">Try Demo Tracking</h3>
-                <p className="text-sm text-blue-700 mb-3">
-                  Use sample order number: <span className="font-mono font-bold">TGM-2025-001</span>
-                </p>
-                <Button 
-                  variant="outline" 
-                  size="sm" 
-                  onClick={() => {
-                    setTrackingNumber("TGM-2025-001");
-                    setTimeout(() => handleTrackOrder(), 100);
-                  }}
-                  className="border-blue-300 text-blue-700 hover:bg-blue-100"
-                >
-                  Try Demo Order
-                </Button>
-              </div>
             </CardContent>
           </Card>
 
