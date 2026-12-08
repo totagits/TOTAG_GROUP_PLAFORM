@@ -18,6 +18,14 @@ export const users = pgTable("users", {
 });
 
 // Human Resource Management Information System (HRMIS) Tables
+export const operationsIdentityLinks = pgTable("operations_identity_links", {
+  userId: integer("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  cateringStaffId: integer("catering_staff_id").notNull().references(() => cateringStaff.id),
+  subsidiary: text("subsidiary").notNull(),
+}, table => [
+  uniqueIndex("operations_identity_source_scope_idx").on(table.cateringStaffId, table.subsidiary),
+]);
+
 export const operationsSessions = pgTable("operations_sessions", {
   tokenHash: text("token_hash").primaryKey(),
   userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
