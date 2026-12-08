@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, gt, lte } from 'drizzle-orm';
+import { and, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Express, Request, RequestHandler, Response } from 'express';
 import { z } from 'zod';
-import { operationsSessions, users } from '@shared/schema';
+import { cateringStaff, operationsIdentityLinks, operationsSessions, users } from '@shared/schema';
+import { verifyPassword } from './core/passwords';
 import { db } from './db';
 import { storage } from './storage';
 
@@ -25,6 +26,23 @@ const loginInput = z.object({
   password: z.string().min(1).refine(value => Buffer.byteLength(value, 'utf8') <= 72),
   workspace: workspaces,
 });
+const loginWindowMs = 5 * 60 * 1000;
+const loginAttempts = new Map<string, number>();
+let loginWindowStartedAt = Date.now();
+
+function mayTryLogin(username: string) {
+  const now = Date.now();
+  if (now - loginWindowStartedAt >= loginWindowMs) {
+    loginAttempts.clear();
+    loginWindowStartedAt = now;
+  }
+  const key = username.toLowerCase();
+  const count = loginAttempts.get(key) ?? 0;
+  if (count >= 8 || (count === 0 && loginAttempts.size >= 4096)) return false;
+  loginAttempts.set(key, count + 1);
+  return true;
+}
+
 const sessionLifetime = 8 * 60 * 60 * 1000;
 const secureCookie = process.env.NODE_ENV === 'production';
 const cookieName = secureCookie ? '__Host-totag-operations' : 'totag-operations';
@@ -77,11 +95,39 @@ function digest(token: string) {
 async function sessionStaff(req: Request): Promise<Staff | null> {
   const hash = tokenHash(req);
   if (!hash) return null;
-  const [staff] = await db.select(staffFields).from(operationsSessions)
+  const [staff] = await db.select({
+    ...staffFields,
+    username: sql<string>`coalesce(${cateringStaff.username}, ${users.username})`,
+    linkedSubsidiary: operationsIdentityLinks.subsidiary,
+  }).from(operationsSessions)
     .innerJoin(users, eq(operationsSessions.userId, users.id))
-    .where(and(eq(operationsSessions.tokenHash, hash), gt(operationsSessions.expiresAt, new Date()), eq(users.isActive, true)))
+    .leftJoin(operationsIdentityLinks, eq(operationsIdentityLinks.userId, users.id))
+    .leftJoin(cateringStaff, eq(operationsIdentityLinks.cateringStaffId, cateringStaff.id))
+    .where(and(
+      eq(operationsSessions.tokenHash, hash), gt(operationsSessions.expiresAt, new Date()), eq(users.isActive, true),
+      or(isNull(operationsIdentityLinks.userId), eq(cateringStaff.isActive, true)),
+    ))
     .limit(1);
-  return staff ?? null;
+  if (!staff || (staff.linkedSubsidiary && staff.linkedSubsidiary !== scopeFor(staff))) return null;
+  return staff;
+}
+
+async function authenticateOperations(username: string, password: string, workspace: z.infer<typeof workspaces>) {
+  const subsidiary = workspace === 'farm' ? 'farm' : 'merchandise';
+  const [linked] = await db.select({
+    ...staffFields, username: cateringStaff.username, sourceActive: cateringStaff.isActive,
+    sourceHash: cateringStaff.password,
+  }).from(cateringStaff)
+    .innerJoin(operationsIdentityLinks, eq(operationsIdentityLinks.cateringStaffId, cateringStaff.id))
+    .innerJoin(users, eq(operationsIdentityLinks.userId, users.id))
+    .where(and(eq(cateringStaff.username, username), eq(operationsIdentityLinks.subsidiary, subsidiary)))
+    .limit(1);
+  if (linked) {
+    if (!linked.sourceActive || !linked.isActive || !compatibleWorkspace(linked, workspace)) return null;
+    return await verifyPassword(password, linked.sourceHash) ? linked : null;
+  }
+  const staff = await storage.validateLogin(username, password);
+  return staff && compatibleWorkspace(staff, workspace) ? staff : null;
 }
 
 const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -142,11 +188,17 @@ export function registerOperationsSessions(app: Express) {
     }
     try {
       const { username, password, workspace } = input.data;
-      const staff = await storage.validateLogin(username, password);
-      if (!staff || !compatibleWorkspace(staff, workspace)) {
+      if (!mayTryLogin(username)) {
+        res.set('Retry-After', '300');
+        res.status(429).json({ success: false, message: 'Too many sign-in attempts. Try again in a few minutes.' });
+        return;
+      }
+      const staff = await authenticateOperations(username, password, workspace);
+      if (!staff) {
         res.status(401).json({ success: false, message: 'These credentials do not grant access to this workspace.' });
         return;
       }
+      loginAttempts.delete(username.toLowerCase());
       const now = new Date();
       const token = randomBytes(32).toString('base64url');
       const previous = tokenHash(req);
