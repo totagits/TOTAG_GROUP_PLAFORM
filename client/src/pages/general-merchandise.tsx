@@ -109,6 +109,13 @@ export default function GeneralMerchandisePage() {
   // Fetch products from database
   const { data: productsData, isLoading: productsLoading, isError: productsError, refetch: reloadProducts } = useQuery({
     queryKey: ["/api/merchandise/catalog"],
+    queryFn: async ({ signal }) => {
+      const response = await fetch("/api/merchandise/catalog", { signal, credentials: "omit" });
+      if (!response.ok) throw new Error("Catalog request failed.");
+      return response.json();
+    },
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
   
   const products = (productsData as any)?.products || [];
