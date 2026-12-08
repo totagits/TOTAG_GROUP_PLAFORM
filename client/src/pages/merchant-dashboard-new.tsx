@@ -1199,6 +1199,39 @@ function InventoryManagementInterface({ user }: { user: any }) {
   const [loading, setLoading] = useState(true);
   const [selectedProduct, setSelectedProduct] = useState<any>(null);
   const [stockFilter, setStockFilter] = useState("all");
+  const [addingProduct, setAddingProduct] = useState(false);
+  const [savingProduct, setSavingProduct] = useState(false);
+  const [productError, setProductError] = useState("");
+
+  const createCatalogProduct = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setSavingProduct(true);
+    setProductError("");
+    try {
+      const response = await fetch("/api/admin/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sku: String(data.get("sku")).trim(),
+          name: String(data.get("name")).trim(),
+          category: String(data.get("category")).trim(),
+          description: String(data.get("description")).trim() || null,
+          price: String(data.get("price")),
+          stockQuantity: Number(data.get("stockQuantity")),
+          imageUrl: String(data.get("imageUrl")).trim() || null,
+          status: "active",
+        }),
+      });
+      if (!response.ok) throw new Error("Product could not be published. Check the details and use a unique SKU.");
+      setAddingProduct(false);
+      await fetchProducts();
+    } catch (error) {
+      setProductError(error instanceof Error ? error.message : "Product could not be published.");
+    } finally {
+      setSavingProduct(false);
+    }
+  };
 
   useEffect(() => {
     fetchProducts();
@@ -1219,9 +1252,9 @@ function InventoryManagementInterface({ user }: { user: any }) {
   };
 
   const filteredProducts = products.filter(product => {
-    if (stockFilter === "low") return product.quantity < 20;
-    if (stockFilter === "out") return product.quantity === 0;
-    if (stockFilter === "available") return product.quantity > 0;
+    if (stockFilter === "low") return product.stockQuantity < 20;
+    if (stockFilter === "out") return product.stockQuantity === 0;
+    if (stockFilter === "available") return product.stockQuantity > 0;
     return true;
   });
 
@@ -1232,7 +1265,7 @@ function InventoryManagementInterface({ user }: { user: any }) {
       const response = await fetch(`/api/admin/products/${productId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ quantity: newQuantity })
+        body: JSON.stringify({ stockQuantity: newQuantity })
       });
       
       if (response.ok) {
@@ -1264,7 +1297,7 @@ function InventoryManagementInterface({ user }: { user: any }) {
               <div>
                 <p className="text-sm text-gray-600">Low Stock</p>
                 <p className="text-2xl font-bold text-orange-600">
-                  {products.filter(p => p.quantity < 20 && p.quantity > 0).length}
+                  {products.filter(p => p.stockQuantity < 20 && p.stockQuantity > 0).length}
                 </p>
               </div>
               <AlertTriangle className="h-8 w-8 text-orange-600" />
@@ -1277,7 +1310,7 @@ function InventoryManagementInterface({ user }: { user: any }) {
               <div>
                 <p className="text-sm text-gray-600">Out of Stock</p>
                 <p className="text-2xl font-bold text-red-600">
-                  {products.filter(p => p.quantity === 0).length}
+                  {products.filter(p => p.stockQuantity === 0).length}
                 </p>
               </div>
               <X className="h-8 w-8 text-red-600" />
@@ -1290,7 +1323,7 @@ function InventoryManagementInterface({ user }: { user: any }) {
               <div>
                 <p className="text-sm text-gray-600">Total Value</p>
                 <p className="text-2xl font-bold text-green-600">
-                  ${products.reduce((sum, p) => sum + (p.quantity * p.price), 0).toFixed(0)}
+                  ${products.reduce((sum, p) => sum + (p.stockQuantity * p.price), 0).toFixed(0)}
                 </p>
               </div>
               <DollarSign className="h-8 w-8 text-green-600" />
@@ -1302,7 +1335,12 @@ function InventoryManagementInterface({ user }: { user: any }) {
       {/* Inventory Management */}
       <Card>
         <CardHeader>
-          <CardTitle>Inventory Control</CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <CardTitle>Inventory Control</CardTitle>
+            {canEditInventory && <Button onClick={() => setAddingProduct(value => !value)} variant="outline">
+              {addingProduct ? "Cancel" : "Add product"}
+            </Button>}
+          </div>
           <CardDescription>
             {user?.role === "Warehouse Staff" 
               ? "Manage stock levels, track inventory movements, and process receipts" 
@@ -1310,7 +1348,20 @@ function InventoryManagementInterface({ user }: { user: any }) {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="flex gap-2 mb-4">
+          {addingProduct && (
+            <form onSubmit={createCatalogProduct} className="mb-6 grid gap-3 rounded-lg border p-4 sm:grid-cols-2">
+              <label className="grid gap-1">Product name<Input name="name" required maxLength={160} /></label>
+              <label className="grid gap-1">SKU<Input name="sku" required maxLength={80} /></label>
+              <label className="grid gap-1">Category<Input name="category" required maxLength={80} /></label>
+              <label className="grid gap-1">Unit price (LRD)<Input name="price" type="number" min="0.01" max="99999999.99" step="0.01" required /></label>
+              <label className="grid gap-1">Units in stock<Input name="stockQuantity" type="number" min="0" max="2147483647" step="1" required /></label>
+              <label className="grid gap-1">Image URL (optional)<Input name="imageUrl" type="url" /></label>
+              <label className="grid gap-1 sm:col-span-2">Description (optional)<Textarea name="description" maxLength={2000} /></label>
+              {productError && <p role="alert" className="text-sm text-red-700 sm:col-span-2">{productError}</p>}
+              <Button type="submit" disabled={savingProduct}>{savingProduct ? "Publishing…" : "Publish product"}</Button>
+            </form>
+          )}
+          <div className="flex flex-wrap gap-2 mb-4">
             <Button 
               variant={stockFilter === "all" ? "default" : "outline"}
               onClick={() => setStockFilter("all")}
@@ -1364,21 +1415,21 @@ function InventoryManagementInterface({ user }: { user: any }) {
                     <td className="p-2">{product.category}</td>
                     <td className="p-2">
                       <span className={`font-semibold ${
-                        product.quantity === 0 ? 'text-red-600' : 
-                        product.quantity < 20 ? 'text-orange-600' : 'text-green-600'
+                        product.stockQuantity === 0 ? 'text-red-600' : 
+                        product.stockQuantity < 20 ? 'text-orange-600' : 'text-green-600'
                       }`}>
-                        {product.quantity}
+                        {product.stockQuantity}
                       </span>
                     </td>
                     <td className="p-2">${product.price}</td>
-                    <td className="p-2 font-semibold">${(product.quantity * product.price).toFixed(2)}</td>
+                    <td className="p-2 font-semibold">${(product.stockQuantity * product.price).toFixed(2)}</td>
                     <td className="p-2">
                       <Badge variant={
-                        product.quantity === 0 ? "destructive" : 
-                        product.quantity < 20 ? "secondary" : "default"
+                        product.stockQuantity === 0 ? "destructive" : 
+                        product.stockQuantity < 20 ? "secondary" : "default"
                       }>
-                        {product.quantity === 0 ? "Out of Stock" : 
-                         product.quantity < 20 ? "Low Stock" : "In Stock"}
+                        {product.stockQuantity === 0 ? "Out of Stock" : 
+                         product.stockQuantity < 20 ? "Low Stock" : "In Stock"}
                       </Badge>
                     </td>
                     {canEditInventory && (
@@ -1413,7 +1464,7 @@ function InventoryManagementInterface({ user }: { user: any }) {
             <div className="space-y-4">
               <div>
                 <Label>Current Stock Level</Label>
-                <p className="text-2xl font-bold">{selectedProduct.quantity} units</p>
+                <p className="text-2xl font-bold">{selectedProduct.stockQuantity} units</p>
               </div>
               <div>
                 <Label>Product Information</Label>
@@ -1425,14 +1476,14 @@ function InventoryManagementInterface({ user }: { user: any }) {
               </div>
               <div className="flex gap-2">
                 <Button 
-                  onClick={() => handleStockUpdate(selectedProduct.id, selectedProduct.quantity + 10)}
+                  onClick={() => handleStockUpdate(selectedProduct.id, selectedProduct.stockQuantity + 10)}
                   className="flex-1"
                 >
                   <Plus className="h-4 w-4 mr-2" />
                   Add 10 Units
                 </Button>
                 <Button 
-                  onClick={() => handleStockUpdate(selectedProduct.id, selectedProduct.quantity + 50)}
+                  onClick={() => handleStockUpdate(selectedProduct.id, selectedProduct.stockQuantity + 50)}
                   className="flex-1"
                 >
                   <Plus className="h-4 w-4 mr-2" />
@@ -1442,7 +1493,7 @@ function InventoryManagementInterface({ user }: { user: any }) {
               <div className="flex gap-2">
                 <Button 
                   variant="outline"
-                  onClick={() => handleStockUpdate(selectedProduct.id, Math.max(0, selectedProduct.quantity - 10))}
+                  onClick={() => handleStockUpdate(selectedProduct.id, Math.max(0, selectedProduct.stockQuantity - 10))}
                   className="flex-1"
                 >
                   Remove 10 Units
