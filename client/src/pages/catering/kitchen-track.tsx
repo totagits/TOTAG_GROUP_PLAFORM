@@ -36,6 +36,9 @@ function readRef(){
   if(id&&token)return{id,token};
   try{return JSON.parse(sessionStorage.getItem("totag_kitchen_order")||"null") ?? readSavedRef();}catch{return readSavedRef();}
 }
+function returnedSoxaraPaymentId() {
+  return new URLSearchParams(window.location.search).get("soxara_payment_id");
+}
 async function send(path:string,init?:RequestInit){
   const r=await fetch(getApiUrl("/api/kitchen"+path),{...init,headers:{"Content-Type":"application/json",...init?.headers}});
   const data=await r.json().catch(()=>({success:false,error:"Unexpected server response"}));
@@ -68,12 +71,20 @@ export default function KitchenTracking(){
   },[]);
   useEffect(()=>{if(!ref)return;let active=true;
     const refresh=async()=>{try{const data=await send("/orders/"+encodeURIComponent(ref.id)+"/track?token="+encodeURIComponent(ref.token));if(active){setOrder(data.order);setError("");}}catch(e:any){if(active)setError(e.message);}};
-    refresh();const t=setInterval(refresh,15000);return()=>{active=false;clearInterval(t);};
+    const paymentId = returnedSoxaraPaymentId();
+    if (paymentId) {
+      send("/orders/"+encodeURIComponent(ref.id)+"/verify", {
+        method:"POST", body:JSON.stringify({ token:ref.token, soxaraPaymentId:paymentId }),
+      }).then(data=>{if(active)setOrder(data.order);}).catch(refresh);
+    } else {
+      void refresh();
+    }
+    const t=setInterval(refresh,15000);return()=>{active=false;clearInterval(t);};
   },[ref]);
   function useLookup(e:React.FormEvent){e.preventDefault();setError("");setOrder(null);setRef({id:lookup.trim(),token:secret.trim()});}
   async function verify(){
     if(!ref)return;setLoading(true);
-    try{const data=await send("/orders/"+ref.id+"/verify",{method:"POST",body:JSON.stringify({token:ref.token})});setOrder(data.order);setError("");}
+    try{const data=await send("/orders/"+ref.id+"/verify",{method:"POST",body:JSON.stringify({token:ref.token,soxaraPaymentId:returnedSoxaraPaymentId()})});setOrder(data.order);setError("");}
     catch(e:any){setError(e.message);}finally{setLoading(false);}
   }
   async function pay(method: "card" | "mtn" | "soxara_sandbox" | "soxara_live" = payment){
