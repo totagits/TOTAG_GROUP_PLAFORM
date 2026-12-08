@@ -144,6 +144,11 @@ import {
 import { db } from "./db";
 import { eq, and, desc } from "drizzle-orm";
 
+interface OrderTrackingStatus {
+  order: { orderNumber: string; status: string; estimatedDelivery: Date | null };
+  delivery: { status: string; estimatedArrival: Date | null } | null;
+}
+
 export interface IStorage {
   // User methods
   getUser(id: number): Promise<User | undefined>;
@@ -165,7 +170,7 @@ export interface IStorage {
 
   // Order and delivery tracking methods
   createOrder(orderData: any): Promise<any>;
-  getOrderByNumber(orderNumber: string): Promise<any>;
+  getOrderTrackingStatus(orderNumber: string): Promise<OrderTrackingStatus | null>;
   getAllOrders(): Promise<any[]>;
   getAllDeliveries(): Promise<any[]>;
   createDelivery(deliveryData: any): Promise<any>;
@@ -793,21 +798,29 @@ export class DatabaseStorage implements IStorage {
     }
   }
 
-  async getOrderByNumber(orderNumber: string): Promise<any> {
-    try {
-      const [order] = await db.select().from(orders).where(eq(orders.orderNumber, orderNumber));
-      if (!order) return null;
+  async getOrderTrackingStatus(orderNumber: string): Promise<OrderTrackingStatus | null> {
+    const [order] = await db.select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      status: orders.status,
+      estimatedDelivery: orders.estimatedDelivery,
+    }).from(orders).where(eq(orders.orderNumber, orderNumber)).limit(1);
+    if (!order) return null;
 
-      const [delivery] = await db.select().from(deliveries).where(eq(deliveries.orderId, order.id));
-      
-      return {
-        order,
-        delivery
-      };
-    } catch (error) {
-      console.error("Error fetching order:", error);
-      return null;
-    }
+    const [delivery] = await db.select({
+      status: deliveries.status,
+      estimatedArrival: deliveries.estimatedArrival,
+    }).from(deliveries).where(eq(deliveries.orderId, order.id))
+      .orderBy(desc(deliveries.updatedAt), desc(deliveries.id)).limit(1);
+
+    return {
+      order: {
+        orderNumber: order.orderNumber,
+        status: order.status,
+        estimatedDelivery: order.estimatedDelivery,
+      },
+      delivery: delivery ?? null,
+    };
   }
 
   async getAllOrders(): Promise<any[]> {
