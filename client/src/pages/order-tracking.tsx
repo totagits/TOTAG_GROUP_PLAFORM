@@ -25,6 +25,12 @@ import {
 import { Link } from "wouter";
 import TGMLogo from "@assets/Logo for TGM_1753450516331.png";
 
+function formatDeliveryDate(value: unknown) {
+  if (typeof value !== "string" || !value.trim()) return "Pending";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Pending" : date.toISOString().slice(0, 10);
+}
+
 export default function OrderTrackingPage() {
   const [trackingNumber, setTrackingNumber] = useState("");
   const [orderData, setOrderData] = useState<any>(null);
@@ -82,7 +88,7 @@ export default function OrderTrackingPage() {
                         result.order.paymentMethod === 'orange_money' ? 'Orange Money' : 
                         result.order.paymentMethod,
           orderDate: new Date(result.order.createdAt).toISOString().split('T')[0],
-          estimatedDelivery: new Date(result.order.estimatedDelivery).toISOString().split('T')[0],
+          estimatedDelivery: formatDeliveryDate(result.order.estimatedDelivery),
           currentStatus: result.delivery?.status || "order_placed",
           trackingNumber: result.delivery?.trackingNumber || "",
           blockchainHash: result.order.blockchainHash,
