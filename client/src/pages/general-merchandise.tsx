@@ -1,5 +1,6 @@
 import SubsidiaryHeroCarousel from "@/components/subsidiary-hero-carousel";
 import Header from "@/components/header";
+import MerchandiseStorefront from "@/components/merchandise-storefront";
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -122,7 +123,9 @@ export default function GeneralMerchandisePage() {
     refetchOnWindowFocus: true,
   });
   
-  const products = (productsData as any)?.products || [];
+  const products = ((productsData as any)?.products || []).filter(
+    (product: { sku: string; quoteOnly?: boolean }) => product.sku !== "TGM-SCHOOL-ARMCHAIR" || !product.quoteOnly,
+  );
 
   // Categories for filtering - dynamically generated from products
   const categories = Array.from(new Set(products.map((product: any) => product.category).filter(Boolean)));
@@ -590,6 +593,9 @@ export default function GeneralMerchandisePage() {
         </div>
       </section>
 
+      <MerchandiseStorefront />
+
+      {Boolean(productsLoading || productsError || products.length || cartItems.length) && <>
       {/* E-commerce Storefront Navigation */}
       <section className="bg-white border-b border-gray-200 md:sticky md:top-40 z-40" data-section="storefront">
         <div className="container mx-auto px-4 py-4">
@@ -671,7 +677,7 @@ export default function GeneralMerchandisePage() {
 
       <main className="container mx-auto px-4 py-8">
         {/* Product Grid */}
-        <section className="mb-8" id="product-catalog">
+        <section className="mb-8" id="merchandise-stock-catalog">
           {productsLoading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {[...Array(8)].map((_, idx) => (
@@ -691,23 +697,6 @@ export default function GeneralMerchandisePage() {
               <Button variant="outline" className="mt-4" onClick={() => reloadProducts()}>Try again</Button>
               <Button asChild variant="link"><a href={quoteLink}>Request a quote</a></Button>
             </div>
-          ) : products.length === 0 ? (
-            <section aria-label="Products available by quotation">
-              <h3 className="text-xl font-semibold">Shop by request</h3>
-              <p className="mt-2 text-gray-600">Ask TOTAG to confirm current pricing, availability, and delivery.</p>
-              <div className="mt-5 grid gap-4 sm:grid-cols-3">
-                {["Office chairs", "Desks", "Office and stationery supplies"].map(name => (
-                  <article key={name} className="rounded-xl border bg-white p-5">
-                    <h4 className="font-semibold">{name}</h4>
-                    <Button asChild variant="outline" className="mt-4">
-                      <a href={`mailto:info@totaggroup.com?subject=${encodeURIComponent(`TOTAG quote request: ${name}`)}`} aria-label={`Request a quote for ${name}`}>
-                        Request a quote
-                      </a>
-                    </Button>
-                  </article>
-                ))}
-              </div>
-            </section>
           ) : filteredProducts.length === 0 ? (
             <div className="text-center py-12">
               <Package className="h-12 w-12 mx-auto text-gray-400 mb-4" />
@@ -790,6 +779,7 @@ export default function GeneralMerchandisePage() {
           )}
         </section>
       </main>
+      </>}
 
 
 
