@@ -40,7 +40,8 @@ export default function MerchantLogin() {
         },
         body: JSON.stringify({
           username: formData.username.trim(),
-          password: formData.password.trim()
+          password: formData.password,
+          workspace: "merchant"
         }),
       });
 
@@ -52,8 +53,6 @@ export default function MerchantLogin() {
           description: `Welcome back, ${result.user.firstName || formData.username}!`,
         });
         
-        // Store user session
-        localStorage.setItem("merchantUser", JSON.stringify(result.user));
         
         // Redirect to merchant dashboard
         setLocation("/merchant-dashboard-new");
@@ -68,7 +67,7 @@ export default function MerchantLogin() {
   };
 
   const handleInputChange = (field: string, value: string) => {
-    setFormData(prev => ({ ...prev, [field]: value.trim() }));
+    setFormData(prev => ({ ...prev, [field]: value }));
     setError(""); // Clear error when user starts typing
   };
 
