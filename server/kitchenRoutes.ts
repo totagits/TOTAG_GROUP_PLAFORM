@@ -12,7 +12,7 @@ import kitchenInventoryRoutes from "./kitchenInventoryRoutes";
 import kitchenStaffRoutes from "./kitchenStaffRoutes";
 import { createSoxaraTestLink, readSoxaraTestNotification } from "../scripts/soxara-kitchen-sandbox";
 
-import { createLiveSoxaraLink, liveSoxaraConfig, matchesSoxaraSettlement, readLiveSoxaraNotification, soxaraCheckoutUrl, SoxaraCheckoutError } from "./soxaraPayments";
+import { createLiveSoxaraLink, liveSoxaraConfig, lookupLiveSoxaraPayment, matchesSoxaraOrderAmount, matchesSoxaraSettlement, readLiveSoxaraNotification, soxaraCheckoutUrl, SoxaraCheckoutError } from "./soxaraPayments";
 
 const router = Router();
 const DRIVER_ROLE = "delivery_driver";
@@ -462,6 +462,18 @@ router.post("/orders/:id/verify",asyncRoute(async(req,res)=>{
   if(!order || !tokenMatches(order,String(req.body?.token||""))) return problem(res,404,"Order not found");
   let latest=order;
   if(order.payment_method==="mtn" && order.payment_status==="pending") latest=await reconcileMtn(order);
+  const paymentId = req.body?.soxaraPaymentId;
+  if (order.payment_method === "soxara_live" && order.status === "awaiting_payment" &&
+      order.payment_reference && typeof paymentId === "string" && paymentId) {
+    const config = liveSoxaraConfig();
+    if (config) {
+      const observed = await lookupLiveSoxaraPayment(config, paymentId).catch(() => null);
+      if (observed?.payment.payment_link_id === order.payment_reference) {
+        const result = await applyLiveSoxaraPayment(order, observed);
+        if (result === 204) latest = await loadOrder(order.id) ?? latest;
+      }
+    }
+  }
   return res.json({success:true,order:scrubOrder(latest,await eventsFor(order.id))});
 }));
 router.use("/staff/inventory",staffAuth,allow(...STAFF_ROLES),kitchenInventoryRoutes);
@@ -788,12 +800,20 @@ export const liveSoxaraWebhook = asyncRoute(async (req, res) => {
   const order = match.rows[0];
   // Other SoXara dashboard links can deliver events to the same endpoint.
   if (!order) return res.sendStatus(204);
-  if (order.payment_amount_minor !== payment.amount || order.payment_currency !== payment.currency ||
+  return res.sendStatus(await applyLiveSoxaraPayment(order, notification));
+});
+
+async function applyLiveSoxaraPayment(
+  order: { payment_amount_minor: number; payment_currency: string; soxara_wallet_id: string; soxara_link_owner_id: string | null },
+  notification: ReturnType<typeof readLiveSoxaraNotification>,
+) {
+  const { payment } = notification;
+  if (!matchesSoxaraOrderAmount(order.payment_amount_minor, payment) || order.payment_currency !== payment.currency ||
       !matchesSoxaraSettlement({ walletId: order.soxara_wallet_id, ownerId: order.soxara_link_owner_id }, notification))
-    return res.sendStatus(409);
+    return 409;
 
   // The saved wallet and link owner are immutable for this payment reference.
-  const values = [payment.payment_link_id,payment.id,payment.amount,payment.currency];
+  const values = [payment.payment_link_id,payment.id,order.payment_amount_minor,payment.currency];
   if (payment.status === "failed") {
     await pool.query(`
       UPDATE kitchen_orders SET payment_status='failed',soxara_failed_payment_id=$2,updated_at=NOW()
@@ -802,7 +822,7 @@ export const liveSoxaraWebhook = asyncRoute(async (req, res) => {
         AND status='awaiting_payment' AND payment_status IN ('pending','failed')
         AND soxara_failed_payment_id IS DISTINCT FROM $2
     `, values);
-    return res.sendStatus(204);
+    return 204;
   }
 
   const applied = await pool.query(`
@@ -817,11 +837,11 @@ export const liveSoxaraWebhook = asyncRoute(async (req, res) => {
     INSERT INTO kitchen_order_events(order_id,status,note)
       SELECT id,'paid','SoXara payment confirmed for the Catering settlement wallet.' FROM paid
   `, values);
-  if (applied.rowCount) return res.sendStatus(204);
+  if (applied.rowCount) return 204;
   const duplicate = await pool.query(`
     SELECT 1 FROM kitchen_orders WHERE payment_method='soxara_live' AND payment_reference=$1
       AND payment_status='paid' AND provider_transaction_id=$2
       AND payment_amount_minor=$3 AND payment_currency=$4
   `, values);
-  return res.sendStatus(duplicate.rowCount ? 204 : 409);
-});
+  return duplicate.rowCount ? 204 : 409;
+}
