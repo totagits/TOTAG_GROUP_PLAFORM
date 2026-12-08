@@ -162,7 +162,9 @@ const useHybridLocation = () => {
       try {
         window.history.pushState(null, "", target);
         if (usesCateringPath(window.location.pathname)) {
-          setLoc(getPath());
+          // pushState does not emit popstate. Notify every router subscriber
+          // now that these routes no longer send a hashchange event.
+          window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
           return;
         }
       } catch (e) {}
