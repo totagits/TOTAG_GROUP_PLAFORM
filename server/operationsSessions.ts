@@ -1,0 +1,202 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { and, eq, gt, lte } from 'drizzle-orm';
+import type { Express, Request, RequestHandler, Response } from 'express';
+import { z } from 'zod';
+import { operationsSessions, users } from '@shared/schema';
+import { db } from './db';
+import { storage } from './storage';
+
+type Subsidiary = 'farm' | 'merchandise';
+
+const farmRoles = ['admin', 'manager', 'staff'];
+const merchandiseRoles = [
+  'general_manager', 'warehouse_staff', 'delivery_staff', 'sales_team',
+  'wholesale_head', 'retail_head', 'inventory_manager', 'logistics_manager', 'finance_hr',
+];
+const merchandiseTitles: Record<string, string> = {
+  general_manager: 'General Manager',
+  warehouse_staff: 'Warehouse Staff',
+  delivery_staff: 'Delivery Staff',
+  sales_team: 'Sales Team',
+};
+const workspaces = z.enum(['farm', 'merchant', 'tgm']);
+const loginInput = z.object({
+  username: z.string().trim().min(1).max(128),
+  password: z.string().min(1).refine(value => Buffer.byteLength(value, 'utf8') <= 72),
+  workspace: workspaces,
+});
+const sessionLifetime = 8 * 60 * 60 * 1000;
+const secureCookie = process.env.NODE_ENV === 'production';
+const cookieName = secureCookie ? '__Host-totag-operations' : 'totag-operations';
+const cookieOptions = { httpOnly: true, sameSite: 'strict' as const, secure: secureCookie, path: '/' };
+const staffFields = {
+  id: users.id, username: users.username, firstName: users.firstName, lastName: users.lastName,
+  role: users.role, department: users.department, isActive: users.isActive,
+};
+type Staff = Pick<typeof users.$inferSelect, keyof typeof staffFields>;
+
+function normalize(value: string | null) {
+  return value?.trim().toLowerCase().replace(/[\s-]+/g, '_') ?? '';
+}
+
+function scopeFor(staff: Staff): Subsidiary | null {
+  const department = normalize(staff.department);
+  const role = normalize(staff.role);
+  if (['farm', 'totag_farm'].includes(department) && farmRoles.includes(role)) return 'farm';
+  if (['tgm', 'merchandise', 'general_merchandise'].includes(department) && merchandiseRoles.includes(role)) {
+    return 'merchandise';
+  }
+  return null;
+}
+
+function compatibleWorkspace(staff: Staff, workspace: z.infer<typeof workspaces>) {
+  const role = normalize(staff.role);
+  const scope = scopeFor(staff);
+  if (workspace === 'farm') return scope === 'farm';
+  if (workspace === 'merchant') return scope === 'merchandise' && Object.hasOwn(merchandiseTitles, role);
+  return scope === 'merchandise';
+}
+
+function profile(staff: Staff, workspace: z.infer<typeof workspaces>) {
+  const role = normalize(staff.role);
+  const { id, username, firstName, lastName, department, isActive } = staff;
+  return { id, username, firstName, lastName, department, isActive, role: workspace === 'merchant' ? merchandiseTitles[role] : role };
+}
+
+function tokenHash(req: Request): string | null {
+  const cookie = req.get('cookie')?.split(';').map(item => item.trim())
+    .find(item => item.startsWith(cookieName + '='));
+  const token = cookie?.slice(cookieName.length + 1);
+  return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? digest(token) : null;
+}
+
+function digest(token: string) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+async function sessionStaff(req: Request): Promise<Staff | null> {
+  const hash = tokenHash(req);
+  if (!hash) return null;
+  const [staff] = await db.select(staffFields).from(operationsSessions)
+    .innerJoin(users, eq(operationsSessions.userId, users.id))
+    .where(and(eq(operationsSessions.tokenHash, hash), gt(operationsSessions.expiresAt, new Date()), eq(users.isActive, true)))
+    .limit(1);
+  return staff ?? null;
+}
+
+const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function sameOrigin(req: Request): boolean {
+  const fetchSite = req.get('sec-fetch-site');
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') return false;
+  const origin = req.get('origin');
+  if (!origin) return true;
+  try {
+    const url = new URL(origin);
+    return url.host === req.get('host') && (secureCookie ? url.protocol === 'https:' : /^https?:$/.test(url.protocol));
+  } catch {
+    return false;
+  }
+}
+
+function rejectOrigin(req: Request, res: Response) {
+  if (sameOrigin(req)) return false;
+  res.status(403).json({ success: false, message: 'This action must originate in the TOTAG workspace.' });
+  return true;
+}
+
+function unavailable(res: Response) {
+  res.status(503).json({ success: false, message: 'Staff sign-in is temporarily unavailable.' });
+}
+
+export function requireOperationsAccess(subsidiary: Subsidiary, roles: string[] = []): RequestHandler {
+  return async (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (!safeMethods.has(req.method) && rejectOrigin(req, res)) return;
+    try {
+      const staff = await sessionStaff(req);
+      if (!staff) {
+        res.status(401).json({ success: false, message: 'Sign in with your TOTAG staff account.' });
+        return;
+      }
+      if (scopeFor(staff) !== subsidiary || (roles.length > 0 && !roles.includes(normalize(staff.role)))) {
+        res.status(403).json({ success: false, message: 'Your staff assignment does not allow this action.' });
+        return;
+      }
+      res.locals.operationsStaffId = staff.id;
+      next();
+    } catch {
+      unavailable(res);
+    }
+  };
+}
+
+export function registerOperationsSessions(app: Express) {
+  app.post('/api/auth/login', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (rejectOrigin(req, res)) return;
+    const input = loginInput.safeParse(req.body);
+    if (!input.success) {
+      res.status(400).json({ success: false, message: 'Enter your staff username and password.' });
+      return;
+    }
+    try {
+      const { username, password, workspace } = input.data;
+      const staff = await storage.validateLogin(username, password);
+      if (!staff || !compatibleWorkspace(staff, workspace)) {
+        res.status(401).json({ success: false, message: 'These credentials do not grant access to this workspace.' });
+        return;
+      }
+      const now = new Date();
+      const token = randomBytes(32).toString('base64url');
+      const previous = tokenHash(req);
+      await db.transaction(async tx => {
+        await tx.delete(operationsSessions).where(lte(operationsSessions.expiresAt, now));
+        if (previous) await tx.delete(operationsSessions).where(eq(operationsSessions.tokenHash, previous));
+        await tx.insert(operationsSessions).values({
+          tokenHash: digest(token), userId: staff.id, expiresAt: new Date(now.getTime() + sessionLifetime),
+        });
+      });
+      res.cookie(cookieName, token, { ...cookieOptions, maxAge: sessionLifetime });
+      res.json({ success: true, user: profile(staff, workspace) });
+    } catch {
+      unavailable(res);
+    }
+  });
+
+  app.get('/api/auth/session', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const workspace = workspaces.safeParse(req.query.workspace);
+    if (!workspace.success) {
+      res.status(400).json({ success: false, message: 'Select a staff workspace.' });
+      return;
+    }
+    try {
+      const staff = await sessionStaff(req);
+      if (!staff) {
+        res.status(401).json({ success: false, message: 'Your staff session has ended.' });
+        return;
+      }
+      if (!compatibleWorkspace(staff, workspace.data)) {
+        res.status(403).json({ success: false, message: 'This session belongs to a different workspace.' });
+        return;
+      }
+      res.json({ success: true, user: profile(staff, workspace.data) });
+    } catch {
+      unavailable(res);
+    }
+  });
+
+  app.post('/api/auth/logout', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (rejectOrigin(req, res)) return;
+    try {
+      const hash = tokenHash(req);
+      if (hash) await db.delete(operationsSessions).where(eq(operationsSessions.tokenHash, hash));
+      res.clearCookie(cookieName, cookieOptions);
+      res.json({ success: true });
+    } catch {
+      unavailable(res);
+    }
+  });
+}
