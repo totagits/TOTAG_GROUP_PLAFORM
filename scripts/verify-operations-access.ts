@@ -102,6 +102,24 @@ try {
   })).status, 403);
   assert.equal((await request('/api/orders', merchant)).status, 200);
 
+  await pool.query(`
+    INSERT INTO products (sku, name, category, price, stock_quantity, status, supplier_info)
+    VALUES ('QA-PUBLISHED', 'Synthetic published item', 'Test', 25, 2, 'active', '{"private":true}'),
+           ('QA-HIDDEN', 'Synthetic inactive item', 'Test', 10, 1, 'inactive', '{}'),
+           ('QA-UNAVAILABLE', 'Synthetic unavailable item', 'Test', 20, 3, 'out_of_stock', '{}')
+  `);
+  const catalog = await request('/api/merchandise/catalog');
+  assert.equal(catalog.status, 200);
+  assert.equal(catalog.headers.get('cache-control'), 'no-store');
+  const items = (await catalog.json()).products;
+  assert.deepEqual(items.map((item: { sku: string }) => item.sku), ['QA-PUBLISHED', 'QA-UNAVAILABLE']);
+  assert.equal(items[0].inStock, true);
+  assert.equal(items[1].inStock, false);
+  assert.equal(items[0].price, '25.00');
+  assert.equal(Object.hasOwn(items[0], 'supplierInfo'), false);
+  assert.equal(Object.hasOwn(items[0], 'stockQuantity'), false);
+  assert.equal((await request('/api/admin/products')).status, 401);
+
   const publicOrder = await request('/api/orders/QA-SHARED-ORDER');
   assert.equal(publicOrder.status, 200);
   assert.equal(publicOrder.headers.get('cache-control'), 'no-store');
