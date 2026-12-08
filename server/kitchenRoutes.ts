@@ -12,7 +12,7 @@ import kitchenInventoryRoutes from "./kitchenInventoryRoutes";
 import kitchenStaffRoutes from "./kitchenStaffRoutes";
 import { createSoxaraTestLink, readSoxaraTestNotification } from "../scripts/soxara-kitchen-sandbox";
 
-import { createLiveSoxaraLink, liveSoxaraConfig, matchesSoxaraSettlement, readLiveSoxaraNotification, soxaraCheckoutUrl } from "./soxaraPayments";
+import { createLiveSoxaraLink, liveSoxaraConfig, matchesSoxaraSettlement, readLiveSoxaraNotification, soxaraCheckoutUrl, SoxaraCheckoutError } from "./soxaraPayments";
 
 const router = Router();
 const DRIVER_ROLE = "delivery_driver";
@@ -339,11 +339,13 @@ router.post("/orders/:id/pay",asyncRoute(async(req,res)=>{
     if (!claimed.can_retry_link_creation)
       return problem(res,409,"Contact TOTAG to reconcile the existing checkout before trying again");
 
+    let checkoutStage = "provider_link";
     try {
       const link = await createLiveSoxaraLink(config,{
         subsidiary:"catering", orderId:order.id, title:"TOTAG Kitchen order " + order.id,
         amount, currency:"USD", redirectPath:"/catering/kitchen/track?soxara_return=1",
       });
+      checkoutStage = "save_link";
       const saved = await pool.query(`
         UPDATE kitchen_orders SET payment_reference=$2, soxara_link_code=$3,
           soxara_link_owner_id=COALESCE(soxara_link_owner_id,$5), updated_at=NOW()
@@ -354,7 +356,11 @@ router.post("/orders/:id/pay",asyncRoute(async(req,res)=>{
       `, [order.id,link.id,link.code,wallet,link.ownerId]);
       if (!saved.rowCount) return problem(res,409,"The order payment has changed. Refresh order tracking");
       return res.json({success:true,paymentStatus:saved.rows[0].payment_status,checkoutUrl:soxaraCheckoutUrl(link.code)});
-    } catch {
+    } catch (error) {
+      console.warn("Kitchen SoXara checkout failed", {
+        stage: checkoutStage,
+        category: error instanceof SoxaraCheckoutError ? error.category : "unexpected",
+      });
       return problem(res,502,"SoXara checkout is temporarily unavailable. Reopen this order to retry");
     }
   }
