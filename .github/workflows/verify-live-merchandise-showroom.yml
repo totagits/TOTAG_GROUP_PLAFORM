@@ -1,0 +1,46 @@
+name: Verify live Merchandise showroom
+on:
+  push:
+    branches: ['chatgpt/verify-live-merchandise-gallery']
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify all seven offers and the original artwork on totaggroup.com
+        run: |
+          npm install --prefix "$RUNNER_TEMP/merch-browser" --no-package-lock playwright@1.56.1
+          "$RUNNER_TEMP/merch-browser/node_modules/.bin/playwright" install chromium
+          export MERCH_BROWSER="$RUNNER_TEMP/merch-browser/node_modules/playwright"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          import { createRequire } from 'node:module';
+          const { chromium } = createRequire(import.meta.url)(process.env.MERCH_BROWSER);
+          const browser = await chromium.launch();
+          try {
+            const page = await browser.newPage();
+            await page.goto('https://totaggroup.com/general-merchandise', { waitUntil: 'domcontentloaded' });
+            const gallery = page.getByRole('region', { name: 'Merchandise storefront' });
+            await gallery.waitFor({ timeout: 25000 });
+            const names = ['Locally made school armchair', 'School benches', 'School uniforms with embroidery', 'Custom school website with ERP', 'Solar water pumps', 'Dryers', 'Solar systems'];
+            assert.equal(await gallery.getByRole('button', { name: /^View / }).count(), 7);
+            for (const name of names) assert.equal(await gallery.getByRole('button', { name: 'View ' + name, exact: true }).count(), 1, name);
+            await gallery.getByText('US$35.00', { exact: true }).waitFor();
+            const imageUrl = await gallery.getByRole('button', { name: 'View Locally made school armchair' })
+              .locator('span[style]').evaluate(node => getComputedStyle(node).backgroundImage.slice(5, -2));
+            assert.equal(new URL(imageUrl).origin, 'https://totaggroup.com');
+            const image = await page.request.get(imageUrl);
+            assert.equal(image.status(), 200);
+            assert.equal(createHash('sha256').update(await image.body()).digest('hex'), '70786a89d4dc8d2396605fae7f7d9d2cbecbaac6a62decb85644948d885cd229');
+            await gallery.getByRole('combobox', { name: 'Catalog category' }).selectOption('Solar and equipment');
+            assert.equal(await gallery.getByRole('button', { name: /^View / }).count(), 3);
+            await gallery.getByRole('button', { name: 'View Dryers' }).click();
+            assert.match(await page.getByRole('dialog').getByRole('link', { name: 'Request a quote' }).getAttribute('href'), /^mailto:info@totaggroup\.com\?/);
+            console.log('Verified seven live offers, US$35 armchair, original WebP SHA-256, category filtering, and quotation link.');
+          } finally { await browser.close(); }
+          JS
