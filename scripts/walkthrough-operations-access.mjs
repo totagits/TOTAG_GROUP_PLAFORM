@@ -52,6 +52,26 @@ try {
   await page.goto(address + '/general-merchandise');
   await page.getByRole('heading', { name: 'Synthetic browser-published product' }).waitFor();
   await page.getByRole('heading', { name: 'Synthetic published item' }).waitFor();
+
+  const showroom = page.getByRole('region', { name: 'Merchandise storefront' });
+  const cards = showroom.getByRole('button', { name: /^View / });
+  assert.equal(await cards.count(), 7);
+  await showroom.getByText('US$35.00', { exact: true }).waitFor();
+  const artwork = await page.request.get(address + '/images/merchandise/offers.webp');
+  assert.equal(artwork.status(), 200);
+  assert.equal((await artwork.body()).length, 184714);
+
+  const categories = showroom.getByRole('combobox', { name: 'Catalog category' });
+  await categories.selectOption('Solar and equipment');
+  assert.equal(await cards.count(), 3);
+  await categories.selectOption('All offers');
+  await showroom.getByRole('searchbox', { name: 'Search catalog' }).fill('benches');
+  assert.equal(await cards.count(), 1);
+  await showroom.getByRole('button', { name: 'View School benches' }).click();
+  const quote = page.getByRole('dialog').getByRole('link', { name: 'Request a quote' });
+  assert.match(await quote.getAttribute('href'), /^mailto:info@totaggroup\.com\?subject=TOTAG%20quote%20request%3A%20School%20benches/);
+  await page.keyboard.press('Escape');
+  assert.equal(await showroom.getByText('Open test orders', { exact: true }).count(), 0);
   assert.equal(await page.getByRole('heading', { name: 'Synthetic inactive item' }).count(), 0);
 } finally {
   await browser.close();
