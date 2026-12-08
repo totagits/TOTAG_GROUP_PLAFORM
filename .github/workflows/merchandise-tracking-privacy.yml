@@ -1,0 +1,124 @@
+name: Merchandise tracking privacy
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/merchandise-tracking-privacy.yml'
+      - 'server/routes.ts'
+      - 'server/storage.ts'
+      - 'server/db.ts'
+      - 'shared/schema.ts'
+
+permissions:
+  contents: read
+
+jobs:
+  tracking-privacy:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: tracking_test
+          POSTGRES_PASSWORD: tracking_test
+          POSTGRES_DB: tracking_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tracking_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://tracking_test:tracking_test@127.0.0.1:5432/tracking_test
+      NODE_ENV: test
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Check public tracking against PostgreSQL
+        run: |
+          cat > .merchandise-tracking-test.ts <<'TS'
+          import assert from 'node:assert/strict';
+          import { once } from 'node:events';
+          import type { AddressInfo } from 'node:net';
+          import express from 'express';
+          import { pool } from './server/db';
+          import { registerRoutes } from './server/routes';
+
+          const server = await registerRoutes(express());
+          try {
+            await pool.query(`
+              CREATE TABLE orders (
+                id integer PRIMARY KEY,
+                order_number text NOT NULL UNIQUE,
+                status text NOT NULL,
+                estimated_delivery timestamp,
+                customer_phone text,
+                delivery_address text,
+                total numeric
+              );
+              CREATE TABLE deliveries (
+                id integer PRIMARY KEY,
+                order_id integer NOT NULL REFERENCES orders(id),
+                status text NOT NULL,
+                estimated_arrival timestamp,
+                updated_at timestamp NOT NULL,
+                driver_phone text,
+                recipient_signature text
+              );
+              INSERT INTO orders VALUES
+                (1, 'QA-DELIVERY', 'shipped', '2026-12-10 15:00', 'private-phone', 'private-address', 25),
+                (2, 'QA-LEGACY', 'confirmed', NULL, 'private-phone', NULL, 10);
+              INSERT INTO deliveries VALUES
+                (1, 1, 'pending', NULL, '2026-12-08 10:00', 'private-driver', NULL),
+                (2, 1, 'in_transit', '2026-12-10 13:00', '2026-12-08 10:00', 'private-driver', 'private-signature'),
+                (3, 1, 'failed', NULL, '2026-12-07 10:00', 'private-driver', NULL);
+            `);
+
+            server.listen(0, '127.0.0.1');
+            await once(server, 'listening');
+            const { port } = server.address() as AddressInfo;
+            const lookup = (reference: string) => fetch(`http://127.0.0.1:${port}/api/orders/${reference}`);
+
+            const tracked = await lookup('QA-DELIVERY');
+            assert.equal(tracked.status, 200);
+            assert.equal(tracked.headers.get('cache-control'), 'no-store');
+            assert.deepEqual(await tracked.json(), {
+              success: true,
+              order: {
+                orderNumber: 'QA-DELIVERY', status: 'shipped', estimatedDelivery: '2026-12-10T15:00:00.000Z',
+              },
+              delivery: { status: 'in_transit', estimatedArrival: '2026-12-10T13:00:00.000Z' },
+            });
+
+            const legacy = await lookup('QA-LEGACY');
+            assert.equal(legacy.status, 200);
+            assert.deepEqual(await legacy.json(), {
+              success: true,
+              order: { orderNumber: 'QA-LEGACY', status: 'confirmed', estimatedDelivery: null },
+              delivery: null,
+            });
+
+            const missing = await lookup('QA-MISSING');
+            assert.equal(missing.status, 404);
+            assert.deepEqual(await missing.json(), { success: false, error: 'Order not found' });
+
+            await pool.query('ALTER TABLE orders RENAME TO unavailable_orders');
+            const failed = await lookup('QA-DELIVERY');
+            assert.equal(failed.status, 500);
+            assert.deepEqual(await failed.json(), { success: false, error: 'Failed to fetch order' });
+          } finally {
+            if (server.listening) {
+              await new Promise<void>((resolve, reject) => {
+                server.close(error => error ? reject(error) : resolve());
+              });
+            }
+            await pool.end();
+          }
+          TS
+          npx --no-install tsx .merchandise-tracking-test.ts
