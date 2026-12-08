@@ -7,6 +7,7 @@ on:
       - 'scripts/verify-operations-access.ts'
       - 'scripts/walkthrough-operations-access.mjs'
       - 'scripts/prepare-platform-database.ts'
+      - 'scripts/link-operations-staff.ts'
       - 'server/routes.ts'
       - 'server/storage.ts'
       - 'server/operationsSessions.ts'
@@ -49,7 +50,11 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Prepare synthetic shared database
-        run: npx --no-install tsx scripts/prepare-platform-database.ts --apply
+        run: |
+          npx --no-install tsx scripts/prepare-platform-database.ts --check --operations
+          npx --no-install tsx scripts/prepare-platform-database.ts --apply --operations
+          test "$(psql "$DATABASE_URL" -Atc "select to_regclass('public.employees') is null")" = t
+          test "$(psql "$DATABASE_URL" -Atc "select to_regclass('public.operations_identity_links') is not null")" = t
       - name: Check workspace sessions and subsidiary isolation
         run: npx --no-install tsx scripts/verify-operations-access.ts
       - run: npm run build
