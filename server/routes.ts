@@ -1193,7 +1193,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/orders", async (req, res) => {
     try {
       const orderData = req.body;
-      console.log("Creating order with data:", orderData);
+      const productIds = Array.isArray(orderData?.cartItems)
+        ? orderData.cartItems.map((item: { id?: number }) => Number(item?.id))
+          .filter((id: number) => Number.isInteger(id) && id > 0 && id <= 2147483647)
+        : [];
+      if (await storage.hasQuoteOnlyProducts(productIds)) {
+        return res.status(409).json({ success: false, error: "Request a quote for quotation-only products." });
+      }
       
       const result = await storage.createOrder(orderData);
       
