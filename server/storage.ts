@@ -150,7 +150,7 @@ interface OrderTrackingStatus {
   delivery: { status: string; estimatedArrival: Date | null } | null;
 }
 
-type StorefrontProduct = Pick<Product, "id" | "sku" | "name" | "description" | "category" | "price" | "imageUrl" | "specifications" | "wholeSalePrice"> & { inStock: boolean };
+type StorefrontProduct = Pick<Product, "id" | "sku" | "name" | "description" | "category" | "imageUrl" | "specifications" | "wholeSalePrice"> & { price: string | null; inStock: boolean; quoteOnly: boolean };
 
 export interface IStorage {
   // User methods
@@ -241,6 +241,7 @@ export interface IStorage {
 
   // CMS Functions - Full Content Management
   getStorefrontProducts(): Promise<StorefrontProduct[]>;
+  hasQuoteOnlyProducts(ids: number[]): Promise<boolean>;
   getAllProducts(): Promise<any[]>;
   createProduct(productData: any): Promise<any>;
   updateProduct(id: number, productData: any): Promise<any>;
@@ -935,12 +936,21 @@ export class DatabaseStorage implements IStorage {
   async getStorefrontProducts(): Promise<StorefrontProduct[]> {
     return db.select({
       id: products.id, sku: products.sku, name: products.name, description: products.description,
-      category: products.category, price: products.price, imageUrl: products.imageUrl,
+      category: products.category, imageUrl: products.imageUrl,
+      price: sql<string | null>`case when ${products.status} <> 'quote_only' then ${products.price} end`,
       specifications: products.specifications,
-      wholeSalePrice: sql<string | null>`case when ${products.isWholesale} then ${products.wholeSalePrice} else null end`,
+      wholeSalePrice: sql<string | null>`case when ${products.isWholesale} and ${products.status} <> 'quote_only' then ${products.wholeSalePrice} else null end`,
+      quoteOnly: sql<boolean>`${products.status} = 'quote_only'`,
       inStock: sql<boolean>`${products.status} = 'active' and ${products.stockQuantity} > 0`,
-    }).from(products).where(inArray(products.status, ["active", "out_of_stock"]))
+    }).from(products).where(inArray(products.status, ["active", "out_of_stock", "quote_only"]))
       .orderBy(products.name, products.id);
+  }
+
+  async hasQuoteOnlyProducts(ids: number[]): Promise<boolean> {
+    if (!ids.length) return false;
+    const matches = await db.select({ id: products.id }).from(products)
+      .where(and(eq(products.status, "quote_only"), inArray(products.id, ids))).limit(1);
+    return matches.length > 0;
   }
 
   async getAllProducts(): Promise<Product[]> {
