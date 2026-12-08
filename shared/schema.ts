@@ -18,6 +18,14 @@ export const users = pgTable("users", {
 });
 
 // Human Resource Management Information System (HRMIS) Tables
+export const operationsSessions = pgTable("operations_sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, table => [
+  index("operations_sessions_expires_idx").on(table.expiresAt),
+]);
+
 export const employees = pgTable("employees", {
   id: serial("id").primaryKey(),
   tenantId: text("tenant_id").notNull(), // CRITICAL: Tenant scoping for multi-tenant security
