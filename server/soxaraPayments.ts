@@ -51,6 +51,13 @@ export function liveSoxaraConfig(env = process.env) {
 
 type Config = NonNullable<ReturnType<typeof liveSoxaraConfig>>;
 
+export class SoxaraCheckoutError extends Error {
+  constructor(public readonly category: string, message: string) {
+    super(message);
+    this.name = "SoxaraCheckoutError";
+  }
+}
+
 export async function createLiveSoxaraLink(config: Config, checkout: {
   subsidiary: Subsidiary;
   orderId: string;
@@ -84,8 +91,18 @@ export async function createLiveSoxaraLink(config: Config, checkout: {
     redirect: "error",
     signal: AbortSignal.timeout(10000),
   });
-  if (!response.ok) throw new Error("SoXara link request failed");
-  const { data: link } = z.object({ success: z.literal(true), data: linkSchema }).parse(await response.json());
+  if (!response.ok) {
+    throw new SoxaraCheckoutError("provider_http_" + response.status, "SoXara link request failed");
+  }
+  const body = await response.json().catch(() => {
+    throw new SoxaraCheckoutError("invalid_json", "SoXara link response was not valid JSON");
+  });
+  const parsed = z.object({ success: z.literal(true), data: linkSchema }).safeParse(body);
+  if (!parsed.success) {
+    const fields = parsed.error.issues.map(issue => issue.path.join(".") || "response");
+    throw new SoxaraCheckoutError("invalid_response:" + [...new Set(fields)].join(","), "SoXara link response was invalid");
+  }
+  const link = parsed.data.data;
   const matchesMetadata = link.metadata?.subsidiary === checkout.subsidiary && link.metadata.order_id === orderId;
   // Live responses can identify the settlement account by user_id without echoing
   // sub_merchant_id. Bind that owner to the authenticated, wallet-routed request.
@@ -94,7 +111,11 @@ export async function createLiveSoxaraLink(config: Config, checkout: {
     : !!link.user_id && link.environment === "live" && matchesMetadata;
   if (!matchesWallet || (link.metadata && !matchesMetadata) ||
       link.amount !== checkout.amount || link.currency !== checkout.currency)
-    throw new Error("SoXara link did not match the order and settlement wallet");
+    throw new SoxaraCheckoutError(
+      !matchesWallet ? "settlement_identity_mismatch" : !matchesMetadata && link.metadata
+        ? "order_metadata_mismatch" : "amount_or_currency_mismatch",
+      "SoXara link did not match the order and settlement wallet",
+    );
   return { id: link.id, code: link.link_code, ownerId: link.user_id ?? null };
 }
 
