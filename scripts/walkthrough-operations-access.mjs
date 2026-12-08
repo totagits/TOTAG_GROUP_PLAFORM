@@ -37,9 +37,22 @@ try {
   assert.equal(await status('/api/orders'), 200);
   assert.equal(await status('/api/farm/livestock'), 403);
 
+  await page.getByRole('button', { name: 'Inventory', exact: true }).click();
+  await page.getByRole('button', { name: 'Add product', exact: true }).click();
+  await page.getByLabel('Product name').fill('Synthetic browser-published product');
+  await page.getByLabel('SKU', { exact: true }).fill('QA-BROWSER-CATALOG');
+  await page.getByLabel('Category').fill('Test');
+  await page.getByLabel('Unit price (LRD)').fill('125.50');
+  await page.getByLabel('Units in stock').fill('4');
+  await page.getByRole('button', { name: 'Publish product', exact: true }).click();
+  await page.getByText('Synthetic browser-published product', { exact: true }).waitFor();
   await logout.click();
   await page.waitForURL(/merchant-login/);
   assert.equal(await status('/api/orders'), 401);
+  await page.goto(address + '/general-merchandise');
+  await page.getByRole('heading', { name: 'Synthetic browser-published product' }).waitFor();
+  await page.getByRole('heading', { name: 'Synthetic published item' }).waitFor();
+  assert.equal(await page.getByRole('heading', { name: 'Synthetic inactive item' }).count(), 0);
 } finally {
   await browser.close();
 }
