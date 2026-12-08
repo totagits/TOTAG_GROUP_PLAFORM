@@ -348,18 +348,21 @@ router.post("/orders/:id/pay",asyncRoute(async(req,res)=>{
       checkoutStage = "save_link";
       const saved = await pool.query(`
         UPDATE kitchen_orders SET payment_reference=$2, soxara_link_code=$3,
-          soxara_link_owner_id=COALESCE(soxara_link_owner_id,$5), updated_at=NOW()
+          soxara_link_owner_id=COALESCE(soxara_link_owner_id,$5::text), updated_at=NOW()
         WHERE id=$1 AND payment_method='soxara_live' AND payment_status IN ('pending','failed')
           AND soxara_wallet_id=$4 AND (payment_reference IS NULL OR payment_reference=$2)
-          AND (soxara_link_owner_id IS NULL OR $5 IS NULL OR soxara_link_owner_id=$5)
+          AND (soxara_link_owner_id IS NULL OR $5::text IS NULL OR soxara_link_owner_id=$5::text)
         RETURNING payment_status
       `, [order.id,link.id,link.code,wallet,link.ownerId]);
       if (!saved.rowCount) return problem(res,409,"The order payment has changed. Refresh order tracking");
       return res.json({success:true,paymentStatus:saved.rows[0].payment_status,checkoutUrl:soxaraCheckoutUrl(link.code)});
     } catch (error) {
+      const code = checkoutStage === "save_link" ? (error as { code?: unknown } | null)?.code : null;
+      const databaseCode = typeof code === "string" && /^[0-9A-Z]{5}$/.test(code) ? code : undefined;
       console.warn("Kitchen SoXara checkout failed", {
         stage: checkoutStage,
         category: error instanceof SoxaraCheckoutError ? error.category : "unexpected",
+        databaseCode,
       });
       return problem(res,502,"SoXara checkout is temporarily unavailable. Reopen this order to retry");
     }
