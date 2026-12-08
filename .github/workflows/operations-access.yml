@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/operations-access.yml'
       - 'scripts/verify-operations-access.ts'
+      - 'scripts/walkthrough-operations-access.mjs'
       - 'scripts/prepare-platform-database.ts'
       - 'server/routes.ts'
       - 'server/storage.ts'
@@ -52,3 +53,19 @@ jobs:
       - name: Check workspace sessions and subsidiary isolation
         run: npx --no-install tsx scripts/verify-operations-access.ts
       - run: npm run build
+      - name: Walk through Farm and Merchandise sign-in in Chromium
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "UPDATE users SET is_active = true WHERE username = 'farm-member'; UPDATE users SET role = 'General Manager' WHERE username = 'merchant-gm'"
+          browser_prefix="$RUNNER_TEMP/operations-browser"
+          npm install --prefix "$browser_prefix" --no-package-lock playwright@1.56.1
+          "$browser_prefix/node_modules/.bin/playwright" install chromium
+          export OPERATIONS_PLAYWRIGHT_PATH="$browser_prefix/node_modules/playwright"
+          npm start > "$RUNNER_TEMP/operations-server.log" 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5000/farm/login >/dev/null 2>&1; then break; fi
+            if ! kill -0 "$app_pid" 2>/dev/null; then cat "$RUNNER_TEMP/operations-server.log"; exit 1; fi
+            sleep 1
+          done
+          node scripts/walkthrough-operations-access.mjs
