@@ -107,6 +107,9 @@ import FIMSContractsPage from "@/pages/saas/modules/fims-contracts";
 import FIMSProjectsPage from "@/pages/saas/modules/fims-projects";
 import FieldWorkerPortal from "@/pages/field/worker-portal";
 
+const usesCateringPath = (path: string) =>
+  path === "/catering" || path === "/catering/kitchen" || path.startsWith("/catering/kitchen/");
+
 // Hybrid Location Hook supporting both standard path URLs (/solar), hash routes (/#/solar), and in-page anchor links (/#contact)
 const useHybridLocation = () => {
   const getPath = () => {
@@ -138,8 +141,13 @@ const useHybridLocation = () => {
 
   useEffect(() => {
     const handler = () => {
+      const { pathname, search, hash } = window.location;
+      if (usesCateringPath(pathname) && hash === "#" + pathname) {
+        window.history.replaceState(window.history.state, "", pathname + search);
+      }
       setLoc(getPath());
     };
+    handler();
     window.addEventListener("hashchange", handler);
     window.addEventListener("popstate", handler);
     return () => {
@@ -153,6 +161,10 @@ const useHybridLocation = () => {
       const target = to.startsWith("/") ? to : "/" + to;
       try {
         window.history.pushState(null, "", target);
+        if (usesCateringPath(window.location.pathname)) {
+          setLoc(getPath());
+          return;
+        }
       } catch (e) {}
       try {
         window.location.hash = target;
