@@ -80,7 +80,7 @@ export default function MerchandiseQuotes({ staff = false }: { staff?: boolean }
       {!staff && <p className="mt-2 text-sm text-slate-300">Return in this browser to read replies and review your quotation.</p>}
     </header>
     {list.isLoading && <p className="my-5" role="status">Loading quote requests…</p>}
-    {list.error && <p className="my-5" role="alert">{list.error.message}{staff && <> <a className="underline" href="/merchant-login">Staff sign-in</a></>}</p>
+    {list.error && <p className="my-5" role="alert">{list.error.message}{staff && <> <a className="underline" href="/merchant-login">Staff sign-in</a></>}</p>}
     {list.data && <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)]">
       <aside aria-label="Quote requests" className="space-y-2">
         {!list.data.requests.length && <p className="rounded-lg border bg-white p-4">No quote requests yet.</p>}
