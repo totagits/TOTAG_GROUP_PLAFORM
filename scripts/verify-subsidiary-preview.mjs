@@ -7,6 +7,10 @@ try {
   page.setDefaultTimeout(12000);
   const base = "http://127.0.0.1:4173";
 
+  await page.route("**/*", route => {
+    const origin = new URL(route.request().url()).origin;
+    return origin === base ? route.continue() : route.abort();
+  });
   await page.route("**/api/orders/*", route => {
     const number = new URL(route.request().url()).pathname.split("/").pop();
     if (number === "QA-VERIFIED") {
@@ -20,7 +24,7 @@ try {
   });
   await page.goto(base + "/order-tracking");
   for (const [number, label] of [
-    ["QA-VERIFIED", "QA-VERIFIED"],
+    ["QA-VERIFIED", "Order #QA-VERIFIED"],
     ["TGM-2025-001", "Order not found. Please check your order number."],
     ["QA-OFFLINE", "Order tracking is temporarily unavailable. Please try again later."],
   ]) {
@@ -45,7 +49,6 @@ try {
   await page.getByPlaceholder("e.g. customs@globalpharma.be").fill("qa@example.invalid");
   await page.getByPlaceholder("e.g. +231 77 000 1122").fill("0000000000");
   const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Review Terms & Electronically Sign Contract" }) });
-  await form.locator("input").filter({ visible: true }).all();
   const officer = form.locator("input").filter({ visible: true });
   const legalInput = await officer.evaluateAll(inputs => inputs.find(i => /manager|director|name.*title/i.test(i.placeholder))?.placeholder);
   assert.ok(legalInput, "Cargo officer input could not be found");
