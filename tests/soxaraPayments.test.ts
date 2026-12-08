@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
 import {
-  createLiveSoxaraLink, liveSoxaraConfig, readLiveSoxaraNotification, settlementSubsidiaries,
+  createLiveSoxaraLink, liveSoxaraConfig, matchesSoxaraSettlement, readLiveSoxaraNotification, settlementSubsidiaries,
 } from "../server/soxaraPayments";
 
 const wallets = Object.fromEntries(settlementSubsidiaries.map(unit => [unit, "test-wallet-" + unit]));
@@ -95,4 +95,38 @@ test("only signed live notifications matching the payment link are accepted", ()
   assert.throws(() => readLiveSoxaraNotification(...event("live", "other-link")), /did not match/);
   assert.throws(() => readLiveSoxaraNotification(valid[0], valid[1], config.secret, now + 301), /timestamp/);
   assert.throws(() => readLiveSoxaraNotification(valid[0], valid[1], "other-secret", now), /signature/);
+});
+
+test("accepts the live API link shape, and binds settlement to its returned owner", async () => {
+  const data = {
+    id: "provider-link", user_id: "provider-owner", link_code: "PL-FIXTURE",
+    amount: 1250, currency: "USD", environment: "live",
+    metadata: { subsidiary: "catering", order_id: "order-1" },
+  };
+  const reply = (link: Record<string, unknown>) => async () => Response.json({ success: true, data: link });
+  const link = await createLiveSoxaraLink(config, checkout, reply(data));
+  assert.equal(link.ownerId, data.user_id);
+  await assert.rejects(createLiveSoxaraLink(config, checkout,
+    reply({ ...data, metadata: { ...data.metadata, order_id: "another-order" } })), /settlement wallet/);
+  await assert.rejects(createLiveSoxaraLink(config, checkout,
+    reply({ ...data, user_id: undefined })), /settlement wallet/);
+  await assert.rejects(createLiveSoxaraLink(config, checkout,
+    reply({ ...data, sub_merchant_id: wallets.solar })), /settlement wallet/);
+
+  const raw = Buffer.from(JSON.stringify({
+    type: "payment.completed",
+    data: {
+      payment: { id: "provider-payment", payment_link_id: link.id, amount: data.amount,
+        currency: data.currency, environment: "live", status: "completed" },
+      link: data,
+    },
+  }));
+  const now = 1800000000;
+  const mac = createHmac("sha256", config.secret).update(now + ".").update(raw).digest("hex");
+  const notice = readLiveSoxaraNotification(raw, "t=" + now + ",v1=" + mac, config.secret, now);
+  const saved = { walletId: wallets.catering, ownerId: link.ownerId };
+  assert.ok(matchesSoxaraSettlement(saved, notice));
+  assert.equal(matchesSoxaraSettlement(saved, { ...notice, ownerId: "another-owner" }), false);
+  assert.equal(matchesSoxaraSettlement(saved, { ...notice, walletId: wallets.solar }), false);
+  assert.equal(matchesSoxaraSettlement({ ...saved, ownerId: null }, notice), false);
 });

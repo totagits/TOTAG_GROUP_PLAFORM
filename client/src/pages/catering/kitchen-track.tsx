@@ -11,7 +11,7 @@ type Order = {id:string;status:string;paymentStatus:string;paymentMethod?:string
   items:{name:string;variant:string;quantity:number;unitPriceCents:number|null;sides:string[]}[];
   subtotalCents:number|null;deliveryFeeCents:number|null;totalCents:number|null;
   driverName:string|null;driverPhone:string|null;createdAt:string;
-  soxaraPaymentId?:string|null;paymentCurrency?:string|null;paymentAmountMinor?:number|null;cblRateDate?:string|null;cblRateSource?:string|null;exchangeRate?:number|null;
+  soxaraCheckoutReady?:boolean;soxaraPaymentId?:string|null;paymentCurrency?:string|null;paymentAmountMinor?:number|null;cblRateDate?:string|null;cblRateSource?:string|null;exchangeRate?:number|null;
   manualPayment?:{merchant_number:string;merchant_name:string;submitted:boolean}|null;
   events:{status:string;note:string|null;at:string}[]};
 const commonFlow=["awaiting_quote","awaiting_payment","paid","accepted","preparing","ready"];
@@ -240,7 +240,9 @@ export default function KitchenTracking(){
           ) : order.paymentMethod==="soxara_live" ?
             <p role="status">{order.paymentStatus==="failed"
               ? "SoXara reported an unsuccessful payment. Reopen checkout to retry."
-              : "Awaiting payment confirmation from SoXara."}</p> :
+              : order.soxaraCheckoutReady
+                ? "Awaiting payment confirmation from SoXara."
+                : "Checkout has not opened yet. Reopen SoXara checkout to continue."}</p> :
             order.paymentStatus==="failed" && order.paymentMethod==="soxara_sandbox" ?
             <><p role="status">SoXara reported that the test payment failed. You can reopen the test checkout or refresh to check for a later confirmation.</p>
               <button disabled={loading} onClick={verify} className="rounded-lg bg-green-700 text-white px-4 py-2">Refresh payment status</button></> :

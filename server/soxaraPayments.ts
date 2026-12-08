@@ -16,7 +16,10 @@ const linkSchema = z.object({
   link_code: z.string().regex(/^PL-[A-Za-z0-9_-]+$/),
   amount,
   currency,
-  sub_merchant_id: providerId,
+  sub_merchant_id: providerId.nullish(),
+  user_id: providerId.nullish(),
+  environment: z.literal("live").optional(),
+  metadata: z.object({ subsidiary: z.enum(settlementSubsidiaries), order_id: providerId }).optional(),
 });
 const paymentSchema = z.object({
   id: providerId,
@@ -28,7 +31,7 @@ const paymentSchema = z.object({
 });
 const eventSchema = z.object({
   type: z.enum(["payment.completed", "payment.failed"]),
-  data: z.object({ payment: paymentSchema, link: linkSchema.pick({ id: true, sub_merchant_id: true }) }),
+  data: z.object({ payment: paymentSchema, link: linkSchema.pick({ id: true, sub_merchant_id: true, user_id: true }) }),
 });
 
 export function liveSoxaraConfig(env = process.env) {
@@ -83,9 +86,16 @@ export async function createLiveSoxaraLink(config: Config, checkout: {
   });
   if (!response.ok) throw new Error("SoXara link request failed");
   const { data: link } = z.object({ success: z.literal(true), data: linkSchema }).parse(await response.json());
-  if (link.sub_merchant_id !== walletId || link.amount !== checkout.amount || link.currency !== checkout.currency)
+  const matchesMetadata = link.metadata?.subsidiary === checkout.subsidiary && link.metadata.order_id === orderId;
+  // Live responses can identify the settlement account by user_id without echoing
+  // sub_merchant_id. Bind that owner to the authenticated, wallet-routed request.
+  const matchesWallet = link.sub_merchant_id
+    ? link.sub_merchant_id === walletId
+    : !!link.user_id && link.environment === "live" && matchesMetadata;
+  if (!matchesWallet || (link.metadata && !matchesMetadata) ||
+      link.amount !== checkout.amount || link.currency !== checkout.currency)
     throw new Error("SoXara link did not match the order and settlement wallet");
-  return { id: link.id, code: link.link_code };
+  return { id: link.id, code: link.link_code, ownerId: link.user_id ?? null };
 }
 
 export function soxaraCheckoutUrl(code: string) {
@@ -112,7 +122,18 @@ export function readLiveSoxaraNotification(raw: Buffer, signature: string, secre
   verifySoxaraSignature(raw, signature, secret, nowSeconds);
   const event = eventSchema.parse(JSON.parse(raw.toString("utf8")));
   const { payment, link } = event.data;
-  if (event.type !== "payment." + payment.status || link.id !== payment.payment_link_id)
+  if (event.type !== "payment." + payment.status || link.id !== payment.payment_link_id ||
+      (!link.sub_merchant_id && !link.user_id))
     throw new Error("SoXara notification did not match its payment link");
-  return { payment, walletId: link.sub_merchant_id };
+  return { payment, walletId: link.sub_merchant_id ?? null, ownerId: link.user_id ?? null };
+}
+
+
+export function matchesSoxaraSettlement(
+  saved: { walletId: string; ownerId: string | null },
+  reported: { walletId: string | null; ownerId: string | null },
+) {
+  if (reported.walletId && reported.walletId !== saved.walletId) return false;
+  if (reported.ownerId && saved.ownerId && reported.ownerId !== saved.ownerId) return false;
+  return reported.walletId === saved.walletId || (!!reported.ownerId && reported.ownerId === saved.ownerId);
 }
