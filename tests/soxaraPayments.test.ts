@@ -17,12 +17,17 @@ const config = liveSoxaraConfig(env)!;
 const checkout = { subsidiary: "catering", orderId: "order-1", title: "Kitchen order", amount: 1250,
   currency: "USD", redirectPath: "/catering/kitchen/track?soxara_return=1" } as const;
 
-test("live activation requires a separate wallet for every subsidiary and stays off on staging", () => {
+test("Kitchen can activate with only its wallet and live checkout stays off on staging", () => {
   assert.ok(config);
   assert.equal(settlementSubsidiaries.length, 9);
   assert.equal(liveSoxaraConfig({ ...env, APP_ENV: "codex-staging" }), null);
   assert.equal(liveSoxaraConfig({ ...env, SOXARA_LIVE_ENABLED: "false" }), null);
   assert.equal(liveSoxaraConfig({ ...env, SOXARA_LIVE_API_KEY: "sxm_test_fixture" }), null);
+  const kitchenOnly = liveSoxaraConfig({ ...env, SOXARA_LIVE_SUB_MERCHANT_IDS:
+    JSON.stringify({ catering: wallets.catering }) });
+  assert.deepEqual(kitchenOnly?.wallets, { catering: wallets.catering });
+  assert.equal(liveSoxaraConfig({ ...env, SOXARA_LIVE_SUB_MERCHANT_IDS:
+    JSON.stringify({ solar: wallets.solar }) }), null);
   assert.equal(liveSoxaraConfig({ ...env, SOXARA_LIVE_SUB_MERCHANT_IDS: "{}" }), null);
   assert.equal(liveSoxaraConfig({ ...env, SOXARA_LIVE_SUB_MERCHANT_IDS:
     JSON.stringify({ ...wallets, solar: wallets.catering }) }), null);
@@ -59,6 +64,17 @@ test("checkout rejects a different provider wallet and a return URL outside TOTA
   })), /settlement wallet/);
   await assert.rejects(createLiveSoxaraLink(config, { ...checkout, redirectPath: "//example.com" }),
     /Invalid SoXara return URL/);
+});
+
+test("checkout cannot create a parent-wallet link for an unconfigured subsidiary", async () => {
+  const kitchenOnly = liveSoxaraConfig({ ...env, SOXARA_LIVE_SUB_MERCHANT_IDS:
+    JSON.stringify({ catering: wallets.catering }) })!;
+  let calledProvider = false;
+  await assert.rejects(createLiveSoxaraLink(kitchenOnly, { ...checkout, subsidiary: "solar" }, async () => {
+    calledProvider = true;
+    throw new Error("Unconfigured subsidiary attempted to call SoXara");
+  }));
+  assert.equal(calledProvider, false);
 });
 
 test("only signed live notifications matching the payment link are accepted", () => {

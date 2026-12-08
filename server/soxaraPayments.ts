@@ -38,9 +38,9 @@ export function liveSoxaraConfig(env = process.env) {
       !/^sxm_live_[A-Za-z0-9_-]+$/.test(key) || !secret) return null;
   try {
     const wallets = walletSchema.parse(JSON.parse(env.SOXARA_LIVE_SUB_MERCHANT_IDS ?? "{}"));
-    const ids = settlementSubsidiaries.map(subsidiary => wallets[subsidiary]);
-    if (ids.some(id => !id) || new Set(ids).size !== settlementSubsidiaries.length) return null;
-    return { key, secret, wallets };
+    const ids = Object.values(wallets);
+    if (!wallets.catering || new Set(ids).size !== ids.length) return null;
+    return { key, secret, wallets: { ...wallets, catering: wallets.catering } };
   } catch {
     return null;
   }
