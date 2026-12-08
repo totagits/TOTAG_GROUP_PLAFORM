@@ -44,7 +44,7 @@ export default function KitchenStaffLogin(){
       <header className="mt-6 rounded-t-3xl bg-gradient-to-r from-green-950 to-green-800 p-7 text-white">
         <ChefHat className="mb-3 h-11 w-11 text-amber-200" strokeWidth={1.6} aria-hidden="true"/>
         <h1 className="text-2xl font-black">TOTAG Kitchen Staff Login</h1>
-        <p className="mt-2 text-sm text-green-100">Access quotations, orders, verified payments, food preparation and delivery operations.</p>
+        <p className="mt-2 text-sm text-green-100">Sign in with your Kitchen staff or delivery driver account.</p>
       </header>
       <form onSubmit={submit} className="space-y-5 rounded-b-3xl border border-green-100 bg-white p-7 shadow-md">
         <label className="block text-sm font-bold" htmlFor="kitchen-staff-username">Staff username
@@ -54,7 +54,7 @@ export default function KitchenStaffLogin(){
           <input id="kitchen-staff-password" type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required className="mt-2 block w-full rounded-xl border border-gray-300 p-3"/>
         </label>
         {error&&<p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-        <button type="submit" disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 font-bold text-white hover:bg-orange-700 disabled:opacity-50"><LockKeyhole size={18} aria-hidden="true"/>{busy?"Signing in...":"Open Kitchen Operations Workspace"}</button>
+        <button type="submit" disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 font-bold text-white hover:bg-orange-700 disabled:opacity-50"><LockKeyhole size={18} aria-hidden="true"/>{busy?"Signing in...":"Sign in"}</button>
         <p className="text-xs text-gray-600">Authorized staff only. Request individual credentials from the TOTAG Catering administrator. Never share account passwords.</p>
       </form>
     </div>
