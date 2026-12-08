@@ -31,6 +31,7 @@ jobs:
           --health-retries 12
     env:
       DATABASE_URL: postgresql://tracking_test:tracking_test@127.0.0.1:5432/tracking_test
+      JWT_SECRET: synthetic-merchandise-ci-secret-for-isolated-fixtures-only
       NODE_ENV: test
       TZ: UTC
     steps:
