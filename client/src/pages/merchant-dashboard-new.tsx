@@ -201,6 +201,11 @@ export default function MerchantDashboard() {
                   Back to Store
                 </Button>
               </Link>
+              {(user?.role === "General Manager" || user?.role === "Sales Team") && (
+                <Button variant="outline" size="sm" asChild>
+                  <a href="/general-merchandise?view=quotes&amp;access=staff">Quote inbox</a>
+                </Button>
+              )}
               <div className="flex items-center space-x-3">
                 <img src={TGMLogo} alt="TGM Logo" className="h-10 w-10 rounded-full" />
                 <div>

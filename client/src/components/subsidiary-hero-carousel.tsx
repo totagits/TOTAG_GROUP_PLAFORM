@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 export interface SubsidiarySlide {
   url: string;
   caption?: string;
+  spritePosition?: string;
 }
 
 export interface SubsidiaryHeroProps {
@@ -78,8 +79,18 @@ export default function SubsidiaryHeroCarousel({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.8 }}
           className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat"
-          style={{ backgroundImage: `url('${currentSlide?.url}')` }}
-        />
+          style={currentSlide?.spritePosition ? undefined : { backgroundImage: `url('${currentSlide?.url}')` }}
+          aria-hidden="true"
+        >
+          {currentSlide?.spritePosition && <div
+            className="absolute left-0 top-1/2 aspect-[3/4] w-full -translate-y-1/2 bg-no-repeat"
+            style={{
+              backgroundImage: `url('${currentSlide.url}')`,
+              backgroundSize: "400% 200%",
+              backgroundPosition: currentSlide.spritePosition,
+            }}
+          />}
+        </motion.div>
       </AnimatePresence>
 
       {/* Dark Glass Morphic Gradient Overlay */}

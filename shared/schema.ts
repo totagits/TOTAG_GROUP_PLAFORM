@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, timestamp, numeric, varchar, jsonb, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, numeric, varchar, jsonb, index, uniqueIndex, uuid, bigint, date, primaryKey, foreignKey } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations } from "drizzle-orm";
@@ -25,6 +25,57 @@ export const operationsIdentityLinks = pgTable("operations_identity_links", {
 }, table => [
   uniqueIndex("operations_identity_source_scope_idx").on(table.cateringStaffId, table.subsidiary),
 ]);
+
+export const merchandiseRfqs = pgTable("merchandise_rfqs", {
+  id: uuid("id").primaryKey(),
+  buyerId: text("buyer_id").notNull(),
+  offer: text("offer").notNull(),
+  brief: text("brief").notNull(),
+  assignedTo: integer("assigned_to").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, t => [
+  index("merchandise_rfqs_buyer_idx").on(t.buyerId, t.createdAt),
+  index("merchandise_rfqs_assignment_idx").on(t.assignedTo, t.createdAt),
+]);
+
+export const merchandiseRfqMessages = pgTable("merchandise_rfq_messages", {
+  id: uuid("id").primaryKey(),
+  rfqId: uuid("rfq_id").notNull().references(() => merchandiseRfqs.id),
+  authorId: text("author_id").notNull(),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, t => [index("merchandise_rfq_messages_request_idx").on(t.rfqId, t.createdAt)]);
+
+export const merchandiseQuoteVersions = pgTable("merchandise_quote_versions", {
+  rfqId: uuid("rfq_id").notNull().references(() => merchandiseRfqs.id),
+  version: integer("version").notNull(),
+  lineItems: jsonb("line_items").notNull(),
+  totalCents: bigint("total_cents", { mode: "number" }).notNull(),
+  scope: text("scope").notNull(),
+  delivery: text("delivery").notNull(),
+  paymentTerms: text("payment_terms").notNull(),
+  expiresOn: date("expires_on").notNull(),
+  issuedAt: timestamp("issued_at", { withTimezone: true }).defaultNow().notNull(),
+}, t => [primaryKey({ columns: [t.rfqId, t.version] })]);
+
+export const merchandiseQuoteHandoffs = pgTable("merchandise_quote_handoffs", {
+  id: uuid("id").primaryKey(),
+  rfqId: uuid("rfq_id").notNull().unique(),
+  version: integer("version").notNull(),
+  kind: text("kind").notNull(),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }).defaultNow().notNull(),
+}, t => [foreignKey({
+  columns: [t.rfqId, t.version],
+  foreignColumns: [merchandiseQuoteVersions.rfqId, merchandiseQuoteVersions.version],
+})]);
+
+export const merchandiseRfqAudit = pgTable("merchandise_rfq_audit", {
+  id: serial("id").primaryKey(),
+  actorId: text("actor_id").notNull(),
+  action: text("action").notNull(),
+  subjectId: uuid("subject_id").notNull().references(() => merchandiseRfqs.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
 
 export const operationsSessions = pgTable("operations_sessions", {
   tokenHash: text("token_hash").primaryKey(),

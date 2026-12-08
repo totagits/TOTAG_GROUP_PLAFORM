@@ -145,7 +145,7 @@ function sameOrigin(req: Request): boolean {
   }
 }
 
-function rejectOrigin(req: Request, res: Response) {
+export function rejectOrigin(req: Request, res: Response) {
   if (sameOrigin(req)) return false;
   res.status(403).json({ success: false, message: 'This action must originate in the TOTAG workspace.' });
   return true;

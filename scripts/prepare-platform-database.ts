@@ -17,6 +17,8 @@ if (!url) throw new Error('DATABASE_URL is required.');
 
 const desired = generateDrizzleJson(schema);
 const operationsTables = [
+  'merchandise_rfqs', 'merchandise_rfq_messages', 'merchandise_quote_versions',
+  'merchandise_quote_handoffs', 'merchandise_rfq_audit',
   'users', 'operations_sessions', 'operations_identity_links', 'catering_staff',
   'livestock', 'crops', 'equipment', 'tasks', 'activities', 'inventory', 'market_products',
   'market_orders', 'market_order_items', 'products', 'customers', 'orders', 'order_items',

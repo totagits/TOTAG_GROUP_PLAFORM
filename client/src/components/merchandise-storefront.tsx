@@ -1,5 +1,8 @@
 import offerArtwork from "../assets/merchandise-offers.webp";
-import { useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { Textarea } from "@/components/ui/textarea";
+import { quoteRequest, quotesPath, startQuoteSession } from "./merchandise-quotes";
 import { ArrowRight, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,16 +19,44 @@ const offers = [
 ];
 const categories = ["All offers", ...new Set(offers.map(offer=>offer.category))];
 
-function quoteLink(name?: string, prompt?: string) {
-  const subject = name ? `TOTAG quote request: ${name}` : "TOTAG Merchandise quote request";
-  return `mailto:info@totaggroup.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(prompt ?? "")}`;
+function offerPosition(index: number) {
+  return `${(index % 4) * 100 / 3}% ${index < 4 ? 0 : 100}%`;
 }
+
+export const merchandiseOfferSlides = offers.map((offer, index) => ({
+  url: offerArtwork, caption: offer.name, spritePosition: offerPosition(index),
+}));
 
 export default function MerchandiseStorefront() {
   const [category, setCategory] = useState("All offers");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<number | null>(null);
   const offer = selected === null ? undefined : offers[selected];
+  const [brief, setBrief] = useState("");
+  const attempt = useRef<{ id: string; offer: string; brief: string }>();
+  const quote = useMutation({
+    mutationFn: async (body: { id: string; offer: string; brief: string }) => {
+      await startQuoteSession();
+      return quoteRequest<{ id: string }>("", body);
+    },
+  });
+
+  function openOffer(index: number) {
+    attempt.current = undefined;
+    setBrief("");
+    quote.reset();
+    setSelected(index);
+  }
+
+  function submitQuote(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const details = brief.trim();
+    if (!offer || !details) return;
+    if (attempt.current?.offer !== offer.name || attempt.current.brief !== details) {
+      attempt.current = { id: crypto.randomUUID(), offer: offer.name, brief: details };
+    }
+    quote.mutate(attempt.current);
+  }
   const searchTerm = search.trim().toLowerCase();
   const visible = offers.map((item, index) => ({ ...item, index })).filter(item =>
     (category === "All offers" || item.category === category) &&
@@ -39,7 +70,7 @@ export default function MerchandiseStorefront() {
         <p className="mt-2 text-slate-600">School essentials, education technology, and solar equipment.</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" asChild><a href={quoteLink()}>Request a quote</a></Button>
+        <Button variant="outline" asChild><a href={quotesPath}>My quote requests</a></Button>
       </div>
     </div>
     <div className="my-7 flex flex-wrap items-center gap-3">
@@ -53,7 +84,7 @@ export default function MerchandiseStorefront() {
     </div>
     {visible.length===0 && <p role="status" className="rounded-lg border bg-white p-6">No offers match your search.</p>}
     <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {visible.map(item=><button key={item.name} type="button" aria-label={`View ${item.name}`} onClick={() => setSelected(item.index)}
+      {visible.map(item=><button key={item.name} type="button" aria-label={`View ${item.name}`} onClick={() => openOffer(item.index)}
         className="group h-full overflow-hidden rounded-2xl border bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-700 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700">
         <OfferImage index={item.index} />
         <span className="block p-5">
@@ -75,10 +106,19 @@ export default function MerchandiseStorefront() {
           <DialogDescription>{offer.summary}</DialogDescription>
         </DialogHeader>
         <OfferImage index={selected} />
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <strong className="text-emerald-800">{selected === 0 ? armchairPrice : "Price by quotation"}</strong>
-          <Button asChild><a href={quoteLink(offer.name, offer.quotePrompt)}>Request a quote</a></Button>
-        </div>
+        <strong className="text-emerald-800">{selected === 0 ? armchairPrice : "Price by quotation"}</strong>
+        {quote.isSuccess ? <p role="status" className="rounded-lg bg-emerald-50 p-3 text-emerald-900">
+          Quote request submitted. Follow up in <a className="underline" href={quotesPath + "&request=" + quote.data.id}>My Quote Requests</a>.
+        </p> : <form onSubmit={submitQuote} className="grid gap-3">
+          <label className="grid gap-2 text-sm font-medium">Project requirements
+            <Textarea required maxLength={2000} placeholder={offer.quotePrompt} value={brief} onChange={event => setBrief(event.target.value)} />
+          </label>
+          <p className="text-xs text-slate-600">Use this browser to read replies and review your quote.</p>
+          {quote.error && <p role="alert" className="text-sm text-red-700">{quote.error.message}</p>}
+          <Button type="submit" disabled={quote.isPending || !brief.trim()}>
+            {quote.isPending ? "Submitting…" : "Submit quote request"}
+          </Button>
+        </form>}
       </DialogContent>}
     </Dialog>
   </section>;
@@ -90,7 +130,7 @@ function OfferImage({index}: {index:number}) {
       aspectRatio:"3 / 4",
       backgroundImage: `url(${offerArtwork})`,
       backgroundSize:"400% 200%",
-      backgroundPosition:`${(index % 4) * 100 / 3}% ${index < 4 ? 0 : 100}%`,
+      backgroundPosition: offerPosition(index),
     }} />
   </span>;
 }

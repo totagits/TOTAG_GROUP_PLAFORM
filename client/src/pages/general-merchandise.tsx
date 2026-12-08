@@ -1,6 +1,7 @@
 import SubsidiaryHeroCarousel from "@/components/subsidiary-hero-carousel";
 import Header from "@/components/header";
-import MerchandiseStorefront from "@/components/merchandise-storefront";
+import MerchandiseStorefront, { merchandiseOfferSlides } from "@/components/merchandise-storefront";
+import MerchandiseQuotes from "@/components/merchandise-quotes";
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -484,6 +485,11 @@ export default function GeneralMerchandisePage() {
     );
   }
 
+  const quoteView = new URLSearchParams(window.location.search);
+  if (quoteView.get("view") === "quotes") {
+    return <div className="min-h-screen bg-slate-50"><MerchandiseQuotes staff={quoteView.get("access") === "staff"} /></div>;
+  }
+
   return (
     <div className="min-h-screen bg-gray-50">
       <Header />
@@ -493,11 +499,7 @@ export default function GeneralMerchandisePage() {
         badge="TOTAG Subsidiary • Wholesale & Retail Distribution"
         titleHighlight="General Merchandise"
         subtitle="Leading wholesale and retail distributor across West Africa, providing FMCG goods, industrial supplies, multi-outlet management, and nationwide supply chain logistics."
-        slides={[
-          { url: "/images/hero/farm-rice-harvest.jpg", caption: "TOTAG Wholesale Central Distribution Depot" },
-          { url: "/images/hero/farm-rice-harvest.jpg", caption: "Multi-Outlet Retail Merchandise Distribution" },
-          { url: "/images/hero/farm-rice-harvest.jpg", caption: "Bulk Consumer & Industrial Goods Inventory" }
-        ]}
+        slides={merchandiseOfferSlides}
         stats={[
           { label: "Active SKUs", value: "14,500+" },
           { label: "Retail Outlets", value: "24 Locations" },
