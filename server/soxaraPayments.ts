@@ -25,6 +25,8 @@ const paymentSchema = z.object({
   id: providerId,
   payment_link_id: providerId,
   amount,
+  fee: z.number().int().nonnegative().safe().nullish(),
+  net_amount: amount.nullish(),
   currency,
   environment: z.literal("live"),
   status: z.enum(["completed", "failed"]),
@@ -149,6 +151,32 @@ export function readLiveSoxaraNotification(raw: Buffer, signature: string, secre
   return { payment, walletId: link.sub_merchant_id ?? null, ownerId: link.user_id ?? null };
 }
 
+
+export async function lookupLiveSoxaraPayment(config: Config, paymentId: string, request: typeof fetch = fetch) {
+  const requested = providerId.safeParse(paymentId);
+  if (!requested.success) return null;
+  const response = await request("https://api.soxara.com/v1/api/payments/" + encodeURIComponent(requested.data), {
+    headers: { Authorization: "Bearer " + config.key },
+    redirect: "error",
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) return null;
+  const result = z.object({
+    success: z.literal(true),
+    data: paymentSchema.extend({ recipient_user_id: providerId }),
+  }).safeParse(await response.json());
+  if (!result.success || result.data.data.id !== requested.data) return null;
+  const payment = result.data.data;
+  return { payment, walletId: null, ownerId: payment.recipient_user_id };
+}
+
+export function matchesSoxaraOrderAmount(
+  expected: number,
+  payment: Pick<z.infer<typeof paymentSchema>, "amount" | "fee" | "net_amount">,
+) {
+  if (payment.amount === expected) return true;
+  return payment.fee != null && payment.net_amount === expected && payment.amount - payment.fee === expected;
+}
 
 export function matchesSoxaraSettlement(
   saved: { walletId: string; ownerId: string | null },
