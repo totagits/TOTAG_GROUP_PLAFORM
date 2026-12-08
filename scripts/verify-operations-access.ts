@@ -106,15 +106,25 @@ try {
     INSERT INTO products (sku, name, category, price, stock_quantity, status, supplier_info)
     VALUES ('QA-PUBLISHED', 'Synthetic published item', 'Test', 25, 2, 'active', '{"private":true}'),
            ('QA-HIDDEN', 'Synthetic inactive item', 'Test', 10, 1, 'inactive', '{}'),
-           ('QA-UNAVAILABLE', 'Synthetic unavailable item', 'Test', 20, 3, 'out_of_stock', '{}')
+           ('QA-UNAVAILABLE', 'Synthetic unavailable item', 'Test', 20, 3, 'out_of_stock', '{}'),
+           ('QA-QUOTATION', 'Synthetic quotation item', 'Test', 35, 3, 'quote_only', '{}')
   `);
   const catalog = await request('/api/merchandise/catalog');
   assert.equal(catalog.status, 200);
   assert.equal(catalog.headers.get('cache-control'), 'no-store');
   const items = (await catalog.json()).products;
-  assert.deepEqual(items.map((item: { sku: string }) => item.sku), ['QA-PUBLISHED', 'QA-UNAVAILABLE']);
+  assert.deepEqual(items.map((item: { sku: string }) => item.sku), ['QA-PUBLISHED', 'QA-QUOTATION', 'QA-UNAVAILABLE']);
   assert.equal(items[0].inStock, true);
   assert.equal(items[1].inStock, false);
+  assert.equal(items[1].quoteOnly, true);
+  assert.equal(items[1].price, null);
+  assert.equal(items[1].wholeSalePrice, null);
+  assert.equal(items[2].quoteOnly, false);
+  const quoteCheckout = await request('/api/orders', undefined, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cartItems: [{ id: items[1].id }] }),
+  });
+  assert.equal(quoteCheckout.status, 409);
   assert.equal(items[0].price, '25.00');
   assert.equal(Object.hasOwn(items[0], 'supplierInfo'), false);
   assert.equal(Object.hasOwn(items[0], 'stockQuantity'), false);
