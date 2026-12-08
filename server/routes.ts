@@ -1243,10 +1243,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   app.get("/api/orders/:orderNumber", async (req, res) => {
+    res.set("Cache-Control", "no-store");
     try {
       const { orderNumber } = req.params;
       
-      const result = await storage.getOrderByNumber(orderNumber);
+      const result = await storage.getOrderTrackingStatus(orderNumber);
       
       if (!result) {
         return res.status(404).json({ 
