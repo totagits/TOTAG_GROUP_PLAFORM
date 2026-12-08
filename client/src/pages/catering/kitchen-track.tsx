@@ -50,6 +50,7 @@ export default function KitchenTracking(){
   const [order,setOrder]=useState<Order|null>(null);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState("");
+  const [paymentError,setPaymentError]=useState("");
   const [payment,setPayment]=useState<"card"|"mtn">("mtn");
   const [mtnPhone,setMtnPhone]=useState("");
   const [methods,setMethods]=useState({soxaraLive:false,soxaraSandbox:false,card:false,mtn:false,manualMtn:false,manualOrange:false});
@@ -76,7 +77,7 @@ export default function KitchenTracking(){
     catch(e:any){setError(e.message);}finally{setLoading(false);}
   }
   async function pay(method: "card" | "mtn" | "soxara_sandbox" | "soxara_live" = payment){
-    if(!ref)return;setLoading(true);setError("");
+    if(!ref)return;setLoading(true);setPaymentError("");
     try{
       if(method==="mtn" && (!cbl || !order || order.totalCents===null))
         throw new Error("CBL exchange rate cannot be verified. Refresh the CBL rate before paying in LRD.");
@@ -94,7 +95,7 @@ export default function KitchenTracking(){
       }
       await verify();
       setError(data.message||"Payment initiated. Confirm the prompt on your phone, then verify payment.");
-    }catch(e:any){setError(e.message);}finally{setLoading(false);}
+    }catch(e:any){setPaymentError(e.message);}finally{setLoading(false);}
   }
   async function manualPayment(method?: "mtn_manual" | "orange_manual") {
     if (!ref) return;
@@ -272,6 +273,7 @@ export default function KitchenTracking(){
               {methods.manualOrange && <button disabled={loading} onClick={()=>void manualPayment("orange_manual")} className="rounded-lg border border-green-800 px-4 py-2">Transfer with Orange Money (USD)</button>}
             </div>
           )}
+          {paymentError && <p role="alert" className="text-sm text-red-700">{paymentError}</p>}
           {manualMessage && <p role="alert" className="text-sm text-red-700">{manualMessage}</p>}
         </section>}
         {order.fulfillment==="delivery"&&(order.status==="dispatched"||order.status==="delivered")&&<section className="bg-green-50 rounded-2xl p-5 border border-green-200">
