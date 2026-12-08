@@ -1,0 +1,32 @@
+name: Merchandise and Cargo staging verification
+on:
+  push:
+    branches: [chatgpt/merchandise-cargo-staging-verification]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Full production build
+        run: npm run build
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps chromium
+      - name: Walk through the built preview with synthetic service responses
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 > /tmp/totag-preview.log 2>&1 &
+          trap 'kill $! || true' EXIT
+          for attempt in {1..30}; do
+            curl --silent --fail http://127.0.0.1:4173/order-tracking >/dev/null && break
+            sleep 1
+          done
+          node scripts/verify-subsidiary-preview.mjs
