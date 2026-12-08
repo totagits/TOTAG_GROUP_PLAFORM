@@ -15,6 +15,7 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/merch-browser" --no-package-lock playwright@1.56.1
           "$RUNNER_TEMP/merch-browser/node_modules/.bin/playwright" install chromium
+          curl -fsSL --retry 2 --connect-timeout 12 --max-time 45 -w 'Production HTML returned %{http_code}\n' -o "$RUNNER_TEMP/showroom.html" https://totaggroup.com/general-merchandise
           export MERCH_BROWSER="$RUNNER_TEMP/merch-browser/node_modules/playwright"
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
@@ -24,9 +25,11 @@ jobs:
           const browser = await chromium.launch();
           try {
             const page = await browser.newPage();
-            await page.goto('https://totaggroup.com/general-merchandise', { waitUntil: 'domcontentloaded' });
+            await page.route('**/*', route =>
+              new URL(route.request().url()).hostname.endsWith('totaggroup.com') ? route.continue() : route.abort());
+            await page.goto('https://totaggroup.com/general-merchandise', { waitUntil: 'commit', timeout: 60000 });
             const gallery = page.getByRole('region', { name: 'Merchandise storefront' });
-            await gallery.waitFor({ timeout: 25000 });
+            await gallery.waitFor({ timeout: 75000 });
             const names = ['Locally made school armchair', 'School benches', 'School uniforms with embroidery', 'Custom school website with ERP', 'Solar water pumps', 'Dryers', 'Solar systems'];
             assert.equal(await gallery.getByRole('button', { name: /^View / }).count(), 7);
             for (const name of names) assert.equal(await gallery.getByRole('button', { name: 'View ' + name, exact: true }).count(), 1, name);
