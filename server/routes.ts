@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { registerOperationsSessions, requireOperationsAccess } from "./operationsSessions";
 import { EmailService } from "./emailService";
 import saasRoutes from "./saasRoutes";
 import kitchenRoutes from "./kitchenRoutes";
@@ -625,52 +626,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Authentication routes
-  app.post("/api/auth/login", async (req, res) => {
-    try {
-      const { username, password } = req.body;
-      
-      if (!username || !password) {
-        return res.status(400).json({ message: "Username and password are required" });
-      }
-
-      console.log("Login attempt for username:", username);
-      
-      const user = await storage.validateLogin(username, password);
-
-      if (!user) {
-        console.log("Login failed for username:", username);
-        return res.status(401).json({ message: "Invalid username or password" });
-      }
-
-      // Create session (simplified - in production use proper session management)
-      const sessionData = {
-        id: user.id,
-        username: user.username,
-        role: user.role,
-        department: user.department,
-        firstName: user.firstName,
-        lastName: user.lastName
-      };
-
-      res.json({ 
-        success: true, 
-        user: sessionData,
-        message: "Login successful"
-      });
-    } catch (error) {
-      console.error("Error during login:", error);
-      res.status(500).json({ message: "Login failed" });
-    }
-  });
-
-  app.post("/api/auth/logout", async (req, res) => {
-    try {
-      res.json({ success: true, message: "Logout successful" });
-    } catch (error) {
-      console.error("Error during logout:", error);
-      res.status(500).json({ message: "Logout failed" });
-    }
-  });
+  registerOperationsSessions(app);
 
   // Services routes
   app.get("/api/services", async (req, res) => {
@@ -834,7 +790,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Farm Management Routes (Staff Only - placeholder for auth)
-  app.get("/api/farm/livestock", async (req, res) => {
+  const farmStaff = requireOperationsAccess("farm");
+  app.get("/api/farm/livestock", farmStaff, async (req, res) => {
     try {
       const livestock = await storage.getLivestock();
       res.json(livestock);
@@ -844,7 +801,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/farm/crops", async (req, res) => {
+  app.get("/api/farm/crops", farmStaff, async (req, res) => {
     try {
       const crops = await storage.getCrops();
       res.json(crops);
@@ -854,7 +811,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/farm/equipment", async (req, res) => {
+  app.get("/api/farm/equipment", farmStaff, async (req, res) => {
     try {
       const equipment = await storage.getEquipment();
       res.json(equipment);
@@ -864,7 +821,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/farm/tasks", async (req, res) => {
+  app.get("/api/farm/tasks", farmStaff, async (req, res) => {
     try {
       const tasks = await storage.getTasks();
       res.json(tasks);
@@ -874,7 +831,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/farm/activities", async (req, res) => {
+  app.get("/api/farm/activities", farmStaff, async (req, res) => {
     try {
       const activities = await storage.getActivities();
       res.json(activities);
@@ -884,7 +841,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/farm/inventory", async (req, res) => {
+  app.get("/api/farm/inventory", farmStaff, async (req, res) => {
     try {
       const inventory = await storage.getInventory();
       res.json(inventory);
@@ -894,10 +851,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  const wholesale = requireOperationsAccess("merchandise", ["general_manager", "wholesale_head", "sales_team"]);
+  const retail = requireOperationsAccess("merchandise", ["general_manager", "retail_head", "sales_team"]);
+  const tgmInventory = requireOperationsAccess("merchandise", ["general_manager", "inventory_manager"]);
+  const tgmLogistics = requireOperationsAccess("merchandise", ["general_manager", "logistics_manager"]);
+  const sales = requireOperationsAccess("merchandise", ["general_manager", "sales_team"]);
+  const legacyInventory = requireOperationsAccess("merchandise", ["general_manager", "warehouse_staff"]);
+  const legacyLogistics = requireOperationsAccess("merchandise", ["general_manager", "logistics_manager"]);
+
+  app.use("/api/deliveries", legacyLogistics);
+  app.use("/api/creditors", sales);
+  app.use("/api/admin/products", legacyInventory);
+
   // TGM Enterprise API Routes - Role-based access control
   
   // Wholesale Operations (General Manager, Wholesale Head, Sales Team)
-  app.get("/api/tgm/wholesale-orders", async (req, res) => {
+  app.get("/api/tgm/wholesale-orders", wholesale, async (req, res) => {
     try {
       const orders = await storage.getTgmWholesaleOrders();
       res.json({ success: true, orders });
@@ -907,9 +876,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/tgm/wholesale-orders", async (req, res) => {
+  app.post("/api/tgm/wholesale-orders", wholesale, async (req, res) => {
     try {
-      const validatedData = insertTgmWholesaleOrderSchema.parse(req.body);
+      const validatedData = insertTgmWholesaleOrderSchema.parse({ ...req.body, createdBy: res.locals.operationsStaffId });
       const order = await storage.createTgmWholesaleOrder(validatedData);
       
       // Log activity
@@ -933,10 +902,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/tgm/wholesale-orders/:id/status", async (req, res) => {
+  app.patch("/api/tgm/wholesale-orders/:id/status", wholesale, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const { status, approvedBy } = req.body;
+      const { status } = req.body;
+      const approvedBy = res.locals.operationsStaffId;
       
       if (!status || !["pending", "processing", "shipped", "delivered", "cancelled"].includes(status)) {
         return res.status(400).json({ success: false, error: "Invalid status" });
@@ -966,7 +936,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Retail Sales Operations (General Manager, Retail Head, Sales Team)
-  app.get("/api/tgm/retail-sales", async (req, res) => {
+  app.get("/api/tgm/retail-sales", retail, async (req, res) => {
     try {
       const { outlet } = req.query;
       
@@ -981,9 +951,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/tgm/retail-sales", async (req, res) => {
+  app.post("/api/tgm/retail-sales", retail, async (req, res) => {
     try {
-      const validatedData = insertTgmRetailSaleSchema.parse(req.body);
+      const validatedData = insertTgmRetailSaleSchema.parse({ ...req.body, recordedBy: res.locals.operationsStaffId });
       const sale = await storage.createTgmRetailSale(validatedData);
       
       // Log activity
@@ -1008,7 +978,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Inventory Management (General Manager, Inventory Manager)
-  app.get("/api/tgm/inventory", async (req, res) => {
+  app.get("/api/tgm/inventory", tgmInventory, async (req, res) => {
     try {
       const inventory = await storage.getTgmInventory();
       res.json({ success: true, inventory });
@@ -1018,7 +988,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/tgm/inventory/low-stock", async (req, res) => {
+  app.get("/api/tgm/inventory/low-stock", tgmInventory, async (req, res) => {
     try {
       const lowStockItems = await storage.getLowStockItems();
       res.json({ success: true, items: lowStockItems });
@@ -1028,9 +998,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/tgm/inventory", async (req, res) => {
+  app.post("/api/tgm/inventory", tgmInventory, async (req, res) => {
     try {
-      const validatedData = insertTgmInventorySchema.parse(req.body);
+      const validatedData = insertTgmInventorySchema.parse({ ...req.body, lastUpdatedBy: res.locals.operationsStaffId });
       const item = await storage.createTgmInventoryItem(validatedData);
       
       // Log activity
@@ -1054,10 +1024,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/tgm/inventory/:id/quantity", async (req, res) => {
+  app.patch("/api/tgm/inventory/:id/quantity", tgmInventory, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const { quantity, updatedBy } = req.body;
+      const { quantity } = req.body;
+      const updatedBy = res.locals.operationsStaffId;
       
       if (typeof quantity !== 'number' || quantity < 0) {
         return res.status(400).json({ success: false, error: "Invalid quantity" });
@@ -1087,7 +1058,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Supplier Management (General Manager, Inventory Manager)
-  app.get("/api/tgm/suppliers", async (req, res) => {
+  app.get("/api/tgm/suppliers", tgmInventory, async (req, res) => {
     try {
       const suppliers = await storage.getTgmSuppliers();
       res.json({ success: true, suppliers });
@@ -1097,9 +1068,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/tgm/suppliers", async (req, res) => {
+  app.post("/api/tgm/suppliers", tgmInventory, async (req, res) => {
     try {
-      const validatedData = insertTgmSupplierSchema.parse(req.body);
+      const validatedData = insertTgmSupplierSchema.parse({ ...req.body, createdBy: res.locals.operationsStaffId });
       const supplier = await storage.createTgmSupplier(validatedData);
       
       // Log activity
@@ -1123,7 +1094,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/tgm/suppliers/:id/rating", async (req, res) => {
+  app.patch("/api/tgm/suppliers/:id/rating", tgmInventory, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const { rating } = req.body;
@@ -1145,7 +1116,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Logistics & Delivery (General Manager, Logistics Manager)
-  app.get("/api/tgm/deliveries", async (req, res) => {
+  app.get("/api/tgm/deliveries", tgmLogistics, async (req, res) => {
     try {
       const deliveries = await storage.getTgmDeliveries();
       res.json({ success: true, deliveries });
@@ -1155,9 +1126,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/tgm/deliveries", async (req, res) => {
+  app.post("/api/tgm/deliveries", tgmLogistics, async (req, res) => {
     try {
-      const validatedData = insertTgmDeliverySchema.parse(req.body);
+      const validatedData = insertTgmDeliverySchema.parse({ ...req.body, assignedBy: res.locals.operationsStaffId });
       const delivery = await storage.createTgmDelivery(validatedData);
       
       // Log activity
@@ -1181,7 +1152,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/tgm/deliveries/:id/status", async (req, res) => {
+  app.patch("/api/tgm/deliveries/:id/status", tgmLogistics, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const { status, notes } = req.body;
@@ -1203,7 +1174,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Activity Logs (All roles)
-  app.get("/api/tgm/activity-logs", async (req, res) => {
+  app.get("/api/tgm/activity-logs", requireOperationsAccess("merchandise", ["general_manager", "finance_hr"]), async (req, res) => {
     try {
       const { userId } = req.query;
       
@@ -1243,10 +1214,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   app.get("/api/orders/:orderNumber", async (req, res) => {
+    res.set("Cache-Control", "no-store");
     try {
       const { orderNumber } = req.params;
       
-      const result = await storage.getOrderByNumber(orderNumber);
+      const result = await storage.getOrderTrackingStatus(orderNumber);
       
       if (!result) {
         return res.status(404).json({ 
@@ -1292,7 +1264,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Merchant dashboard API routes
   
   // Get all orders (for merchant dashboard)
-  app.get("/api/orders", async (req, res) => {
+  app.get("/api/orders", sales, async (req, res) => {
     try {
       const orders = await storage.getAllOrders();
       res.json({ success: true, orders });
@@ -1628,66 +1600,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Customer login - get credit accounts by phone and name
-  app.post("/api/customer/login", async (req, res) => {
-    try {
-      const { customerPhone, customerName } = req.body;
-      
-      if (!customerPhone || !customerName) {
-        return res.status(400).json({ 
-          success: false, 
-          error: "Phone number and name are required" 
-        });
-      }
-
-      const creditAccounts = await storage.getCreditorsByCustomer(customerPhone, customerName);
-      
-      if (creditAccounts.length === 0) {
-        return res.status(404).json({ 
-          success: false, 
-          error: "No credit accounts found for this customer" 
-        });
-      }
-
-      // Return customer info and their credit accounts
-      const customer = {
-        customerName: creditAccounts[0].customerName,
-        customerPhone: creditAccounts[0].customerPhone,
-        customerEmail: creditAccounts[0].customerEmail
-      };
-
-      res.json({ 
-        success: true, 
-        customer,
-        creditAccounts 
-      });
-    } catch (error: any) {
-      console.error("Error during customer login:", error);
-      res.status(500).json({ success: false, error: error.message });
-    }
+  // Order history requires a verified customer identity.
+  app.post("/api/customer/login", (_req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.status(503).json({ success: false, error: "Online credit access is currently unavailable." });
   });
 
-  // Get customer previous orders
-  app.get("/api/customer/orders", async (req, res) => {
-    try {
-      const { phone, name } = req.query;
-      
-      if (!phone || !name) {
-        return res.status(400).json({ 
-          success: false, 
-          error: "Phone number and name are required" 
-        });
-      }
-
-      const orders = await storage.getOrdersByCustomer(phone as string, name as string);
-      
-      res.json({ 
-        success: true, 
-        orders 
-      });
-    } catch (error: any) {
-      console.error("Error fetching customer orders:", error);
-      res.status(500).json({ success: false, error: error.message });
-    }
+  app.get("/api/customer/orders", (_req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.status(503).json({ success: false, error: "Online order history is currently unavailable." });
   });
 
   // Update product inventory (for Warehouse Staff)
@@ -1704,7 +1625,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update order status (for Sales Team and General Manager)
-  app.patch("/api/orders/:id", async (req, res) => {
+  app.patch("/api/orders/:id", sales, async (req, res) => {
     try {
       const { id } = req.params;
       const updateData = req.body;

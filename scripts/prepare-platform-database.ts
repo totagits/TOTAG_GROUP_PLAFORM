@@ -7,14 +7,34 @@ const require = createRequire(import.meta.url);
 const { generateDrizzleJson, generateMigration } = require('drizzle-kit/api') as typeof import('drizzle-kit/api');
 
 const mode = process.argv[2];
-if (process.argv.length !== 3 || !['--check', '--apply'].includes(mode)) {
-  throw new Error('Usage: tsx scripts/prepare-platform-database.ts --check | --apply');
+const scope = process.argv[3];
+if (process.argv.length > 4 || !['--check', '--apply'].includes(mode) || (scope && scope !== '--operations')) {
+  throw new Error('Usage: tsx scripts/prepare-platform-database.ts --check | --apply [--operations]');
 }
 
 const url = process.env.DATABASE_URL?.trim();
 if (!url) throw new Error('DATABASE_URL is required.');
 
 const desired = generateDrizzleJson(schema);
+const operationsTables = [
+  'users', 'operations_sessions', 'operations_identity_links', 'catering_staff',
+  'livestock', 'crops', 'equipment', 'tasks', 'activities', 'inventory', 'market_products',
+  'market_orders', 'market_order_items', 'products', 'customers', 'orders', 'order_items',
+  'payments', 'deliveries', 'blockchain_transactions', 'creditors', 'credit_payments',
+  'tgm_wholesale_orders', 'tgm_retail_sales', 'tgm_inventory', 'tgm_suppliers',
+  'tgm_deliveries', 'tgm_activity_logs',
+];
+const selected = new Set<string>();
+const tableByName = new Map(Object.values(desired.tables).map(table => [table.name, table]));
+function selectTable(name: string) {
+  if (selected.has(name)) return;
+  const table = tableByName.get(name);
+  if (!table) throw new Error(`Unrecognized platform table: ${name}`);
+  selected.add(name);
+  for (const relation of Object.values(table.foreignKeys)) selectTable(relation.tableTo);
+}
+for (const name of scope ? operationsTables : tableByName.keys()) selectTable(name);
+
 const statements = await generateMigration(generateDrizzleJson({}), desired);
 const plan = statements.map(statement => {
   const sql = statement.trim();
@@ -56,6 +76,7 @@ try {
   const missing = new Set<string>();
   const incompatible: string[] = [];
   for (const table of Object.values(desired.tables)) {
+    if (!selected.has(table.name)) continue;
     const columns = columnsByTable.get(table.name);
     if (!columns) {
       missing.add(table.name);

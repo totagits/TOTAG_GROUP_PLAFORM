@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import express from 'express';
+import { pool } from '../server/db';
+import { hashPassword } from '../server/core/passwords';
+import { registerRoutes } from '../server/routes';
+
+const app = express();
+app.use(express.json());
+const server = await registerRoutes(app);
+
+try {
+  const password = 'synthetic-operations-fixture';
+  const hash = await hashPassword(password);
+  await pool.query(`
+    INSERT INTO users (username, password, role, department) VALUES
+      ('farm-member', $1, 'staff', 'farm'),
+      ('merchant-gm', $1, 'General Manager', 'tgm'),
+      ('merchant-sales', $1, 'sales_team', 'tgm'),
+      ('hq-manager', $1, 'general_manager', 'corporate'),
+      ('old-insecure', $2, 'general_manager', 'tgm')
+  `, [hash, password]);
+
+  await pool.query(`
+    INSERT INTO catering_staff (username, password, first_name, last_name, email, role)
+    VALUES ('shared-fixture', $1, 'Shared', 'Fixture', 'shared@example.invalid', 'account_manager')
+  `, [hash]);
+  const roster = JSON.stringify([
+    { firstName: 'Shared', lastName: 'Fixture', sourceRole: 'account_manager', subsidiary: 'farm', role: 'admin' },
+    { firstName: 'Shared', lastName: 'Fixture', sourceRole: 'account_manager', subsidiary: 'merchandise', role: 'sales_team' },
+  ]);
+  const provision = (mode: string) => execFileSync(process.execPath, [
+    'node_modules/tsx/dist/cli.mjs', 'scripts/link-operations-staff.ts', mode,
+  ], { input: roster, encoding: 'utf8' });
+  assert.match(provision('--check'), /Rehearsed 2 new staff assignments/);
+  assert.match(provision('--apply'), /Applied 2 new staff assignments/);
+  assert.match(provision('--apply'), /Applied 0 new staff assignments/);
+
+  await pool.query(`
+    INSERT INTO orders (order_number, customer_name, customer_phone, status, subtotal, total, delivery_option)
+    VALUES ('QA-SHARED-ORDER', 'Synthetic Private Name', '000000000', 'confirmed', 10, 10, 'pickup')
+  `);
+
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const request = (path: string, cookie?: string, init?: RequestInit) =>
+    fetch(address + path, { ...init, headers: { ...(cookie ? { cookie } : {}), ...init?.headers } });
+  const login = (username: string, workspace: string, input = password) =>
+    request('/api/auth/login', undefined, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, workspace, password: input }),
+    });
+  async function signIn(username: string, workspace: string) {
+    const response = await login(username, workspace);
+    assert.equal(response.status, 200, await response.clone().text());
+    const setCookie = response.headers.get('set-cookie') ?? '';
+    assert.match(setCookie, /HttpOnly/i);
+    assert.match(setCookie, /SameSite=Strict/i);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const body = await response.json();
+    assert.equal(body.user.username, username);
+    assert.equal(Object.hasOwn(body.user, 'password'), false);
+    return setCookie.split(';')[0];
+  }
+
+  for (const path of ['/api/farm/livestock', '/api/tgm/inventory', '/api/orders', '/api/deliveries', '/api/creditors']) {
+    assert.equal((await request(path)).status, 401, path);
+  }
+  assert.equal((await login('old-insecure', 'merchant')).status, 401);
+  assert.equal((await login('hq-manager', 'tgm')).status, 401);
+  assert.equal((await login('farm-member', 'tgm')).status, 401);
+  assert.equal((await login('farm-member', 'farm', 'wrong fixture password')).status, 401);
+
+  const sharedFarm = await signIn('shared-fixture', 'farm');
+  const sharedMerch = await signIn('shared-fixture', 'merchant');
+  assert.equal((await request('/api/farm/livestock', sharedFarm)).status, 200);
+  assert.equal((await request('/api/tgm/wholesale-orders', sharedFarm)).status, 403);
+  assert.equal((await request('/api/tgm/wholesale-orders', sharedMerch)).status, 200);
+  assert.equal((await request('/api/tgm/inventory', sharedMerch)).status, 403);
+  assert.equal((await request('/api/farm/livestock', sharedMerch)).status, 403);
+  await pool.query("UPDATE catering_staff SET is_active = false WHERE username = 'shared-fixture'");
+  assert.equal((await request('/api/farm/livestock', sharedFarm)).status, 401);
+  assert.equal((await request('/api/tgm/wholesale-orders', sharedMerch)).status, 401);
+
+  const farm = await signIn('farm-member', 'farm');
+  const merchant = await signIn('merchant-gm', 'merchant');
+  const sales = await signIn('merchant-sales', 'tgm');
+  assert.equal((await request('/api/farm/livestock', farm)).status, 200);
+  assert.equal((await request('/api/tgm/inventory', farm)).status, 403);
+  assert.equal((await request('/api/auth/session?workspace=tgm', farm)).status, 403);
+  assert.equal((await request('/api/farm/livestock', merchant)).status, 403);
+  assert.equal((await request('/api/tgm/inventory', merchant)).status, 200);
+  assert.equal((await request('/api/tgm/inventory', sales)).status, 403);
+  assert.equal((await request('/api/tgm/wholesale-orders', sales)).status, 200);
+  assert.equal((await request('/api/orders', merchant)).status, 200);
+  assert.equal((await request('/api/auth/session?workspace=merchant', merchant)).status, 200);
+  assert.equal((await request('/api/auth/logout', merchant, {
+    method: 'POST', headers: { origin: 'https://other.example.invalid' },
+  })).status, 403);
+  assert.equal((await request('/api/orders', merchant)).status, 200);
+
+  const publicOrder = await request('/api/orders/QA-SHARED-ORDER');
+  assert.equal(publicOrder.status, 200);
+  assert.equal(publicOrder.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await publicOrder.json(), {
+    success: true,
+    order: { orderNumber: 'QA-SHARED-ORDER', status: 'confirmed', estimatedDelivery: null },
+    delivery: null,
+  });
+  assert.equal((await request('/api/customer/orders')).status, 503);
+  assert.equal((await request('/api/farm/market/products')).status, 200);
+
+  await pool.query("UPDATE users SET role = 'sales_team' WHERE username = 'merchant-gm'");
+  assert.equal((await request('/api/tgm/inventory', merchant)).status, 403);
+  await pool.query("UPDATE users SET is_active = false WHERE username = 'farm-member'");
+  assert.equal((await request('/api/farm/livestock', farm)).status, 401);
+
+  assert.equal((await request('/api/auth/logout', merchant, { method: 'POST' })).status, 200);
+  assert.equal((await request('/api/orders', merchant)).status, 401);
+} finally {
+  if (server.listening) {
+    await new Promise<void>((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+    });
+  }
+  await pool.end();
+}

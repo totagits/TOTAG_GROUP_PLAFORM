@@ -1,0 +1,76 @@
+name: Farm and Merchandise access rehearsal
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/operations-access.yml'
+      - 'scripts/verify-operations-access.ts'
+      - 'scripts/walkthrough-operations-access.mjs'
+      - 'scripts/prepare-platform-database.ts'
+      - 'scripts/link-operations-staff.ts'
+      - 'server/routes.ts'
+      - 'server/storage.ts'
+      - 'server/operationsSessions.ts'
+      - 'shared/schema.ts'
+      - 'client/src/lib/operations-session.ts'
+      - 'client/src/pages/farm/**'
+      - 'client/src/pages/merchant-*.tsx'
+      - 'client/src/pages/tgm-enterprise-*.tsx'
+      - 'client/src/pages/order-tracking.tsx'
+
+permissions:
+  contents: read
+
+jobs:
+  operations:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: operations_test
+          POSTGRES_PASSWORD: operations_test
+          POSTGRES_DB: operations_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U operations_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://operations_test:operations_test@127.0.0.1:5432/operations_test
+      JWT_SECRET: synthetic-operations-ci-key-for-isolated-fixtures-only
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Prepare synthetic shared database
+        run: |
+          npx --no-install tsx scripts/prepare-platform-database.ts --check --operations
+          npx --no-install tsx scripts/prepare-platform-database.ts --apply --operations
+          test "$(psql "$DATABASE_URL" -Atc "select to_regclass('public.employees') is null")" = t
+          test "$(psql "$DATABASE_URL" -Atc "select to_regclass('public.operations_identity_links') is not null")" = t
+      - name: Check workspace sessions and subsidiary isolation
+        run: npx --no-install tsx scripts/verify-operations-access.ts
+      - run: npm run build
+      - name: Walk through Farm and Merchandise sign-in in Chromium
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "UPDATE users SET is_active = true WHERE username = 'farm-member'; UPDATE users SET role = 'General Manager' WHERE username = 'merchant-gm'"
+          browser_prefix="$RUNNER_TEMP/operations-browser"
+          npm install --prefix "$browser_prefix" --no-package-lock playwright@1.56.1
+          "$browser_prefix/node_modules/.bin/playwright" install chromium
+          export OPERATIONS_PLAYWRIGHT_PATH="$browser_prefix/node_modules/playwright"
+          npm start > "$RUNNER_TEMP/operations-server.log" 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5000/farm/login >/dev/null 2>&1; then break; fi
+            if ! kill -0 "$app_pid" 2>/dev/null; then cat "$RUNNER_TEMP/operations-server.log"; exit 1; fi
+            sleep 1
+          done
+          node scripts/walkthrough-operations-access.mjs

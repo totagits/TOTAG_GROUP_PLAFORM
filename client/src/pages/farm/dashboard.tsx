@@ -1,3 +1,4 @@
+import { endOperationsSession, loadOperationsSession } from "@/lib/operations-session";
 import Header from "@/components/header";
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -89,19 +90,24 @@ export default function FarmDashboard() {
 
 
   useEffect(() => {
-    const userData = localStorage.getItem("farm_user");
-    if (userData) {
-      setUser(JSON.parse(userData));
-    } else {
-      window.location.href = "/farm/login";
-    }
+    let active = true;
+    loadOperationsSession("farm").then(user => {
+      if (active) setUser(user);
+    }).catch(() => {
+      if (active) window.location.href = "/farm/login";
+    });
+    return () => { active = false; };
   }, []);
 
   const isManager = user?.role === "manager" || user?.role === "admin";
 
-  const handleLogout = () => {
-    localStorage.removeItem("farm_user");
-    window.location.href = "/farm";
+  const handleLogout = async () => {
+    try {
+      await endOperationsSession();
+      window.location.href = "/farm";
+    } catch {
+      window.alert("Could not sign out. Try again.");
+    }
   };
 
   const handleQuickAdd = () => {
