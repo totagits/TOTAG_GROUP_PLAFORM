@@ -1,3 +1,4 @@
+import { endOperationsSession, loadOperationsSession } from "@/lib/operations-session";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -25,8 +26,8 @@ import tgmLogo from "@assets/Logo for TGM_1753450516331.png";
 interface User {
   id: number;
   username: string;
-  firstName: string;
-  lastName: string;
+  firstName: string | null;
+  lastName: string | null;
   role: string;
   department: string;
   isActive: boolean;
@@ -47,12 +48,13 @@ export default function TGMEnterpriseDashboard() {
   const [user, setUser] = useState<User | null>(null);
 
   useEffect(() => {
-    const userData = localStorage.getItem("tgm_user");
-    if (userData) {
-      setUser(JSON.parse(userData));
-    } else {
-      setLocation("/tgm-enterprise-login");
-    }
+    let active = true;
+    loadOperationsSession("tgm").then(user => {
+      if (active) setUser(user);
+    }).catch(() => {
+      if (active) setLocation("/tgm-enterprise-login");
+    });
+    return () => { active = false; };
   }, [setLocation]);
 
   const { data: wholesaleOrders } = useQuery({
@@ -82,7 +84,7 @@ export default function TGMEnterpriseDashboard() {
 
   const { data: activityLogs } = useQuery({
     queryKey: ["/api/tgm/activity-logs"],
-    enabled: !!user,
+    enabled: !!user && hasAccess("finance"),
   });
 
   function hasAccess(module: string): boolean {
@@ -108,16 +110,13 @@ export default function TGMEnterpriseDashboard() {
     }
   }
 
-  const handleLogout = () => {
-    localStorage.removeItem("tgm_user");
-    localStorage.removeItem("tgm_token");
-    
-    toast({
-      title: "Logged Out",
-      description: "You have been successfully logged out.",
-    });
-    
-    setLocation("/tgm-enterprise-login");
+  const handleLogout = async () => {
+    try {
+      await endOperationsSession();
+      window.location.href = "/tgm-enterprise-login";
+    } catch {
+      toast({ title: "Could not sign out", description: "Try again.", variant: "destructive" });
+    }
   };
 
   const getRoleBadgeColor = (role: string) => {
