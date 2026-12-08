@@ -1,7 +1,10 @@
 import 'dotenv/config';
 import pg from 'pg';
-import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api';
+import { createRequire } from 'node:module';
 import * as schema from '../shared/schema';
+
+const require = createRequire(import.meta.url);
+const { generateDrizzleJson, generateMigration } = require('drizzle-kit/api') as typeof import('drizzle-kit/api');
 
 const mode = process.argv[2];
 if (process.argv.length !== 3 || !['--check', '--apply'].includes(mode)) {
