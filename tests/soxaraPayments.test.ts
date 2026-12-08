@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
 import {
-  createLiveSoxaraLink, liveSoxaraConfig, matchesSoxaraSettlement, readLiveSoxaraNotification, settlementSubsidiaries,
+  createLiveSoxaraLink, liveSoxaraConfig, lookupLiveSoxaraPayment, matchesSoxaraOrderAmount, matchesSoxaraSettlement, readLiveSoxaraNotification, settlementSubsidiaries,
 } from "../server/soxaraPayments";
 
 const wallets = Object.fromEntries(settlementSubsidiaries.map(unit => [unit, "test-wallet-" + unit]));
@@ -129,4 +129,25 @@ test("accepts the live API link shape, and binds settlement to its returned owne
   assert.equal(matchesSoxaraSettlement(saved, { ...notice, ownerId: "another-owner" }), false);
   assert.equal(matchesSoxaraSettlement(saved, { ...notice, walletId: wallets.solar }), false);
   assert.equal(matchesSoxaraSettlement({ ...saved, ownerId: null }, notice), false);
+});
+
+test("reconciles a failed hosted payment that includes a customer-paid fee", async () => {
+  const data = {
+    id: "attempt-1", payment_link_id: "link-1", recipient_user_id: "settlement-owner",
+    amount: 513, fee: 13, net_amount: 500, currency: "USD", environment: "live", status: "failed",
+  };
+  const request: typeof fetch = async (url) => {
+    assert.equal(url, "https://api.soxara.com/v1/api/payments/attempt-1");
+    return Response.json({ success: true, data });
+  };
+  const lookup = await lookupLiveSoxaraPayment(config, "attempt-1", request);
+  assert.equal(lookup?.payment.status, "failed");
+  assert.equal(lookup?.payment.payment_link_id, "link-1");
+  assert.equal(lookup?.ownerId, "settlement-owner");
+  assert.ok(matchesSoxaraOrderAmount(500, data));
+  assert.ok(matchesSoxaraOrderAmount(513, { amount: 513 }));
+  assert.equal(matchesSoxaraOrderAmount(500, { ...data, fee: 12 }), false);
+  assert.equal(matchesSoxaraOrderAmount(500, { ...data, net_amount: 499 }), false);
+  assert.equal(matchesSoxaraOrderAmount(500, { amount: 513 }), false);
+  assert.equal(await lookupLiveSoxaraPayment(config, "../invalid", request), null);
 });
