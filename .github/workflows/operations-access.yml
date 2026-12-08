@@ -1,0 +1,54 @@
+name: Farm and Merchandise access rehearsal
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/operations-access.yml'
+      - 'scripts/verify-operations-access.ts'
+      - 'scripts/prepare-platform-database.ts'
+      - 'server/routes.ts'
+      - 'server/storage.ts'
+      - 'server/operationsSessions.ts'
+      - 'shared/schema.ts'
+      - 'client/src/lib/operations-session.ts'
+      - 'client/src/pages/farm/**'
+      - 'client/src/pages/merchant-*.tsx'
+      - 'client/src/pages/tgm-enterprise-*.tsx'
+      - 'client/src/pages/order-tracking.tsx'
+
+permissions:
+  contents: read
+
+jobs:
+  operations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: operations_test
+          POSTGRES_PASSWORD: operations_test
+          POSTGRES_DB: operations_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U operations_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://operations_test:operations_test@127.0.0.1:5432/operations_test
+      JWT_SECRET: synthetic-operations-ci-key-for-isolated-fixtures-only
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Prepare synthetic shared database
+        run: npx --no-install tsx scripts/prepare-platform-database.ts --apply
+      - name: Check workspace sessions and subsidiary isolation
+        run: npx --no-install tsx scripts/verify-operations-access.ts
+      - run: npm run build
