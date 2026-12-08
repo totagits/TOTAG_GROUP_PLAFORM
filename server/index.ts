@@ -163,19 +163,14 @@ app.use((req, res, next) => {
 });
 
 (async () => {
-  // Import seed function
-  const { seedMerchantUsers } = await import("./merchant-seed");
-  const { seedFarmUsers } = await import("./farm-seed");
-  
-  // Seed merchant users and demo accounts in background (non-blocking)
-  (async () => {
-    try {
-      await seedMerchantUsers();
-      await seedFarmUsers();
-    } catch (err) {
-      console.warn('⚠️ Startup seeding background note:', err);
-    }
-  })();
+  if (process.env.NODE_ENV === "development" && process.env.SEED_DEMO_USERS === "true") {
+    void Promise.all([import("./merchant-seed"), import("./farm-seed")])
+      .then(async ([merchants, farm]) => {
+        await merchants.seedMerchantUsers();
+        await farm.seedFarmUsers();
+      })
+      .catch(error => console.warn("Development demo seeding failed:", error));
+  }
 
   const server = await registerRoutes(app);
 
