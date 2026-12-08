@@ -1,3 +1,4 @@
+import offerArtwork from "../assets/merchandise-offers.webp";
 import { useState } from "react";
 import { ArrowRight, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -87,7 +88,7 @@ function OfferImage({index}: {index:number}) {
   return <span aria-hidden="true" className="relative block aspect-[4/3] overflow-hidden bg-slate-100">
     <span className="absolute left-0 top-1/2 block w-full -translate-y-1/2" style={{
       aspectRatio:"3 / 4",
-      backgroundImage:"url(/images/merchandise/offers.webp)",
+      backgroundImage: `url(${offerArtwork})`,
       backgroundSize:"400% 200%",
       backgroundPosition:`${(index % 4) * 100 / 3}% ${index < 4 ? 0 : 100}%`,
     }} />

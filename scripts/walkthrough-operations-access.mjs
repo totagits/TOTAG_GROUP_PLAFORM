@@ -57,7 +57,12 @@ try {
   const cards = showroom.getByRole('button', { name: /^View / });
   assert.equal(await cards.count(), 7);
   await showroom.getByText('US$35.00', { exact: true }).waitFor();
-  const artwork = await page.request.get(address + '/images/merchandise/offers.webp');
+  const imageUrl = await showroom.getByRole('button', { name: 'View Locally made school armchair' })
+    .locator('span[style]').evaluate(node => {
+      const image = getComputedStyle(node).backgroundImage;
+      return image.slice(5, -2);
+    });
+  const artwork = await page.request.get(imageUrl);
   assert.equal(artwork.status(), 200);
   assert.equal((await artwork.body()).length, 184714);
 
