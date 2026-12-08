@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { registerMerchandiseRfqs } from "./merchandiseRfqs";
 import { registerOperationsSessions, requireOperationsAccess } from "./operationsSessions";
 import { EmailService } from "./emailService";
 import saasRoutes from "./saasRoutes";
@@ -627,6 +628,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Authentication routes
   registerOperationsSessions(app);
+  registerMerchandiseRfqs(app);
 
   // Services routes
   app.get("/api/services", async (req, res) => {

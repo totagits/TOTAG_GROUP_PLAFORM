@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { pool } from '../server/db';
@@ -140,6 +141,52 @@ try {
   });
   assert.equal((await request('/api/customer/orders')).status, 503);
   assert.equal((await request('/api/farm/market/products')).status, 200);
+
+  const quoteBase = '/api/tgm/quote-requests';
+  const customerQuote = quoteBase + '/customer';
+  const staffQuote = quoteBase + '/staff';
+  const send = (path: string, cookie: string | undefined, body: object) => request(path, cookie, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const newQuote = { id: randomUUID(), offer: 'Dryers', brief: 'Forty kilograms of fruit per batch' };
+  assert.equal((await send(customerQuote, undefined, newQuote)).status, 401);
+  assert.equal((await request(staffQuote)).status, 401);
+  assert.equal((await request(staffQuote, farm)).status, 403);
+  const customerSession = await send(customerQuote + '/session', undefined, {});
+  assert.equal(customerSession.status, 204);
+  const quoteCookie = customerSession.headers.get('set-cookie')!.split(';')[0];
+  const secondSession = await send(customerQuote + '/session', undefined, {});
+  const anotherCustomer = secondSession.headers.get('set-cookie')!.split(';')[0];
+  assert.equal((await send(customerQuote, quoteCookie, newQuote)).status, 201);
+  assert.equal((await send(customerQuote, quoteCookie, newQuote)).status, 200);
+  const cPath = customerQuote + '/' + newQuote.id;
+  const sPath = staffQuote + '/' + newQuote.id;
+  assert.equal((await request(cPath, anotherCustomer)).status, 404);
+  assert.equal((await send(sPath + '/reply', merchant, { id: randomUUID(), body: 'Not assigned' })).status, 403);
+  assert.equal((await send(sPath + '/claim', merchant, {})).status, 200);
+  assert.equal((await request(sPath, sales)).status, 404);
+  const staffReply = { id: randomUUID(), body: 'How much space do you have?' };
+  assert.equal((await send(sPath + '/reply', merchant, staffReply)).status, 200);
+  assert.equal((await send(sPath + '/reply', merchant, staffReply)).status, 200);
+  assert.equal((await send(cPath + '/reply', quoteCookie, { id: randomUUID(), body: 'Two meters of floor space' })).status, 200);
+  const thread = await (await request(cPath, quoteCookie)).json();
+  assert.deepEqual(thread.messages.map((message: { body: string }) => message.body), [staffReply.body, 'Two meters of floor space']);
+  const terms = {
+    expectedVersion: 0, lineItems: [{ description: 'Dryer unit', quantity: 2, unitCents: 35000 }],
+    scope: 'Supply and installation', delivery: 'Two weeks', paymentTerms: 'Invoice after confirmation',
+    expiresOn: '2099-01-01',
+  };
+  assert.equal((await send(sPath + '/issue', merchant, terms)).status, 200);
+  assert.equal((await send(sPath + '/issue', merchant, terms)).status, 409);
+  assert.equal((await send(sPath + '/issue', merchant, { ...terms, expectedVersion: 1 })).status, 200);
+  assert.equal((await send(cPath + '/accept', quoteCookie, { version: 1 })).status, 409);
+  assert.equal((await send(cPath + '/accept', quoteCookie, { version: 2 })).status, 200);
+  assert.equal((await send(cPath + '/accept', quoteCookie, { version: 2 })).status, 200);
+  const accepted = await (await request(cPath, quoteCookie)).json();
+  assert.equal(accepted.request.accepted_version, 2);
+  assert.equal(accepted.request.handoff_kind, 'order');
+  assert.equal(Number(accepted.versions[0].total_cents), 70000);
+  assert.equal(accepted.canReply, false);
 
   await pool.query("UPDATE users SET role = 'sales_team' WHERE username = 'merchant-gm'");
   assert.equal((await request('/api/tgm/inventory', merchant)).status, 403);

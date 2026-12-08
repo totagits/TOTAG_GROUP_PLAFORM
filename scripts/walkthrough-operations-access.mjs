@@ -73,11 +73,18 @@ try {
   await showroom.getByRole('searchbox', { name: 'Search catalog' }).fill('benches');
   assert.equal(await cards.count(), 1);
   await showroom.getByRole('button', { name: 'View School benches' }).click();
-  const quote = page.getByRole('dialog').getByRole('link', { name: 'Request a quote' });
-  assert.match(await quote.getAttribute('href'), /^mailto:info@totaggroup\.com\?subject=TOTAG%20quote%20request%3A%20School%20benches/);
+  const quote = page.getByRole('dialog');
+  await quote.getByRole('textbox', { name: 'Project requirements' }).fill('Twelve benches for the science classroom');
+  await quote.getByRole('button', { name: 'Submit quote request' }).click();
+  const requestsLink = quote.getByRole('link', { name: 'My Quote Requests' });
+  await requestsLink.waitFor();
+  const requestUrl = await requestsLink.getAttribute('href');
   await page.keyboard.press('Escape');
-  assert.equal(await showroom.getByText('Open test orders', { exact: true }).count(), 0);
-  assert.equal(await page.getByRole('heading', { name: 'Synthetic inactive item' }).count(), 0);
+  assert.equal(await page.locator('button[title^="Go to slide"]').count(), 7);
+  await page.goto(address + requestUrl);
+  await page.getByRole('heading', { name: 'My Quote Requests' }).waitFor();
+  await page.getByText('Twelve benches for the science classroom').waitFor();
+
 } finally {
   await browser.close();
 }
