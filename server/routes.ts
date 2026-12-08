@@ -1416,6 +1416,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Product management for complete catalog control
+  app.get("/api/merchandise/catalog", async (_req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      res.json({ products: await storage.getStorefrontProducts() });
+    } catch (error) {
+      console.error("Merchandise catalog query failed:", error);
+      res.status(503).json({ message: "The product catalog is temporarily unavailable." });
+    }
+  });
+
   app.get("/api/admin/products", async (req, res) => {
     try {
       const products = await storage.getAllProducts();
