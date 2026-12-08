@@ -1522,10 +1522,13 @@ export default function CargoPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(contractPayload),
       });
-      const data = await resp.json();
-      
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || data?.success !== true || typeof data.contractId !== "string" || !data.contractId.trim()) {
+        throw new Error("Cargo contract submission was not confirmed");
+      }
+
       const executedRecord = {
-        contractId: data.contractId || contractId,
+        contractId: data.contractId,
         companyName: contractForm.companyName,
         email: contractForm.email,
         phone: contractForm.phone,
@@ -1550,7 +1553,6 @@ export default function CargoPage() {
 
       setVaultContracts(prev => [executedRecord, ...prev.filter(c => c.contractId !== executedRecord.contractId)]);
       setExecutedContractSuccess(executedRecord);
-      setIsContractSigningInProgress(false);
 
       // Set customer account state
       setCustomerAccount(prev => ({
@@ -1565,7 +1567,7 @@ export default function CargoPage() {
       }));
 
       setSignedContractReceipt({
-        id: contractId,
+        id: executedRecord.contractId,
         date: now,
         isNewCustomer: isNewCust,
         companyName: contractForm.companyName,
@@ -1574,15 +1576,17 @@ export default function CargoPage() {
 
       toast({
         title: "🎉 Contract Electronically Signed & Archived!",
-        description: `Contract #${contractId} has been archived in the Document Vault. Confirmation email dispatched to ${contractForm.email}.`
+        description: `The server confirmed contract #${executedRecord.contractId}.`
       });
 
-    } catch (err: any) {
-      setIsContractSigningInProgress(false);
+    } catch {
       toast({
-        title: "Contract Signed Locally",
-        description: `Contract #${contractId} executed. Added to local Document Vault.`,
+        title: "Contract submission could not be confirmed",
+        description: "Check the Document Vault or contact TOTAG Cargo before resubmitting.",
+        variant: "destructive",
       });
+    } finally {
+      setIsContractSigningInProgress(false);
     }
   };
 
