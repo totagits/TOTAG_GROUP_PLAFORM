@@ -159,6 +159,7 @@ export default function KitchenPage(){
           <button type="button" onClick={goToCheckout} className="inline-flex items-center justify-center gap-2 rounded-full bg-orange-500 px-5 py-3 font-extrabold text-white shadow-md transition hover:bg-orange-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"><ShoppingBag size={18}/> Order now</button>
           <Link href="/catering/kitchen/track" className="rounded-full bg-white text-green-900 px-5 py-3 font-bold inline-flex justify-center gap-2"><Search size={18}/> Track an order</Link>
           <Link href="/catering/kitchen/login" className="rounded-full border border-white/50 px-5 py-3 text-center text-white">Kitchen staff workspace</Link>
+          <Link href="/catering/kitchen/driver" className="rounded-full border border-white/50 px-5 py-3 text-center text-white">Driver workspace</Link>
           <a href="https://wa.me/231777511391" className="text-center text-sm font-semibold text-green-50 hover:underline">WhatsApp orders: +231 777 511 391</a>
         </div>
         {photosReady && <div className="grid w-full grid-cols-2 gap-3 rounded-[2rem] border border-white/15 bg-white/10 p-3 shadow-2xl backdrop-blur-sm lg:col-start-1 lg:row-start-2" aria-label="TOTAG Kitchen food and fresh-juice photo showcase">
