@@ -143,12 +143,14 @@ import {
   type InsertCateringAuditLog,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, inArray, sql } from "drizzle-orm";
 
 interface OrderTrackingStatus {
   order: { orderNumber: string; status: string; estimatedDelivery: Date | null };
   delivery: { status: string; estimatedArrival: Date | null } | null;
 }
+
+type StorefrontProduct = Pick<Product, "id" | "sku" | "name" | "description" | "category" | "price" | "imageUrl" | "specifications" | "wholeSalePrice"> & { inStock: boolean };
 
 export interface IStorage {
   // User methods
@@ -238,6 +240,7 @@ export interface IStorage {
   logTgmActivity(activity: { userId: number, action: string, entity: string, entityId?: string, details?: string }): Promise<TgmActivityLog>;
 
   // CMS Functions - Full Content Management
+  getStorefrontProducts(): Promise<StorefrontProduct[]>;
   getAllProducts(): Promise<any[]>;
   createProduct(productData: any): Promise<any>;
   updateProduct(id: number, productData: any): Promise<any>;
@@ -927,6 +930,17 @@ export class DatabaseStorage implements IStorage {
       const [content] = await db.insert(websiteContent).values(contentData).returning();
       return content;
     }
+  }
+
+  async getStorefrontProducts(): Promise<StorefrontProduct[]> {
+    return db.select({
+      id: products.id, sku: products.sku, name: products.name, description: products.description,
+      category: products.category, price: products.price, imageUrl: products.imageUrl,
+      specifications: products.specifications,
+      wholeSalePrice: sql<string | null>`case when ${products.isWholesale} then ${products.wholeSalePrice} else null end`,
+      inStock: sql<boolean>`${products.status} = 'active' and ${products.stockQuantity} > 0`,
+    }).from(products).where(inArray(products.status, ["active", "out_of_stock"]))
+      .orderBy(products.name, products.id);
   }
 
   async getAllProducts(): Promise<Product[]> {
