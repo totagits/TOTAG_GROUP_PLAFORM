@@ -52,6 +52,12 @@ const liberianCities = [
   "Foya", "Lofa Bridge", "Zorzor", "Salayea"
 ];
 
+const quoteLink = "mailto:info@totaggroup.com?subject=TOTAG%20General%20Merchandise%20quote";
+
+function productPrice(product: { price: string; wholeSalePrice: string | null }, wholesale: boolean) {
+  return Number(wholesale ? product.wholeSalePrice ?? product.price : product.price);
+}
+
 export default function GeneralMerchandisePage() {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
@@ -101,8 +107,8 @@ export default function GeneralMerchandisePage() {
 
 
   // Fetch products from database
-  const { data: productsData, isLoading: productsLoading } = useQuery({
-    queryKey: ["/api/admin/products"],
+  const { data: productsData, isLoading: productsLoading, isError: productsError, refetch: reloadProducts } = useQuery({
+    queryKey: ["/api/merchandise/catalog"],
   });
   
   const products = (productsData as any)?.products || [];
@@ -198,7 +204,7 @@ export default function GeneralMerchandisePage() {
 
   const getSubtotal = () => {
     return cartItems.reduce((total, item) => {
-      const price = parseFloat(item.price);
+      const price = productPrice(item, customerInfo.isWholesalePartner);
       return total + (price * item.quantity);
     }, 0);
   };
@@ -219,7 +225,7 @@ export default function GeneralMerchandisePage() {
   const filteredProducts = products.filter((product: any) => {
     const categoryMatch = selectedCategory === "all" || product.category === selectedCategory;
     const searchMatch = product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                       product.description.toLowerCase().includes(searchQuery.toLowerCase());
+                       (product.description ?? "").toLowerCase().includes(searchQuery.toLowerCase());
     return categoryMatch && searchMatch;
   });
 
@@ -264,7 +270,7 @@ export default function GeneralMerchandisePage() {
         cartItems: cartItems.map(item => ({
           id: item.id,
           name: item.name,
-          price: customerInfo.isWholesalePartner ? item.wholeSalePrice : item.price,
+          price: productPrice(item, customerInfo.isWholesalePartner),
           quantity: item.quantity
         })),
         subtotal: getSubtotal().toFixed(2),
@@ -563,24 +569,10 @@ export default function GeneralMerchandisePage() {
               </div>
             </div>
 
-            {/* Statistics Grid */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mt-8">
-              <div className="text-center">
-                <div className="text-2xl font-bold text-purple-600">150+</div>
-                <div className="text-gray-600">Active Partners</div>
-              </div>
-              <div className="text-center">
-                <div className="text-2xl font-bold text-purple-600">$2.4M</div>
-                <div className="text-gray-600">Monthly Revenue</div>
-              </div>
-              <div className="text-center">
-                <div className="text-2xl font-bold text-purple-600">25+</div>
-                <div className="text-gray-600">Product Categories</div>
-              </div>
-              <div className="text-center">
-                <div className="text-2xl font-bold text-purple-600">50+</div>
-                <div className="text-gray-600">Delivery Locations</div>
-              </div>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Button asChild variant="outline">
+                <a href={quoteLink}>Request a bulk or institutional quote</a>
+              </Button>
             </div>
           </motion.div>
         </div>
@@ -589,7 +581,7 @@ export default function GeneralMerchandisePage() {
       {/* E-commerce Storefront Navigation */}
       <section className="bg-white border-b border-gray-200 sticky top-40 z-40" data-section="storefront">
         <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center space-x-6">
               <h1 className="text-2xl font-bold text-gray-900">TGM Storefront</h1>
               
@@ -681,6 +673,18 @@ export default function GeneralMerchandisePage() {
                 </div>
               ))}
             </div>
+          ) : productsError ? (
+            <div className="text-center py-10" role="alert">
+              <h3 className="text-lg font-medium">The catalog is temporarily unavailable</h3>
+              <Button variant="outline" className="mt-4" onClick={() => reloadProducts()}>Try again</Button>
+              <Button asChild variant="link"><a href={quoteLink}>Request a quote</a></Button>
+            </div>
+          ) : products.length === 0 ? (
+            <div className="mx-auto max-w-2xl rounded-xl border bg-white p-6">
+              <h3 className="text-xl font-semibold">Shop by request</h3>
+              <p className="mt-2 text-gray-600">Request pricing and availability for office supplies, furniture, or wholesale orders.</p>
+              <Button asChild className="mt-4"><a href={quoteLink}>Request a quote</a></Button>
+            </div>
           ) : filteredProducts.length === 0 ? (
             <div className="text-center py-12">
               <Package className="h-12 w-12 mx-auto text-gray-400 mb-4" />
@@ -698,15 +702,16 @@ export default function GeneralMerchandisePage() {
                   className="bg-white rounded-lg shadow-md overflow-hidden hover:shadow-lg transition-shadow"
                 >
                   <div className="relative">
-                    <img
-                      src={product.imageUrl || "/api/placeholder/400/300"}
+                    {product.imageUrl ? <img src={product.imageUrl}
                       alt={product.name}
                       className="w-full h-48 object-cover"
-                    />
+                    /> : (
+                      <div className="grid h-48 place-items-center bg-gray-100 text-gray-400" aria-hidden="true"><Package className="h-10 w-10" /></div>
+                    )}
                     <Badge 
-                      className={`absolute top-2 right-2 ${product.stockQuantity > 0 ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}
+                      className={`absolute top-2 right-2 ${product.inStock ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}
                     >
-                      {product.stockQuantity > 0 ? 'In Stock' : 'Out of Stock'}
+                      {product.inStock ? 'In Stock' : 'Out of Stock'}
                     </Badge>
                   </div>
 
@@ -718,7 +723,7 @@ export default function GeneralMerchandisePage() {
                       <Badge variant="outline" className="mr-2">
                         {product.sku}
                       </Badge>
-                      <span className="text-xs text-gray-500">Stock: {product.stockQuantity}</span>
+
                     </div>
 
                     <div className="flex items-center justify-between mb-3">
@@ -742,11 +747,11 @@ export default function GeneralMerchandisePage() {
                       
                       <Button
                         onClick={() => addToCart(product)}
-                        disabled={product.stockQuantity === 0}
+                        disabled={!product.inStock}
                         className="w-full"
                         size="sm"
                       >
-                        {product.stockQuantity === 0 ? "Out of Stock" : "Add to Cart"}
+                        {!product.inStock ? "Out of Stock" : "Add to Cart"}
                       </Button>
                     </div>
                   </div>
@@ -1045,7 +1050,7 @@ export default function GeneralMerchandisePage() {
                   {cartItems.map((item) => (
                     <div key={item.id} className="flex justify-between">
                       <span>{item.name} x {item.quantity}</span>
-                      <span>${(customerInfo.isWholesalePartner ? item.wholeSalePrice * item.quantity : item.price * item.quantity).toFixed(2)}</span>
+                      <span>${(productPrice(item, customerInfo.isWholesalePartner) * item.quantity).toFixed(2)}</span>
                     </div>
                   ))}
                   
@@ -1114,39 +1119,22 @@ export default function GeneralMerchandisePage() {
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <img
-                    src={selectedProduct.image}
+                  {selectedProduct.imageUrl ? <img src={selectedProduct.imageUrl}
                     alt={selectedProduct.name}
                     className="w-full h-64 object-cover rounded-lg"
-                  />
+                  /> : (
+                      <div className="grid h-48 place-items-center bg-gray-100 text-gray-400" aria-hidden="true"><Package className="h-10 w-10" /></div>
+                    )}
                 </div>
                 
                 <div className="space-y-4">
                   <div>
-                    <Badge className={selectedProduct.statusColor}>
-                      {selectedProduct.status}
+                    <Badge variant={selectedProduct.inStock ? "secondary" : "outline"}>
+                      {selectedProduct.inStock ? "In Stock" : "Out of Stock"}
                     </Badge>
                   </div>
                   
                   <p className="text-gray-600">{selectedProduct.description}</p>
-                  
-                  <div className="flex items-center">
-                    <div className="flex items-center mr-4">
-                      {[...Array(5)].map((_, i) => (
-                        <Star
-                          key={i}
-                          className={`h-4 w-4 ${
-                            i < Math.floor(selectedProduct.rating) 
-                              ? "text-yellow-400 fill-current" 
-                              : "text-gray-300"
-                          }`}
-                        />
-                      ))}
-                    </div>
-                    <span className="text-sm text-gray-500">
-                      {selectedProduct.rating} ({selectedProduct.reviews} reviews)
-                    </span>
-                  </div>
                   
                   <div className="text-sm text-gray-600">
                     <strong>Specifications:</strong>
@@ -1157,15 +1145,11 @@ export default function GeneralMerchandisePage() {
                     <strong>SKU:</strong> {selectedProduct.sku}
                   </div>
                   
-                  <div className="text-sm text-gray-600">
-                    <strong>Stock:</strong> {selectedProduct.stock} units available
-                  </div>
-                  
                   <div className="text-2xl font-bold text-green-600">
-                    ${customerInfo.isWholesalePartner ? selectedProduct.wholeSalePrice.toFixed(2) : selectedProduct.price.toFixed(2)}
-                    {customerInfo.isWholesalePartner && (
+                    LRD {productPrice(selectedProduct, customerInfo.isWholesalePartner).toFixed(2)}
+                    {customerInfo.isWholesalePartner && selectedProduct.wholeSalePrice != null && (
                       <div className="text-sm text-gray-500 line-through">
-                        Regular: ${selectedProduct.price.toFixed(2)}
+                        Regular: LRD {Number(selectedProduct.price).toFixed(2)}
                       </div>
                     )}
                   </div>
@@ -1175,10 +1159,10 @@ export default function GeneralMerchandisePage() {
                       addToCart(selectedProduct);
                       setSelectedProduct(null);
                     }}
-                    disabled={selectedProduct.stock === 0}
+                    disabled={!selectedProduct.inStock}
                     className="w-full"
                   >
-                    {selectedProduct.stock === 0 ? "Out of Stock" : "Add to Cart"}
+                    {!selectedProduct.inStock ? "Out of Stock" : "Add to Cart"}
                   </Button>
                 </div>
               </div>
