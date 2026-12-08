@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
@@ -21,6 +22,21 @@ try {
       ('hq-manager', $1, 'general_manager', 'corporate'),
       ('old-insecure', $2, 'general_manager', 'tgm')
   `, [hash, password]);
+
+  await pool.query(`
+    INSERT INTO catering_staff (username, password, first_name, last_name, email, role)
+    VALUES ('shared-fixture', $1, 'Shared', 'Fixture', 'shared@example.invalid', 'account_manager')
+  `, [hash]);
+  const roster = JSON.stringify([
+    { firstName: 'Shared', lastName: 'Fixture', sourceRole: 'account_manager', subsidiary: 'farm', role: 'admin' },
+    { firstName: 'Shared', lastName: 'Fixture', sourceRole: 'account_manager', subsidiary: 'merchandise', role: 'sales_team' },
+  ]);
+  const provision = (mode: string) => execFileSync(process.execPath, [
+    'node_modules/tsx/dist/cli.mjs', 'scripts/link-operations-staff.ts', mode,
+  ], { input: roster, encoding: 'utf8' });
+  assert.match(provision('--check'), /Rehearsed 2 new staff assignments/);
+  assert.match(provision('--apply'), /Applied 2 new staff assignments/);
+  assert.match(provision('--apply'), /Applied 0 new staff assignments/);
 
   await pool.query(`
     INSERT INTO orders (order_number, customer_name, customer_phone, status, subtotal, total, delivery_option)
@@ -57,6 +73,17 @@ try {
   assert.equal((await login('hq-manager', 'tgm')).status, 401);
   assert.equal((await login('farm-member', 'tgm')).status, 401);
   assert.equal((await login('farm-member', 'farm', 'wrong fixture password')).status, 401);
+
+  const sharedFarm = await signIn('shared-fixture', 'farm');
+  const sharedMerch = await signIn('shared-fixture', 'merchant');
+  assert.equal((await request('/api/farm/livestock', sharedFarm)).status, 200);
+  assert.equal((await request('/api/tgm/wholesale-orders', sharedFarm)).status, 403);
+  assert.equal((await request('/api/tgm/wholesale-orders', sharedMerch)).status, 200);
+  assert.equal((await request('/api/tgm/inventory', sharedMerch)).status, 403);
+  assert.equal((await request('/api/farm/livestock', sharedMerch)).status, 403);
+  await pool.query("UPDATE catering_staff SET is_active = false WHERE username = 'shared-fixture'");
+  assert.equal((await request('/api/farm/livestock', sharedFarm)).status, 401);
+  assert.equal((await request('/api/tgm/wholesale-orders', sharedMerch)).status, 401);
 
   const farm = await signIn('farm-member', 'farm');
   const merchant = await signIn('merchant-gm', 'merchant');
