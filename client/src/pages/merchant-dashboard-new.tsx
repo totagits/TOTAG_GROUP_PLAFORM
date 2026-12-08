@@ -1,3 +1,4 @@
+import { endOperationsSession, loadOperationsSession } from "@/lib/operations-session";
 import { useState, useEffect } from "react";
 import { Link } from "wouter";
 import { 
@@ -88,34 +89,21 @@ export default function MerchantDashboard() {
   const { toast } = useToast();
 
   useEffect(() => {
-    // Check authentication
-    const storedUser = localStorage.getItem("merchantUser");
-    if (!storedUser) {
-      window.location.href = "/merchant-login";
-      return;
-    }
-    
-    try {
-      const userData = JSON.parse(storedUser);
-      setUser(userData);
-      
-      // Set default tab based on role
-      if (userData.role === "Delivery Staff") {
-        setActiveTab("deliveries");
-      } else if (userData.role === "Sales Team") {
-        setActiveTab("orders");
-      } else if (userData.role === "Warehouse Staff") {
-        setActiveTab("inventory");
-      } else {
-        setActiveTab("dashboard");
-      }
-      
-      fetchOrders();
-      fetchDeliveries();
-    } catch (error) {
-      localStorage.removeItem("merchantUser");
-      window.location.href = "/merchant-login";
-    }
+    let active = true;
+    loadOperationsSession("merchant").then(user => {
+      if (!active) return;
+      setUser(user);
+      if (user.role === "Delivery Staff") setActiveTab("deliveries");
+      else if (user.role === "Sales Team") setActiveTab("orders");
+      else if (user.role === "Warehouse Staff") setActiveTab("inventory");
+      else setActiveTab("dashboard");
+
+      if (user.role === "General Manager" || user.role === "Sales Team") void fetchOrders();
+      if (user.role === "General Manager") void fetchDeliveries();
+    }).catch(() => {
+      if (active) window.location.href = "/merchant-login";
+    });
+    return () => { active = false; };
   }, []);
 
   const fetchOrders = async () => {
@@ -232,9 +220,13 @@ export default function MerchantDashboard() {
               <Button 
                 variant="outline" 
                 size="sm"
-                onClick={() => {
-                  localStorage.removeItem("merchantUser");
-                  window.location.href = "/merchant-login";
+                onClick={async () => {
+                  try {
+                    await endOperationsSession();
+                    window.location.href = "/merchant-login";
+                  } catch {
+                    toast({ title: "Could not sign out", description: "Try again.", variant: "destructive" });
+                  }
                 }}
               >
                 Logout
