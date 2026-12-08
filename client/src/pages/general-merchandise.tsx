@@ -54,6 +54,10 @@ const liberianCities = [
 
 const quoteLink = "mailto:info@totaggroup.com?subject=TOTAG%20General%20Merchandise%20quote";
 
+function quoteFor(name: string) {
+  return `mailto:info@totaggroup.com?subject=${encodeURIComponent(`TOTAG quote request: ${name}`)}`;
+}
+
 function productPrice(product: { price: string; wholeSalePrice: string | null }, wholesale: boolean) {
   return Number(wholesale ? product.wholeSalePrice ?? product.price : product.price);
 }
@@ -175,6 +179,7 @@ export default function GeneralMerchandisePage() {
   
   // E-commerce functions
   const addToCart = (product: any, quantity: number = 1) => {
+    if (!product.inStock || product.quoteOnly) return;
     const existingItem = cartItems.find(item => item.id === product.id);
     if (existingItem) {
       setCartItems(cartItems.map(item => 
@@ -729,7 +734,7 @@ export default function GeneralMerchandisePage() {
                     <Badge 
                       className={`absolute top-2 right-2 ${product.inStock ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}
                     >
-                      {product.inStock ? 'In Stock' : 'Out of Stock'}
+                      {product.quoteOnly ? 'By quotation' : product.inStock ? 'In Stock' : 'Out of Stock'}
                     </Badge>
                   </div>
 
@@ -747,7 +752,7 @@ export default function GeneralMerchandisePage() {
                     <div className="flex items-center justify-between mb-3">
                       <div>
                         <span className="text-lg font-bold text-green-600">
-                          LRD ${parseFloat(product.price).toFixed(2)}
+                          {product.quoteOnly ? "Price on request" : `LRD ${Number(product.price).toFixed(2)}`}
                         </span>
                       </div>
                     </div>
@@ -763,6 +768,11 @@ export default function GeneralMerchandisePage() {
                         View Details
                       </Button>
                       
+                      {product.quoteOnly ? (
+                        <Button asChild className="w-full" size="sm">
+                          <a href={quoteFor(product.name)}>Request a quote</a>
+                        </Button>
+                      ) : (
                       <Button
                         onClick={() => addToCart(product)}
                         disabled={!product.inStock}
@@ -771,6 +781,7 @@ export default function GeneralMerchandisePage() {
                       >
                         {!product.inStock ? "Out of Stock" : "Add to Cart"}
                       </Button>
+                      )}
                     </div>
                   </div>
                 </motion.div>
@@ -1148,7 +1159,7 @@ export default function GeneralMerchandisePage() {
                 <div className="space-y-4">
                   <div>
                     <Badge variant={selectedProduct.inStock ? "secondary" : "outline"}>
-                      {selectedProduct.inStock ? "In Stock" : "Out of Stock"}
+                      {selectedProduct.quoteOnly ? "By quotation" : selectedProduct.inStock ? "In Stock" : "Out of Stock"}
                     </Badge>
                   </div>
                   
@@ -1164,7 +1175,7 @@ export default function GeneralMerchandisePage() {
                   </div>
                   
                   <div className="text-2xl font-bold text-green-600">
-                    LRD {productPrice(selectedProduct, customerInfo.isWholesalePartner).toFixed(2)}
+                    {selectedProduct.quoteOnly ? "Price on request" : `LRD ${productPrice(selectedProduct, customerInfo.isWholesalePartner).toFixed(2)}`}
                     {customerInfo.isWholesalePartner && selectedProduct.wholeSalePrice != null && (
                       <div className="text-sm text-gray-500 line-through">
                         Regular: LRD {Number(selectedProduct.price).toFixed(2)}
@@ -1172,6 +1183,9 @@ export default function GeneralMerchandisePage() {
                     )}
                   </div>
                   
+                  {selectedProduct.quoteOnly ? (
+                    <Button asChild className="w-full"><a href={quoteFor(selectedProduct.name)}>Request a quote</a></Button>
+                  ) : (
                   <Button
                     onClick={() => {
                       addToCart(selectedProduct);
@@ -1182,6 +1196,7 @@ export default function GeneralMerchandisePage() {
                   >
                     {!selectedProduct.inStock ? "Out of Stock" : "Add to Cart"}
                   </Button>
+                  )}
                 </div>
               </div>
             </DialogContent>
