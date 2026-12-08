@@ -579,7 +579,7 @@ export default function GeneralMerchandisePage() {
       </section>
 
       {/* E-commerce Storefront Navigation */}
-      <section className="bg-white border-b border-gray-200 sticky top-40 z-40" data-section="storefront">
+      <section className="bg-white border-b border-gray-200 md:sticky md:top-40 z-40" data-section="storefront">
         <div className="container mx-auto px-4 py-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center space-x-6">
@@ -680,11 +680,22 @@ export default function GeneralMerchandisePage() {
               <Button asChild variant="link"><a href={quoteLink}>Request a quote</a></Button>
             </div>
           ) : products.length === 0 ? (
-            <div className="mx-auto max-w-2xl rounded-xl border bg-white p-6">
+            <section aria-label="Products available by quotation">
               <h3 className="text-xl font-semibold">Shop by request</h3>
-              <p className="mt-2 text-gray-600">Request pricing and availability for office supplies, furniture, or wholesale orders.</p>
-              <Button asChild className="mt-4"><a href={quoteLink}>Request a quote</a></Button>
-            </div>
+              <p className="mt-2 text-gray-600">Ask TOTAG to confirm current pricing, availability, and delivery.</p>
+              <div className="mt-5 grid gap-4 sm:grid-cols-3">
+                {["Office chairs", "Desks", "Office and stationery supplies"].map(name => (
+                  <article key={name} className="rounded-xl border bg-white p-5">
+                    <h4 className="font-semibold">{name}</h4>
+                    <Button asChild variant="outline" className="mt-4">
+                      <a href={`mailto:info@totaggroup.com?subject=${encodeURIComponent(`TOTAG quote request: ${name}`)}`} aria-label={`Request a quote for ${name}`}>
+                        Request a quote
+                      </a>
+                    </Button>
+                  </article>
+                ))}
+              </div>
+            </section>
           ) : filteredProducts.length === 0 ? (
             <div className="text-center py-12">
               <Package className="h-12 w-12 mx-auto text-gray-400 mb-4" />
