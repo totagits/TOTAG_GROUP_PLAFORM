@@ -75,15 +75,26 @@ try {
   await showroom.getByRole('button', { name: 'View School benches' }).click();
   const quote = page.getByRole('dialog');
   await quote.getByRole('textbox', { name: 'Project requirements' }).fill('Twelve benches for the science classroom');
+  await quote.getByRole('button', { name: 'Request a quote', exact: true }).click();
+  await quote.getByRole('heading', { name: 'Create an account or sign in' }).waitFor();
+  await quote.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await quote.getByLabel('Email address').fill('account-b@example.invalid');
+  await quote.getByLabel('Password', { exact: true }).fill('synthetic-customer-fixture');
+  await quote.getByRole('button', { name: 'Sign in to My Account' }).click();
+  await quote.getByRole('textbox', { name: 'Project requirements' }).waitFor();
+  assert.equal(await quote.getByRole('textbox', { name: 'Project requirements' }).inputValue(), 'Twelve benches for the science classroom');
   await quote.getByRole('button', { name: 'Submit quote request' }).click();
-  const requestsLink = quote.getByRole('link', { name: 'My Quote Requests' });
+  const requestsLink = quote.getByRole('link', { name: 'My Account' });
   await requestsLink.waitFor();
   const requestUrl = await requestsLink.getAttribute('href');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('button[title^="Go to slide"]').count(), 7);
   await page.goto(address + requestUrl);
-  await page.getByRole('heading', { name: 'My Quote Requests' }).waitFor();
+  await page.getByRole('heading', { name: 'My Account' }).waitFor();
   await page.getByText('Twelve benches for the science classroom').waitFor();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign in to My Account' }).waitFor();
+  assert.equal(await status('/api/tgm/quote-requests/customer'), 401);
 
 } finally {
   await browser.close();

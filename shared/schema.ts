@@ -26,6 +26,43 @@ export const operationsIdentityLinks = pgTable("operations_identity_links", {
   uniqueIndex("operations_identity_source_scope_idx").on(table.cateringStaffId, table.subsidiary),
 ]);
 
+export const customerAccounts = pgTable("customer_accounts", {
+  id: uuid("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const customerAccountSessions = pgTable("customer_account_sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  accountId: uuid("account_id").notNull().references(() => customerAccounts.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, table => [index("customer_account_sessions_owner_idx").on(table.accountId)]);
+
+export const customerEmailChallenges = pgTable("customer_email_challenges", {
+  email: text("email").primaryKey(),
+  tokenHash: text("token_hash").notNull(),
+  purpose: text("purpose").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+export const customerAccountLimits = pgTable("customer_account_limits", {
+  key: text("key").primaryKey(),
+  attempts: integer("attempts").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+export const merchandiseQuoteNotifications = pgTable("merchandise_quote_notifications", {
+  eventKey: text("event_key").primaryKey(),
+  accountId: uuid("account_id").notNull().references(() => customerAccounts.id, { onDelete: "cascade" }),
+  rfqId: uuid("rfq_id").notNull().references(() => merchandiseRfqs.id),
+  kind: text("kind").notNull(),
+  attempts: integer("attempts").default(0).notNull(),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).defaultNow().notNull(),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+}, table => [index("merchandise_quote_notifications_due_idx").on(table.sentAt, table.nextAttemptAt)]);
+
 export const merchandiseRfqs = pgTable("merchandise_rfqs", {
   id: uuid("id").primaryKey(),
   buyerId: text("buyer_id").notNull(),

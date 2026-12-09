@@ -5,14 +5,19 @@ on:
     paths:
       - '.github/workflows/operations-access.yml'
       - 'scripts/verify-operations-access.ts'
+      - 'scripts/verify-customer-accounts.ts'
       - 'scripts/walkthrough-operations-access.mjs'
       - 'scripts/prepare-platform-database.ts'
       - 'scripts/link-operations-staff.ts'
       - 'server/routes.ts'
       - 'server/storage.ts'
       - 'server/operationsSessions.ts'
+      - 'server/customerAccounts.ts'
+      - 'server/merchandise*.ts'
       - 'shared/schema.ts'
       - 'client/src/lib/operations-session.ts'
+      - 'client/src/components/customer-account.tsx'
+      - 'client/src/components/merchandise-*.tsx'
       - 'client/src/pages/farm/**'
       - 'client/src/pages/merchant-*.tsx'
       - 'client/src/pages/tgm-enterprise-*.tsx'
@@ -57,6 +62,8 @@ jobs:
           test "$(psql "$DATABASE_URL" -Atc "select to_regclass('public.operations_identity_links') is not null")" = t
       - name: Check workspace sessions and subsidiary isolation
         run: npx --no-install tsx scripts/verify-operations-access.ts
+      - name: Check customer identity and account-owned quote requests
+        run: npx --no-install tsx scripts/verify-customer-accounts.ts
       - run: npm run build
       - name: Walk through Farm and Merchandise sign-in in Chromium
         run: |
@@ -65,6 +72,7 @@ jobs:
           npm install --prefix "$browser_prefix" --no-package-lock playwright@1.56.1
           "$browser_prefix/node_modules/.bin/playwright" install chromium
           export OPERATIONS_PLAYWRIGHT_PATH="$browser_prefix/node_modules/playwright"
+          export TOTAG_CUSTOMER_ACCOUNTS=true
           npm start > "$RUNNER_TEMP/operations-server.log" 2>&1 &
           app_pid=$!
           trap 'kill "$app_pid" 2>/dev/null || true' EXIT
