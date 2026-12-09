@@ -158,6 +158,11 @@ try {
   const delivery = await staffLogin('quote-delivery');
   const register = staffQuotes + '/accepted';
   const entry = register + '/' + draft.id;
+  // Simulate deployment against the dedicated CI database before the handoff migration has been applied.
+  if (process.env.GITHUB_ACTIONS === 'true' && process.env.DATABASE_URL === 'postgresql://operations_test:operations_test@127.0.0.1:5432/operations_test') {
+    assert.equal((await pool.query('SELECT 1 FROM public.merchandise_handoff_activity LIMIT 1')).rowCount,0);
+    await pool.query('DROP TABLE public.merchandise_handoff_activity');
+  }
   const original = await (await verify(await request(entry,undefined,gm),200)).json();
   assert.equal(original.record.quotation_number,historical.quotationNumber);
   assert.equal(original.finance.total_cents,'10000');
