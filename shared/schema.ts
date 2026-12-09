@@ -437,6 +437,14 @@ export const merchandiseCatalogDetails = pgTable("merchandise_catalog_details", 
   images: jsonb("images").notNull().default([]),
 });
 
+export const merchandiseCatalogUploadParts = pgTable("merchandise_catalog_upload_parts", {
+  uploadId: uuid("upload_id").notNull(),
+  part: integer("part").notNull(),
+  staffId: integer("staff_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  payload: text("payload").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [primaryKey({columns:[table.uploadId,table.part]}),index("merchandise_catalog_upload_expiry_idx").on(table.createdAt)]);
+
 export const customers = pgTable("customers", {
   id: serial("id").primaryKey(),
   firstName: text("first_name").notNull(),
