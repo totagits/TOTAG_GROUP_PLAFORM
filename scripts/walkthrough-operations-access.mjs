@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -44,7 +45,7 @@ try {
   await page.getByLabel('Category').fill('Test');
   await page.getByLabel('Unit price (LRD)').fill('125.50');
   await page.getByLabel('Units in stock').fill('4');
-  const samplePhoto=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfcwAAAAASUVORK5CYII=','base64');
+  const samplePhoto=readFileSync('client/public/images/totag-logo.png');
   await page.getByLabel('Upload product images').setInputFiles(Array.from({length:4},(_,index)=>({
     name:`angle-${index+1}.png`,mimeType:'image/png',buffer:samplePhoto,
   })));
@@ -62,7 +63,15 @@ try {
   const viewer=page.getByRole('dialog',{name:'Synthetic browser-published product'});
   await viewer.getByRole('img',{name:/view 1 of 4/}).waitFor();
   await viewer.getByRole('button',{name:'Next view'}).click();
-  await viewer.getByRole('img',{name:/view 2 of 4/}).waitFor();
+  const rotated=viewer.getByRole('img',{name:/view 2 of 4/});
+  await rotated.waitFor();
+  const box=await rotated.boundingBox();
+  assert.ok(box && box.width>80);
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+  await page.mouse.down();
+  await page.mouse.move(box.x+box.width/2-40,box.y+box.height/2,{steps:3});
+  await page.mouse.up();
+  await viewer.getByRole('img',{name:/view 4 of 4/}).waitFor();
   await viewer.getByRole('button',{name:'Zoom in'}).click();
   await viewer.getByRole('button',{name:'Zoom out'}).waitFor();
   await page.keyboard.press('Escape');
