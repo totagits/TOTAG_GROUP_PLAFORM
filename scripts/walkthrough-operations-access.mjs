@@ -96,6 +96,17 @@ try {
   await page.getByRole('button', { name: 'Sign in to My Account' }).waitFor();
   assert.equal(await status('/api/tgm/quote-requests/customer'), 401);
 
+  await page.goto(address + '/merchant-login');
+  await submit('merchant-sales', 'synthetic-operations-fixture', 'Sign In');
+  await page.waitForURL(/merchant-dashboard-new/);
+  await page.getByRole('heading', { name: 'TGM Administrative Portal' }).waitFor();
+  await page.getByRole('link', { name: 'Quote inbox' }).click();
+  await page.getByRole('heading', { name: 'Merchandise Sales Inbox' }).waitFor();
+  const newRequest = await page.request.get(address + '/api/tgm/quote-requests/staff');
+  assert.equal(newRequest.status(), 200);
+  const { requests } = await newRequest.json();
+  assert.ok(requests.some(request => request.brief === 'Twelve benches for the science classroom'));
+
 } finally {
   await browser.close();
 }
