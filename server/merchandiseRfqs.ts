@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Router, type Express, type NextFunction, type Request, type Response } from 'express';
 import { pool } from './db';
+import { customerAccountsEnabled, quoteBuyerId, readCustomerAccount } from './customerAccounts';
 import { rejectOrigin, requireOperationsAccess } from './operationsSessions';
 import { z } from 'zod';
 
@@ -97,8 +98,8 @@ function merchandiseRfqs() {
     if(!row || !canSee(actor,row)) return deny(res,404,'Quote request unavailable.');
     const participant=(actor.role==='customer' && actor.id===row.buyer_id) ||
       (actor.role==='merchandise_sales' && actor.id===row.assigned_to);
-    const messages=participant?await pool.query(`SELECT id,CASE WHEN author_id=$2 THEN 'Customer' ELSE 'Sales' END AS author,
-      body,created_at FROM public.merchandise_rfq_messages WHERE rfq_id=$1 ORDER BY created_at,id`,[row.id,'customer:' + row.buyer_id]):{rows:[]};
+    const messages=participant?await pool.query(`SELECT id,CASE WHEN author_id LIKE 'customer:%' THEN 'Customer' ELSE 'Sales' END AS author,
+      body,created_at FROM public.merchandise_rfq_messages WHERE rfq_id=$1 ORDER BY created_at,id`,[row.id]):{rows:[]};
     const versions=await pool.query(`SELECT version,line_items,total_cents,scope,delivery,payment_terms,
       expires_on::text AS expires_on,issued_at FROM public.merchandise_quote_versions
       WHERE rfq_id=$1 ORDER BY version DESC`,[row.id]);
@@ -162,6 +163,12 @@ function merchandiseRfqs() {
         }
       }
       await audit(db,auditIdentity(actor),action,id);
+      if (sales && (action === 'reply' || action === 'issue') && row.buyer_id.startsWith('account:')) {
+        const event = action === 'reply' ? data.id : result.version;
+        await db.query(`INSERT INTO public.merchandise_quote_notifications(event_key,account_id,rfq_id,kind)
+          VALUES($1,$2,$3,$4) ON CONFLICT(event_key) DO NOTHING`,
+          [`${id}:${action}:${event}`, row.buyer_id.slice('account:'.length), id, action]);
+      }
       await db.query('COMMIT');
       committed=true;
       res.json(result);
@@ -177,22 +184,46 @@ export function registerMerchandiseRfqs(app: Express) {
   const base = '/api/tgm/quote-requests';
   app.use(base, (req, res, next) => {
     res.set('Cache-Control', 'no-store');
-    if (req.method !== 'GET' && req.method !== 'HEAD' && rejectOrigin(req, res)) return;
+    if (rejectOrigin(req, res)) return;
     next();
   });
   app.post(base + '/customer/session', (req, res) => {
+    if (customerAccountsEnabled()) return deny(res, 401, 'Sign in to request a quote.');
     if (!customerIdentity(req)) res.cookie(cookieName, randomBytes(32).toString('base64url'), cookieOptions);
     res.sendStatus(204);
   });
-  app.use(base + '/customer', (req, res, next) => {
-    const id = customerIdentity(req);
+  app.get(base + '/customer/legacy', wrap(async (req, res) => {
+    const account = await readCustomerAccount(req);
+    const originalBuyer = customerIdentity(req);
+    if (!account) return deny(res, 401, 'Sign in to link previous quote requests.');
+    if (!originalBuyer) return res.json({ available: false });
+    const result = await pool.query('SELECT 1 FROM public.merchandise_rfqs WHERE buyer_id=$1 LIMIT 1', [originalBuyer]);
+    res.json({ available: !!result.rowCount });
+  }));
+  app.post(base + '/customer/legacy', wrap(async (req, res) => {
+    const account = await readCustomerAccount(req);
+    const originalBuyer = customerIdentity(req);
+    if (!account) return deny(res, 401, 'Sign in to link previous quote requests.');
+    if (!originalBuyer) return res.json({ linked: 0 });
+    const buyer = quoteBuyerId(account.id);
+    const result = await pool.query(`WITH moved AS (
+      UPDATE public.merchandise_rfqs SET buyer_id=$2 WHERE buyer_id=$1 RETURNING id
+    ) INSERT INTO public.merchandise_rfq_audit(actor_id,action,subject_id)
+      SELECT 'customer:' || $2,'merchandise_rfq_linked_to_account',id FROM moved`, [originalBuyer, buyer]);
+    res.clearCookie(cookieName, { httpOnly: true, secure, sameSite: 'strict', path: '/' });
+    res.json({ linked: result.rowCount });
+  }));
+  app.use(base + '/customer', (req, res, next) => { void (async () => {
+    const account = await readCustomerAccount(req);
+    const id = account ? quoteBuyerId(account.id) : customerAccountsEnabled() ? null : customerIdentity(req);
     if (!id) {
+      if (customerAccountsEnabled()) return deny(res, 401, 'Sign in to view or submit quote requests.');
       if (req.method === 'GET' && req.path === '/') return res.json({ role: 'customer', requests: [] });
       return deny(res, 401, 'Open this quote in the browser where you requested it.');
     }
     res.locals.rfqActor = { id, role: 'customer' };
     next();
-  }, merchandiseRfqs());
+  })().catch(next); }, merchandiseRfqs());
   app.use(base + '/staff', requireOperationsAccess('merchandise', ['general_manager', 'sales_team']), (_req, res, next) => {
     res.locals.rfqActor = { id: res.locals.operationsStaffId, role: 'merchandise_sales' };
     next();

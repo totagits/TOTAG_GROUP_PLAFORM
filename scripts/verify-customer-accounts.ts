@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import express from 'express';
+import { registerCustomerAccounts, type CustomerMail } from '../server/customerAccounts';
+import { registerMerchandiseRfqs } from '../server/merchandiseRfqs';
+import { deliverQuoteNotification } from '../server/merchandiseQuoteNotifications';
+import { registerOperationsSessions } from '../server/operationsSessions';
+import { pool } from '../server/db';
+
+const mail: Parameters<CustomerMail>[0][] = [];
+const deliver: CustomerMail = async message => { mail.push(message); return true; };
+const app = express();
+app.use(express.json());
+registerCustomerAccounts(app, deliver);
+registerOperationsSessions(app);
+registerMerchandiseRfqs(app);
+const server = app.listen(0, '127.0.0.1');
+await once(server, 'listening');
+const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+function request(path: string, body?: object, cookie?: string, site = origin) {
+  return fetch(origin + '/api' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { origin: site, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+const accounts = '/customer-account';
+const quotes = '/tgm/quote-requests';
+const guest = quotes + '/customer';
+const staffQuotes = quotes + '/staff';
+const cookieOf = (response: Response) => response.headers.get('set-cookie')!.split(';')[0];
+const email = 'account-a@example.invalid';
+const password = 'synthetic-customer-fixture';
+const draft = { id: randomUUID(), offer: 'School benches', brief: 'Legacy bench request' };
+
+async function verify(response: Response, status: number) {
+  assert.equal(response.status, status, await response.clone().text());
+  return response;
+}
+
+async function emailCode(address: string, purpose: 'register' | 'reset') {
+  await verify(await request(accounts + '/email-code', { email: address, purpose }), 204);
+  const last = mail.at(-1)!;
+  assert.equal(last.to, address);
+  const code = /<strong>([A-Za-z0-9_-]{22})<\/strong>/.exec(last.htmlContent)?.[1];
+  assert.ok(code);
+  return code;
+}
+
+try {
+  delete process.env.TOTAG_CUSTOMER_ACCOUNTS;
+  const legacy = cookieOf(await verify(await request(guest + '/session', {}), 204));
+  await verify(await request(guest, draft, legacy), 201);
+  await verify(await request(guest + '/' + draft.id + '/reply', { id: randomUUID(), body: 'Original guest message' }, legacy), 200);
+  process.env.TOTAG_CUSTOMER_ACCOUNTS = 'true';
+  await verify(await request(guest, { ...draft, id: randomUUID() }, legacy), 401);
+  await verify(await request(guest + '/legacy', {}, legacy), 401);
+  await verify(await request(accounts + '/session', undefined, undefined, 'https://unrelated.example.invalid'), 403);
+  await verify(await request(accounts + '/email-code', { email, purpose: 'register' }, undefined, 'https://unrelated.example.invalid'), 403);
+
+  const create = { email, purpose: 'register', name: 'Browser Customer', password };
+  const code = await emailCode(email, 'register');
+  await verify(await request(accounts + '/password', { ...create, code: 'invalid_verifier_code1' }), 400);
+  const signup = await verify(await request(accounts + '/password', { ...create, code }), 200);
+  assert.match(signup.headers.get('set-cookie')!, /HttpOnly/i);
+  const customer = cookieOf(signup);
+  await verify(await request(accounts + '/password', { ...create, code }), 400);
+
+  const otherEmail = 'account-b@example.invalid';
+  const otherCode = await emailCode(otherEmail, 'register');
+  const other = cookieOf(await verify(await request(accounts + '/password', { ...create, email: otherEmail, code: otherCode }), 200));
+  await verify(await request(guest + '/' + draft.id, undefined, customer), 404);
+  assert.deepEqual(await (await request(guest + '/legacy', undefined, customer)).json(), { available: false });
+  assert.deepEqual(await (await request(guest + '/legacy', undefined, customer + '; ' + legacy)).json(), { available: true });
+  assert.deepEqual(await (await request(guest + '/legacy', {}, customer + '; ' + legacy)).json(), { linked: 1 });
+  assert.deepEqual(await (await request(guest + '/legacy', {}, other + '; ' + legacy)).json(), { linked: 0 });
+  await verify(await request(guest + '/' + draft.id, undefined, other), 404);
+
+  const device = cookieOf(await verify(await request(accounts + '/login', { email: email.toUpperCase(), password }), 200));
+  const restored = await (await verify(await request(guest + '/' + draft.id, undefined, device), 200)).json();
+  assert.equal(restored.messages[0].author, 'Customer');
+  assert.equal(restored.messages[0].body, 'Original guest message');
+  await verify(await request(guest + '/' + draft.id, undefined, device, 'https://unrelated.example.invalid'), 403);
+
+  const sales = cookieOf(await verify(await request('/auth/login', {
+    username: 'merchant-sales', password: 'synthetic-operations-fixture', workspace: 'tgm',
+  }), 200));
+  await verify(await request(staffQuotes + '/' + draft.id + '/claim', {}, sales), 200);
+  const reply = { id: randomUUID(), body: 'Synthetic staff reply' };
+  await verify(await request(staffQuotes + '/' + draft.id + '/reply', reply, sales), 200);
+  await verify(await request(staffQuotes + '/' + draft.id + '/reply', reply, sales), 200);
+  const offer = {
+    expectedVersion: 0, lineItems: [{ description: 'Bench', quantity: 1, unitCents: 10000 }],
+    scope: 'One bench', delivery: 'Pickup', paymentTerms: 'Agreed at handoff', expiresOn: '2099-12-31',
+  };
+  await verify(await request(staffQuotes + '/' + draft.id + '/issue', offer, sales), 200);
+  await verify(await request(staffQuotes + '/' + draft.id + '/issue', { ...offer, expectedVersion: 1 }, sales), 200);
+  await verify(await request(guest + '/' + draft.id + '/accept', { version: 1 }, device), 409);
+  await verify(await request(guest + '/' + draft.id + '/accept', { version: 2 }, device), 200);
+
+  const failSend: CustomerMail = async () => false;
+  assert.equal(await deliverQuoteNotification(failSend), true);
+  assert.equal((await pool.query(`SELECT 1 FROM public.merchandise_quote_notifications
+    WHERE rfq_id=$1 AND attempts=1 AND sent_at IS NULL AND next_attempt_at>now()`, [draft.id])).rowCount, 1);
+  await pool.query('UPDATE public.merchandise_quote_notifications SET next_attempt_at=now() WHERE rfq_id=$1', [draft.id]);
+  const mailStart = mail.length;
+  for (let index = 0; index < 3; index++) assert.equal(await deliverQuoteNotification(deliver), true);
+  assert.equal(await deliverQuoteNotification(deliver), false);
+  assert.equal(mail.slice(mailStart).filter(message => message.subject.includes('reply')).length, 1);
+  for (const notice of mail.slice(mailStart)) {
+    assert.equal(notice.to, email);
+    assert.match(notice.htmlContent, /https:\/\/totaggroup\.com\/general-merchandise\?view=quotes&amp;request=/);
+    assert.ok(!notice.htmlContent.includes(reply.body));
+  }
+
+  await verify(await request(accounts + '/logout', {}, device), 204);
+  await verify(await request(guest + '/' + draft.id, undefined, device), 401);
+  const reset = await emailCode(email, 'reset');
+  await verify(await request(accounts + '/password', {
+    email, purpose: 'reset', code: reset, password: 'synthetic-changed-customer-password',
+  }), 200);
+  await verify(await request(guest + '/' + draft.id, undefined, customer), 401);
+  await verify(await request(accounts + '/login', { email, password }), 401);
+  console.log('Customer registration, recovery, quote privacy, cross-device history, and mail delivery passed.');
+} finally {
+  await new Promise<void>(resolve => server.close(() => resolve()));
+  await pool.end();
+}

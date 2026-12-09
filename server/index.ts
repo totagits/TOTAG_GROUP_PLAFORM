@@ -6,6 +6,7 @@ import express, { type Request, Response, NextFunction } from "express";
 
 
 import { registerRoutes } from "./routes";
+import { startQuoteNotifications } from "./merchandiseQuoteNotifications";
 import { setupVite, serveStatic, log } from "./vite";
 
 import { runMigrations } from 'stripe-replit-sync';
@@ -147,7 +148,7 @@ app.use((req, res, next) => {
     const duration = Date.now() - start;
     if (path.startsWith("/api")) {
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
-      if (capturedJsonResponse) {
+      if (capturedJsonResponse && !path.startsWith('/api/customer-account') && !path.startsWith('/api/tgm/quote-requests')) {
         logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
       }
 
@@ -173,6 +174,7 @@ app.use((req, res, next) => {
   }
 
   const server = await registerRoutes(app);
+  startQuoteNotifications();
 
 
   if (process.env.NODE_ENV === "development" || app.get("env") === "development") {

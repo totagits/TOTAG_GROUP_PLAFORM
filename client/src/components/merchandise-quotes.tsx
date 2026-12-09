@@ -1,8 +1,9 @@
 import { useRef, useState, type FormEvent } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { CustomerAccountForm, useCustomerLogout, useCustomerSession } from "./customer-account";
 
 const quoteEndpoint = "/api/tgm/quote-requests";
 export const quotesPath = "/general-merchandise?view=quotes";
@@ -37,9 +38,41 @@ type Detail = {
 const money = (cents: number | string) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(cents) / 100);
 const label = (row: RequestRow) => row.handoff_id ? "Accepted" : row.latest_version ? "Quote issued" : row.sales_contact ? "In discussion" : "Awaiting Sales";
 export default function MerchandiseQuotes({ staff = false }: { staff?: boolean }) {
+  const session = useCustomerSession(!staff);
+  if (staff) return <QuoteWorkspace staff />;
+  if (session.isError) return <main className="mx-auto max-w-xl space-y-4 p-8">
+    <p role="alert">Customer sign-in is temporarily unavailable.</p>
+    <Button onClick={() => void session.refetch()}>Try again</Button>
+  </main>;
+  if (!session.data) return <p role="status" className="p-8">Loading My Account.</p>;
+  if (!session.data.enabled) return <QuoteWorkspace staff={false} />;
+  const customer = session.data.account;
+  if (customer) return <QuoteWorkspace key={customer.id} staff={false} customer={customer} />;
+  return <main className="mx-auto max-w-xl space-y-5 p-8">
+    <Button asChild variant="outline"><a href="/general-merchandise">Back to storefront</a></Button>
+    <section className="space-y-4 rounded-xl border bg-white p-6">
+      <h1 className="text-2xl font-semibold">My Account</h1>
+      <p className="text-sm text-slate-600">Sign in to read replies, review quotations, and manage your requests.</p>
+      <CustomerAccountForm />
+    </section>
+  </main>;
+}
+
+function QuoteWorkspace({ staff, customer }: { staff: boolean; customer?: { id: string; name: string; email: string } }) {
+  const client = useQueryClient();
+  const logout = useCustomerLogout();
+  const scope = [quoteEndpoint, staff, customer?.id ?? (staff ? "staff" : "guest")];
+  const previous = useQuery({
+    queryKey: [...scope, "legacy"], queryFn: () => quoteRequest<{available: boolean}>("/legacy"),
+    enabled: Boolean(customer), retry: false,
+  });
+  const linkPrevious = useMutation({
+    mutationFn: () => quoteRequest<{linked: number}>("/legacy", {}),
+    onSuccess: async () => { await client.invalidateQueries({ queryKey: scope }); },
+  });
   const [selected, setSelected] = useState(() => new URLSearchParams(window.location.search).get("request") ?? "");
-  const list = useQuery({ queryKey: [quoteEndpoint, staff], queryFn: () => quoteRequest<{requests: RequestRow[]}>("", undefined, staff), retry: false, refetchInterval: 12000 });
-  const detail = useQuery({ queryKey: [quoteEndpoint, staff, selected], queryFn: () => quoteRequest<Detail>("/" + encodeURIComponent(selected), undefined, staff), enabled: !!selected, retry: false, refetchInterval: 12000 });
+  const list = useQuery({ queryKey: [...scope, "list"], queryFn: () => quoteRequest<{requests: RequestRow[]}>("", undefined, staff), retry: false, refetchInterval: 12000 });
+  const detail = useQuery({ queryKey: [...scope, "detail", selected], queryFn: () => quoteRequest<Detail>("/" + encodeURIComponent(selected), undefined, staff), enabled: !!selected, retry: false, refetchInterval: 12000 });
   const action = useMutation({
     mutationFn: ({ name, body }: { name: string; body: object }) => quoteRequest<{id: string; version?: number}>("/" + encodeURIComponent(selected) + "/" + name, body, staff),
     onSuccess: async () => { await Promise.all([list.refetch(), detail.refetch()]); },
@@ -48,7 +81,7 @@ export default function MerchandiseQuotes({ staff = false }: { staff?: boolean }
   const [editing, setEditing] = useState(false);
   const [reply, setReply] = useState("");
   const replyAttempt = useRef<{id: string; body: string}>();
-  const current = detail.data;
+  const current = detail.isError ? undefined : detail.data;
   const latest = current?.versions[0];
 
   function select(id: string) {
@@ -74,14 +107,24 @@ export default function MerchandiseQuotes({ staff = false }: { staff?: boolean }
       <Button asChild variant="outline"><a href="/">Back to website</a></Button>
       <Button asChild variant="outline"><a href="/general-merchandise">Storefront</a></Button>
       {staff && <Button asChild variant="outline"><a href="/merchant-dashboard-new">Staff dashboard</a></Button>}
+      {customer && <Button variant="outline" disabled={logout.isPending} onClick={() => logout.mutate()}>Sign out</Button>}
     </nav>
     <header className="rounded-2xl bg-slate-950 p-6 text-white">
-      <h1 className="text-3xl font-semibold">{staff ? "Merchandise Sales Inbox" : "My Quote Requests"}</h1>
-      {!staff && <p className="mt-2 text-sm text-slate-300">Return in this browser to read replies and review your quotation.</p>}
+      <h1 className="text-3xl font-semibold">{staff ? "Merchandise Sales Inbox" : customer ? "My Account" : "My Quote Requests"}</h1>
+      {customer && <p className="mt-2 text-sm text-slate-300">{customer.name} · {customer.email}</p>}
+      {!staff && !customer && <p className="mt-2 text-sm text-slate-300">Return in this browser to read replies and review your quotation.</p>}
     </header>
+    {customer && <h2 className="mt-6 text-xl font-semibold">Quotes</h2>}
+    {logout.error && <p role="alert" className="my-3 text-red-700">{logout.error.message}</p>}
+    {customer && previous.data?.available && <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border bg-white p-4">
+      <p className="text-sm">Add quote requests previously made in this browser to your account.</p>
+      <Button variant="outline" disabled={linkPrevious.isPending} onClick={() => linkPrevious.mutate()}>Link previous quote requests</Button>
+    </div>}
+    {linkPrevious.data && <p role="status" className="my-3">{linkPrevious.data.linked} previous quote requests linked.</p>}
+    {linkPrevious.error && <p role="alert" className="my-3 text-red-700">{linkPrevious.error.message}</p>}
     {list.isLoading && <p className="my-5" role="status">Loading quote requests…</p>}
     {list.error && <p className="my-5" role="alert">{list.error.message}{staff && <> <a className="underline" href="/merchant-login">Staff sign-in</a></>}</p>}
-    {list.data && <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)]">
+    {list.data && !list.isError && <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)]">
       <aside aria-label="Quote requests" className="space-y-2">
         {!list.data.requests.length && <p className="rounded-lg border bg-white p-4">No quote requests yet.</p>}
         {list.data.requests.map(row => <button key={row.id} type="button" aria-pressed={selected === row.id} onClick={() => select(row.id)}

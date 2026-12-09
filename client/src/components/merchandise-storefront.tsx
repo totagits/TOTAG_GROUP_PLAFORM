@@ -3,6 +3,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Textarea } from "@/components/ui/textarea";
 import { quoteRequest, quotesPath, startQuoteSession } from "./merchandise-quotes";
+import { CustomerAccountForm, useCustomerSession } from "./customer-account";
 import { ArrowRight, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -33,17 +34,24 @@ export default function MerchandiseStorefront() {
   const [selected, setSelected] = useState<number | null>(null);
   const offer = selected === null ? undefined : offers[selected];
   const [brief, setBrief] = useState("");
+  const [showAccount, setShowAccount] = useState(false);
+  const session = useCustomerSession();
   const attempt = useRef<{ id: string; offer: string; brief: string }>();
   const quote = useMutation({
     mutationFn: async (body: { id: string; offer: string; brief: string }) => {
-      await startQuoteSession();
+      if (!session.data?.enabled) await startQuoteSession();
       return quoteRequest<{ id: string }>("", body);
+    },
+    onError: async () => {
+      const refreshed = await session.refetch();
+      if (refreshed.data?.enabled && !refreshed.data.account) setShowAccount(true);
     },
   });
 
   function openOffer(index: number) {
     attempt.current = undefined;
     setBrief("");
+    setShowAccount(false);
     quote.reset();
     setSelected(index);
   }
@@ -51,7 +59,11 @@ export default function MerchandiseStorefront() {
   function submitQuote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const details = brief.trim();
-    if (!offer || !details) return;
+    if (!offer || !details || !session.data || session.isError) return;
+    if (session.data.enabled && !session.data.account) {
+      setShowAccount(true);
+      return;
+    }
     if (attempt.current?.offer !== offer.name || attempt.current.brief !== details) {
       attempt.current = { id: crypto.randomUUID(), offer: offer.name, brief: details };
     }
@@ -70,7 +82,7 @@ export default function MerchandiseStorefront() {
         <p className="mt-2 text-slate-600">School essentials, education technology, and solar equipment.</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" asChild><a href={quotesPath}>My quote requests</a></Button>
+        <Button variant="outline" asChild><a href={quotesPath}>{session.data?.enabled ? "My Account" : "My quote requests"}</a></Button>
       </div>
     </div>
     <div className="my-7 flex flex-wrap items-center gap-3">
@@ -105,18 +117,32 @@ export default function MerchandiseStorefront() {
           <DialogTitle>{offer.name}</DialogTitle>
           <DialogDescription>{offer.summary}</DialogDescription>
         </DialogHeader>
-        <OfferImage index={selected} />
-        <strong className="text-emerald-800">{selected === 0 ? armchairPrice : "Price by quotation"}</strong>
+        {!showAccount && <>
+          <OfferImage index={selected} />
+          <strong className="text-emerald-800">{selected === 0 ? armchairPrice : "Price by quotation"}</strong>
+        </>}
         {quote.isSuccess ? <p role="status" className="rounded-lg bg-emerald-50 p-3 text-emerald-900">
-          Quote request submitted. Follow up in <a className="underline" href={quotesPath + "&request=" + quote.data.id}>My Quote Requests</a>.
-        </p> : <form onSubmit={submitQuote} className="grid gap-3">
+          Quote request submitted. Follow up in <a className="underline" href={quotesPath + "&request=" + quote.data.id}>
+            {session.data?.enabled ? "My Account" : "My Quote Requests"}
+          </a>.
+        </p> : showAccount ? <div className="space-y-4">
+          <h3 className="text-lg font-semibold">Create an account or sign in</h3>
+          <p className="text-sm text-slate-600">Your project requirements are ready to submit after you sign in.</p>
+          <CustomerAccountForm initialMode="register" onAuthenticated={() => { quote.reset(); setShowAccount(false); }} />
+          <Button type="button" variant="outline" onClick={() => setShowAccount(false)}>Back to project requirements</Button>
+        </div> : <form onSubmit={submitQuote} className="grid gap-3">
           <label className="grid gap-2 text-sm font-medium">Project requirements
             <Textarea required maxLength={2000} placeholder={offer.quotePrompt} value={brief} onChange={event => setBrief(event.target.value)} />
           </label>
-          <p className="text-xs text-slate-600">Use this browser to read replies and review your quote.</p>
+          {session.data && !session.data.enabled && <p className="text-xs text-slate-600">Use this browser to read replies and review your quote.</p>}
+          {session.data?.enabled && session.data.account && <p className="text-xs text-slate-600">Continue as {session.data.account.email}.</p>}
+          {session.isError && <div className="text-sm text-red-700" role="alert">
+            Customer sign-in is temporarily unavailable.{" "}
+            <button type="button" className="underline" onClick={() => void session.refetch()}>Try again</button>
+          </div>}
           {quote.error && <p role="alert" className="text-sm text-red-700">{quote.error.message}</p>}
-          <Button type="submit" disabled={quote.isPending || !brief.trim()}>
-            {quote.isPending ? "Submitting…" : "Submit quote request"}
+          <Button type="submit" disabled={quote.isPending || !brief.trim() || !session.data || session.isError}>
+            {quote.isPending ? "Submitting…" : session.data?.enabled && !session.data.account ? "Request a quote" : "Submit quote request"}
           </Button>
         </form>}
       </DialogContent>}
