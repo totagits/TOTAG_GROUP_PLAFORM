@@ -37,8 +37,48 @@ const eligibleSales = `FROM public.users u
     AND (link.user_id IS NULL OR link.subsidiary='merchandise' AND source.is_active)`;
 const staffName = (alias: string) => `coalesce(nullif(trim(concat_ws(' ',${alias}.first_name,${alias}.last_name)),''),${alias}.username)`;
 
+let activityReady: Promise<void> | undefined;
+
+async function installActivityTable() {
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    await db.query('SET LOCAL lock_timeout TO 5000');
+    await db.query('SELECT pg_advisory_xact_lock(841972135)');
+    const { rows: [schema] } = await db.query<{ installed: boolean }>(
+      "SELECT to_regclass('public.merchandise_handoff_activity') IS NOT NULL AS installed");
+    if (!schema.installed) {
+      await db.query(`CREATE TABLE public.merchandise_handoff_activity (
+        id serial PRIMARY KEY,
+        handoff_id uuid NOT NULL REFERENCES public.merchandise_quote_handoffs(id),
+        actor_id integer NOT NULL REFERENCES public.users(id),
+        stage text,
+        previous_assignee integer REFERENCES public.users(id),
+        next_assignee integer REFERENCES public.users(id),
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX merchandise_handoff_activity_history_idx ON public.merchandise_handoff_activity (handoff_id,id)`);
+    }
+    await db.query('COMMIT');
+  } catch (error) {
+    await db.query('ROLLBACK');
+    throw error;
+  } finally {
+    db.release();
+  }
+}
+
+function ensureActivityTable() {
+  activityReady ??= installActivityTable().catch(error => {
+    activityReady = undefined;
+    throw error;
+  });
+  return activityReady;
+}
+
 export function acceptedMerchandiseQuotations() {
   const router = Router();
+  router.use((_req, _res, next) => { void ensureActivityTable().then(() => next(), next); });
   router.get('/', run(async (req, res) => {
     const actor = staff(res);
     const query = z.object({ q: z.string().trim().max(100).optional() }).strict().safeParse(req.query);
