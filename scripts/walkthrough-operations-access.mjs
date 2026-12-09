@@ -136,6 +136,15 @@ try {
   await acceptedQuote.click();
   await page.getByRole('link', { name: /Download TGM-Q-/ }).waitFor();
 
+  await page.goto(address + '/general-merchandise');
+  const associates = page.getByRole('link', { name: 'Amazon Associates', exact: true });
+  assert.equal(await associates.getAttribute('href'), 'https://affiliate-program.amazon.com/');
+  assert.equal(await associates.getAttribute('target'), '_blank');
+  await page.goto(address + '/it-services');
+  const awsPartners = page.getByRole('link', { name: 'AWS Partner Programs', exact: true });
+  assert.equal(await awsPartners.getAttribute('href'), 'https://aws.amazon.com/partners/programs/');
+  assert.equal(await awsPartners.getAttribute('target'), '_blank');
+
 } finally {
   await browser.close();
 }
