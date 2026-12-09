@@ -180,8 +180,9 @@ export function registerCustomerAccounts(app: Express, sendMail: CustomerMail = 
     return res.sendStatus(204);
   }));
 
-  app.use('/api/customer-account', router);
-  app.use('/api/customer-account', (error: unknown, _req: Request, res: Response, next: NextFunction) => {
+  const base = '/api/tgm/quote-requests/account';
+  app.use(base, router);
+  app.use(base, (error: unknown, _req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) return next(error);
     console.error('Customer account service unavailable', error instanceof Error ? error.name : 'Unknown error');
     fail(res, 503, 'Customer accounts are temporarily unavailable.');

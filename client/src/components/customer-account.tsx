@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const endpoint = "/api/customer-account";
+const endpoint = "/api/tgm/quote-requests/account";
 const sessionKey = [endpoint, "session"] as const;
 
 type Customer = { id: string; name: string; email: string };
