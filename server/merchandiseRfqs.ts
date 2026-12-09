@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Router, type Express, type NextFunction, type Request, type Response } from 'express';
 import { pool } from './db';
 import { customerAccountsEnabled, quoteBuyerId, readCustomerAccount } from './customerAccounts';
+import { archiveAcceptedQuotation } from './merchandiseAcceptedQuotation';
 import { rejectOrigin, requireOperationsAccess } from './operationsSessions';
 import { z } from 'zod';
 
@@ -23,13 +24,15 @@ const schemas = {
     expiresOn:z.string().date(),
   }).strict(),
   accept:z.object({version:z.number().int().min(1)}).strict(),
+  archive:z.object({}).strict(),
 };
 const rfqColumns = `r.id,r.offer,r.brief,r.created_at,r.assigned_to,NULLIF(trim(concat_ws(' ',s.first_name,s.last_name)), '') AS sales_contact,
   coalesce(v.version,0) AS latest_version,h.id AS handoff_id,h.kind AS handoff_kind,
-  h.version AS accepted_version,h.accepted_at`;
+  h.version AS accepted_version,h.accepted_at,d.quotation_number`;
 const rfqJoins = `LEFT JOIN public.users s ON s.id=r.assigned_to
   LEFT JOIN LATERAL (SELECT max(version) AS version FROM public.merchandise_quote_versions WHERE rfq_id=r.id) v ON true
-  LEFT JOIN public.merchandise_quote_handoffs h ON h.rfq_id=r.id`;
+  LEFT JOIN public.merchandise_quote_handoffs h ON h.rfq_id=r.id
+  LEFT JOIN public.merchandise_accepted_quotations d ON d.handoff_id=h.id`;
 const wrap = (handler: (req: Request, res: Response) => Promise<unknown>) =>
   (req: Request, res: Response, next: NextFunction) => { void handler(req, res).catch(next); };
 const deny = (res: Response, status: number, error: string) => res.status(status).json({error});
@@ -43,6 +46,10 @@ type Actor = { role: 'customer'; id: string } | { role: 'merchandise_sales'; id:
 
 function canSee(actor: Actor, row: { buyer_id: string; assigned_to: number | null }) {
   return actor.role === 'customer' ? actor.id === row.buyer_id : row.assigned_to === null || actor.id === row.assigned_to;
+}
+
+function isParticipant(actor: Actor, row: { buyer_id: string; assigned_to: number | null }) {
+  return actor.role === 'customer' ? actor.id === row.buyer_id : actor.id === row.assigned_to;
 }
 
 function auditIdentity(actor: Actor) {
@@ -96,8 +103,7 @@ function merchandiseRfqs() {
     const {rows:[row]}=await pool.query(`SELECT ${rfqColumns},r.buyer_id
       FROM public.merchandise_rfqs r ${rfqJoins} WHERE r.id=$1`,[req.params.id]);
     if(!row || !canSee(actor,row)) return deny(res,404,'Quote request unavailable.');
-    const participant=(actor.role==='customer' && actor.id===row.buyer_id) ||
-      (actor.role==='merchandise_sales' && actor.id===row.assigned_to);
+    const participant=isParticipant(actor,row);
     const messages=participant?await pool.query(`SELECT id,CASE WHEN author_id LIKE 'customer:%' THEN 'Customer' ELSE 'Sales' END AS author,
       body,created_at FROM public.merchandise_rfq_messages WHERE rfq_id=$1 ORDER BY created_at,id`,[row.id]):{rows:[]};
     const versions=await pool.query(`SELECT version,line_items,total_cents,scope,delivery,payment_terms,
@@ -107,7 +113,19 @@ function merchandiseRfqs() {
     res.json({request:row,messages:messages.rows,versions:versions.rows,
       canReply:participant && !row.handoff_id,canIssue:actor.role==='merchandise_sales' && actor.id===row.assigned_to && !row.handoff_id,
       canClaim:actor.role==='merchandise_sales' && !row.assigned_to,
+      canArchive:participant && Boolean(row.handoff_id) && !row.quotation_number,
       canAccept:actor.role==='customer' && !row.handoff_id});
+  }));
+
+  router.get('/:id/accepted-quotation.pdf',wrap(async(req,res)=>{
+    if (!uuid.safeParse(req.params.id).success) return deny(res,404,'Accepted quotation unavailable.');
+    const actor = res.locals.rfqActor as Actor;
+    const { rows: [document] } = await pool.query(`SELECT r.buyer_id,r.assigned_to,d.quotation_number,d.pdf
+      FROM public.merchandise_rfqs r JOIN public.merchandise_quote_handoffs h ON h.rfq_id=r.id
+      JOIN public.merchandise_accepted_quotations d ON d.handoff_id=h.id WHERE r.id=$1`, [req.params.id]);
+    if (!document || !isParticipant(actor,document)) return deny(res,404,'Accepted quotation unavailable.');
+    res.set('X-Content-Type-Options', 'nosniff').type('application/pdf')
+      .attachment(document.quotation_number + '.pdf').send(document.pdf);
   }));
 
   router.post('/:id/:action',wrap(async(req,res)=>{
@@ -128,6 +146,13 @@ function merchandiseRfqs() {
       const customer=actor.role==='customer' && actor.id===row.buyer_id;
       const sales=actor.role==='merchandise_sales' && actor.id===row.assigned_to;
       if(action==='accept' && customer && handoff?.version===data.version) return res.json({id:handoff.id});
+      if (action === 'archive') {
+        if (!handoff || !isParticipant(actor,row)) return deny(res,404,'Accepted quotation unavailable.');
+        const quotationNumber = await archiveAcceptedQuotation(db,handoff.id);
+        await db.query('COMMIT');
+        committed=true;
+        return res.json({ id:handoff.id, quotationNumber });
+      }
       if(handoff) return deny(res,409,'This request already has an accepted quote.');
       let result: { id: string; version?: number } = {id};
       if(action==='claim'){
@@ -160,6 +185,11 @@ function merchandiseRfqs() {
           result={id:randomUUID()};
           await db.query('INSERT INTO public.merchandise_quote_handoffs(id,rfq_id,version,kind) VALUES($1,$2,$3,$4)',
             [result.id,id,data.version,row.offer==='Custom school website with ERP'?'project':'order']);
+          await archiveAcceptedQuotation(db,result.id);
+          if (row.buyer_id.startsWith('account:')) {
+            await db.query(`INSERT INTO public.merchandise_quote_notifications(event_key,account_id,rfq_id,kind)
+              VALUES($1,$2,$3,'accepted')`, [`${id}:accepted`, row.buyer_id.slice('account:'.length), id]);
+          }
         }
       }
       await audit(db,auditIdentity(actor),action,id);

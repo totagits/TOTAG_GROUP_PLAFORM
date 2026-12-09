@@ -98,7 +98,22 @@ try {
   await verify(await request(staffQuotes + '/' + draft.id + '/issue', offer, sales), 200);
   await verify(await request(staffQuotes + '/' + draft.id + '/issue', { ...offer, expectedVersion: 1 }, sales), 200);
   await verify(await request(guest + '/' + draft.id + '/accept', { version: 1 }, device), 409);
-  await verify(await request(guest + '/' + draft.id + '/accept', { version: 2 }, device), 200);
+  const accepted = await Promise.all([
+    request(guest + '/' + draft.id + '/accept', { version: 2 }, device),
+    request(guest + '/' + draft.id + '/accept', { version: 2 }, device),
+  ]);
+  const [firstAcceptance, retriedAcceptance] = await Promise.all(accepted.map(async response => (await verify(response, 200)).json()));
+  assert.equal(firstAcceptance.id, retriedAcceptance.id);
+  const download = '/' + draft.id + '/accepted-quotation.pdf';
+  const file = await verify(await request(guest + download, undefined, device), 200);
+  assert.equal(file.headers.get('content-type'), 'application/pdf');
+  assert.equal(file.headers.get('cache-control'), 'no-store');
+  assert.match(file.headers.get('content-disposition')!, /TGM-Q-\d{4}-\d{6,}\.pdf/);
+  const bytes = Buffer.from(await file.arrayBuffer());
+  assert.equal(bytes.subarray(0, 4).toString(), '%PDF');
+  assert.deepEqual(Buffer.from(await (await verify(await request(staffQuotes + download, undefined, sales), 200)).arrayBuffer()), bytes);
+  await verify(await request(guest + download, undefined, other), 404);
+  await verify(await request(guest + download), 401);
 
   const failSend: CustomerMail = async () => false;
   assert.equal(await deliverQuoteNotification(failSend), true);
@@ -106,14 +121,26 @@ try {
     WHERE rfq_id=$1 AND attempts=1 AND sent_at IS NULL AND next_attempt_at>now()`, [draft.id])).rowCount, 1);
   await pool.query('UPDATE public.merchandise_quote_notifications SET next_attempt_at=now() WHERE rfq_id=$1', [draft.id]);
   const mailStart = mail.length;
-  for (let index = 0; index < 3; index++) assert.equal(await deliverQuoteNotification(deliver), true);
+  for (let index = 0; index < 4; index++) assert.equal(await deliverQuoteNotification(deliver), true);
   assert.equal(await deliverQuoteNotification(deliver), false);
   assert.equal(mail.slice(mailStart).filter(message => message.subject.includes('reply')).length, 1);
+  const formal = mail.slice(mailStart).filter(message => message.subject.startsWith('Accepted TOTAG Merchandise quotation'));
+  assert.equal(formal.length, 1);
+  assert.deepEqual(formal[0].attachments?.[0].content, bytes);
+  assert.equal(formal[0].requireAttachments, true);
   for (const notice of mail.slice(mailStart)) {
     assert.equal(notice.to, email);
     assert.match(notice.htmlContent, /https:\/\/totaggroup\.com\/general-merchandise\?view=quotes&amp;request=/);
     assert.ok(!notice.htmlContent.includes(reply.body));
   }
+
+  // Rehearse an acceptance already on record before documents were available.
+  await pool.query('DELETE FROM public.merchandise_accepted_quotations WHERE handoff_id=$1', [firstAcceptance.id]);
+  const historical = await (await verify(await request(staffQuotes + '/' + draft.id + '/archive', {}, sales), 200)).json();
+  const repeatedArchive = await (await verify(await request(guest + '/' + draft.id + '/archive', {}, device), 200)).json();
+  assert.match(historical.quotationNumber, /^TGM-Q-/);
+  assert.deepEqual(historical, repeatedArchive);
+  assert.equal(await deliverQuoteNotification(deliver), false);
 
   await verify(await request(accounts + '/logout', {}, device), 204);
   await verify(await request(guest + '/' + draft.id, undefined, device), 401);
