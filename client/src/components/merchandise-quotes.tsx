@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { CustomerAccountForm, useCustomerLogout, useCustomerSession } from "./customer-account";
+import { acceptedQuotationsPath } from "./merchandise-accepted-quotations";
 
 const quoteEndpoint = "/api/tgm/quote-requests";
 export const quotesPath = "/general-merchandise?view=quotes";
@@ -108,6 +109,7 @@ function QuoteWorkspace({ staff, customer }: { staff: boolean; customer?: { id: 
       <Button asChild variant="outline"><a href="/">Back to website</a></Button>
       <Button asChild variant="outline"><a href="/general-merchandise">Storefront</a></Button>
       {staff && <Button asChild variant="outline"><a href="/merchant-dashboard-new">Staff dashboard</a></Button>}
+      {staff && <Button asChild variant="outline"><a href={acceptedQuotationsPath}>Accepted Quotations</a></Button>}
       {customer && <Button variant="outline" disabled={logout.isPending} onClick={() => logout.mutate()}>Sign out</Button>}
     </nav>
     <header className="rounded-2xl bg-slate-950 p-6 text-white">

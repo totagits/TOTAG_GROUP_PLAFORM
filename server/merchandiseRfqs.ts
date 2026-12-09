@@ -3,6 +3,7 @@ import { Router, type Express, type NextFunction, type Request, type Response } 
 import { pool } from './db';
 import { customerAccountsEnabled, quoteBuyerId, readCustomerAccount } from './customerAccounts';
 import { archiveAcceptedQuotation } from './merchandiseAcceptedQuotation';
+import { acceptedMerchandiseQuotations, quoteHandoffRoles } from './merchandiseQuoteHandoffs';
 import { rejectOrigin, requireOperationsAccess } from './operationsSessions';
 import { z } from 'zod';
 
@@ -111,7 +112,7 @@ function merchandiseRfqs() {
       WHERE rfq_id=$1 ORDER BY version DESC`,[row.id]);
     delete row.buyer_id;
     res.json({request:row,messages:messages.rows,versions:versions.rows,
-      canReply:participant && !row.handoff_id,canIssue:actor.role==='merchandise_sales' && actor.id===row.assigned_to && !row.handoff_id,
+      canReply:participant,canIssue:actor.role==='merchandise_sales' && actor.id===row.assigned_to && !row.handoff_id,
       canClaim:actor.role==='merchandise_sales' && !row.assigned_to,
       canArchive:participant && Boolean(row.handoff_id) && !row.quotation_number,
       canAccept:actor.role==='customer' && !row.handoff_id});
@@ -153,7 +154,7 @@ function merchandiseRfqs() {
         committed=true;
         return res.json({ id:handoff.id, quotationNumber });
       }
-      if(handoff) return deny(res,409,'This request already has an accepted quote.');
+      if(handoff && action!=='reply') return deny(res,409,'This request already has an accepted quote.');
       let result: { id: string; version?: number } = {id};
       if(action==='claim'){
         if(actor.role!=='merchandise_sales') return deny(res,403,'Sales access is required.');
@@ -254,6 +255,7 @@ export function registerMerchandiseRfqs(app: Express) {
     res.locals.rfqActor = { id, role: 'customer' };
     next();
   })().catch(next); }, merchandiseRfqs());
+  app.use(base + '/staff/accepted', requireOperationsAccess('merchandise', quoteHandoffRoles), acceptedMerchandiseQuotations());
   app.use(base + '/staff', requireOperationsAccess('merchandise', ['general_manager', 'sales_team']), (_req, res, next) => {
     res.locals.rfqActor = { id: res.locals.operationsStaffId, role: 'merchandise_sales' };
     next();

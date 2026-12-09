@@ -1,4 +1,5 @@
 import { endOperationsSession, loadOperationsSession } from "@/lib/operations-session";
+import { acceptedQuotationsPath } from "@/components/merchandise-accepted-quotations";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -204,6 +205,8 @@ export default function TGMEnterpriseDashboard() {
           <p className="text-gray-600">
             Manage your {user.department} operations from this comprehensive dashboard.
           </p>
+          {["general_manager","sales_team","finance_hr","warehouse_staff","delivery_staff","inventory_manager","logistics_manager"].includes(user.role) &&
+            <Button variant="outline" className="mt-4" asChild><a href={acceptedQuotationsPath}>Accepted Quotations</a></Button>}
         </div>
 
         {/* Quick Stats */}

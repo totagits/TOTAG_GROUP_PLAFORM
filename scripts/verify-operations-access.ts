@@ -186,7 +186,7 @@ try {
   assert.equal(accepted.request.accepted_version, 2);
   assert.equal(accepted.request.handoff_kind, 'order');
   assert.equal(Number(accepted.versions[0].total_cents), 70000);
-  assert.equal(accepted.canReply, false);
+  assert.equal(accepted.canReply, true);
 
   await pool.query("UPDATE users SET role = 'sales_team' WHERE username = 'merchant-gm'");
   assert.equal((await request('/api/tgm/inventory', merchant)).status, 403);

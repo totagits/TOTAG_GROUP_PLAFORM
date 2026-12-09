@@ -106,6 +106,12 @@ try {
   assert.equal(newRequest.status(), 200);
   const { requests } = await newRequest.json();
   assert.ok(requests.some(request => request.brief === 'Twelve benches for the science classroom'));
+  await page.getByRole('link', { name: 'Accepted Quotations', exact: true }).click();
+  await page.getByRole('heading', { name: 'Accepted Quotations', exact: true }).waitFor();
+  const acceptedQuote = page.getByRole('button', { name: /School benches.*TGM-Q-/ });
+  await acceptedQuote.waitFor();
+  await acceptedQuote.click();
+  await page.getByRole('link', { name: /Download TGM-Q-/ }).waitFor();
 
 } finally {
   await browser.close();
