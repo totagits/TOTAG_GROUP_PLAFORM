@@ -81,9 +81,15 @@ function merchandiseRfqs() {
 
   router.post('/',wrap(async(req,res)=>{
     if((res.locals.rfqActor as Actor).role!=='customer') return deny(res,403,'Use the customer storefront to submit a quote request.');
-    const input=z.object({id:uuid,offer:offers,brief:bodyText(2000)}).strict().safeParse(req.body);
+    const input=z.union([
+      z.object({id:uuid,offer:offers,brief:bodyText(2000)}).strict(),
+      z.object({id:uuid,productId:z.number().int().min(1).max(2147483647),brief:bodyText(2000)}).strict(),
+    ]).safeParse(req.body);
     if(!input.success) return deny(res,400,'Choose an offer and enter your project requirements.');
-    const {id,offer,brief}=input.data,actor=(res.locals.rfqActor as Actor).id;
+    const {id,brief}=input.data,actor=(res.locals.rfqActor as Actor).id;
+    const offer='offer' in input.data ? input.data.offer : (await pool.query<{name:string}>(
+      "SELECT name FROM public.products WHERE id=$1 AND status='quote_only'",[input.data.productId])).rows[0]?.name;
+    if (!offer) return deny(res,400,'This product is unavailable for quotations.');
     const result=await pool.query(`WITH created AS (
       INSERT INTO public.merchandise_rfqs(id,buyer_id,offer,brief)
       SELECT $1,$2,$3,$4 WHERE (

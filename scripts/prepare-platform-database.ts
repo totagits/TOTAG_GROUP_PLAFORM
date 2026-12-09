@@ -21,6 +21,7 @@ const operationsTables = [
   'merchandise_quote_handoffs', 'merchandise_rfq_audit',
   'merchandise_accepted_quotations',
   'merchandise_handoff_activity',
+  'merchandise_catalog_details',
   'customer_accounts', 'customer_account_sessions', 'customer_email_challenges',
   'customer_account_limits', 'merchandise_quote_notifications',
   'users', 'operations_sessions', 'operations_identity_links', 'catering_staff',

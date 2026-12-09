@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { registerMerchandiseRfqs } from "./merchandiseRfqs";
+import { attachMerchandiseCatalogDetails, merchandiseCatalogPublic, merchandiseCatalogStaff } from "./merchandiseCatalog";
 import { registerCustomerAccounts } from "./customerAccounts";
 import { registerOperationsSessions, requireOperationsAccess } from "./operationsSessions";
 import { EmailService } from "./emailService";
@@ -630,6 +631,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Authentication routes
   registerOperationsSessions(app);
   registerCustomerAccounts(app);
+  app.use("/api/tgm/quote-requests/catalog", merchandiseCatalogPublic());
+  app.use("/api/admin/products/publication", merchandiseCatalogStaff());
   registerMerchandiseRfqs(app);
 
   // Services routes
@@ -1429,7 +1432,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/merchandise/catalog", async (_req, res) => {
     res.set("Cache-Control", "no-store");
     try {
-      res.json({ products: await storage.getStorefrontProducts() });
+      const products = await storage.getStorefrontProducts();
+      res.json({ products: await attachMerchandiseCatalogDetails(products) });
     } catch (error) {
       console.error("Merchandise catalog query failed:", error);
       res.status(503).json({ message: "The product catalog is temporarily unavailable." });

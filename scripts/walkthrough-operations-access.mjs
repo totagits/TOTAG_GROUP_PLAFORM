@@ -44,6 +44,11 @@ try {
   await page.getByLabel('Category').fill('Test');
   await page.getByLabel('Unit price (LRD)').fill('125.50');
   await page.getByLabel('Units in stock').fill('4');
+  const samplePhoto=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfcwAAAAASUVORK5CYII=','base64');
+  await page.getByLabel('Upload product images').setInputFiles(Array.from({length:4},(_,index)=>({
+    name:`angle-${index+1}.png`,mimeType:'image/png',buffer:samplePhoto,
+  })));
+  await page.getByLabel('Product view').selectOption('spin');
   await page.getByRole('button', { name: 'Publish product', exact: true }).click();
   await page.getByText('Synthetic browser-published product', { exact: true }).waitFor();
   await logout.click();
@@ -52,6 +57,15 @@ try {
   await page.goto(address + '/general-merchandise');
   await page.getByRole('heading', { name: 'Synthetic browser-published product' }).waitFor();
   await page.getByRole('heading', { name: 'Synthetic published item' }).waitFor();
+  const rendered=page.getByRole('heading',{name:'Synthetic browser-published product',exact:true});
+  await rendered.locator('../..').getByRole('button',{name:'View Details'}).click();
+  const viewer=page.getByRole('dialog',{name:'Synthetic browser-published product'});
+  await viewer.getByRole('img',{name:/view 1 of 4/}).waitFor();
+  await viewer.getByRole('button',{name:'Next view'}).click();
+  await viewer.getByRole('img',{name:/view 2 of 4/}).waitFor();
+  await viewer.getByRole('button',{name:'Zoom in'}).click();
+  await viewer.getByRole('button',{name:'Zoom out'}).waitFor();
+  await page.keyboard.press('Escape');
 
   const showroom = page.getByRole('region', { name: 'Merchandise storefront' });
   const cards = showroom.getByRole('button', { name: /^View / });
