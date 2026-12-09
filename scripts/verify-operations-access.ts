@@ -163,9 +163,21 @@ try {
     assert.equal(media.status,200);
     assert.equal(media.headers.get('content-type'),'image/png');
     assert.deepEqual(Buffer.from(await media.arrayBuffer()),Buffer.from(png.data,'base64'));
-    const edit=await request(publication+'/'+product.id,merchant,{method:'PUT',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({...draft,featured:false,images:undefined})});
+    const upload=randomUUID();
+    const encoded=JSON.stringify(draft.images);
+    const stage=(index:number,payload:string,cookie=merchant)=>request(publication+'/upload/'+upload+'/'+index,cookie,{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({payload}),
+    });
+    assert.equal((await stage(0,encoded.slice(0,128),sales)).status,403);
+    assert.equal((await stage(0,encoded.slice(0,128))).status,204);
+    assert.equal((await stage(0,encoded.slice(0,128))).status,204);
+    const saveUpload=()=>request(publication+'/'+product.id,merchant,{method:'PUT',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({...draft,featured:false,images:undefined,upload:{id:upload,parts:2}})});
+    assert.equal((await saveUpload()).status,400);
+    assert.equal((await stage(1,encoded.slice(128))).status,204);
+    const edit=await saveUpload();
     assert.equal(edit.status,200);
+    assert.equal((await pool.query('SELECT 1 FROM public.merchandise_catalog_upload_parts WHERE upload_id=$1',[upload])).rowCount,0);
     await pool.query("UPDATE public.products SET status='inactive' WHERE id=$1",[product.id]);
     assert.equal((await request(expanded.mediaUrls[0])).status,404);
   } finally { globalThis.fetch=originalFetch;clearCblCacheForTests(); }
