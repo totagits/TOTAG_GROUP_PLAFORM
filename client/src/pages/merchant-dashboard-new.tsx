@@ -1,5 +1,7 @@
 import { endOperationsSession, loadOperationsSession } from "@/lib/operations-session";
 import { acceptedQuotationsPath } from "@/components/merchandise-accepted-quotations";
+import MerchandiseCatalogEditor, { catalogPublicationEndpoint } from "@/components/merchandise-catalog-editor";
+import { MerchandisePrice, type CatalogProduct } from "@/components/merchandise-product-view";
 import { useState, useEffect } from "react";
 import { Link } from "wouter";
 import { 
@@ -1207,38 +1209,9 @@ function InventoryManagementInterface({ user }: { user: any }) {
   const [selectedProduct, setSelectedProduct] = useState<any>(null);
   const [stockFilter, setStockFilter] = useState("all");
   const [addingProduct, setAddingProduct] = useState(false);
-  const [savingProduct, setSavingProduct] = useState(false);
-  const [productError, setProductError] = useState("");
-
-  const createCatalogProduct = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    setSavingProduct(true);
-    setProductError("");
-    try {
-      const response = await fetch("/api/admin/products", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sku: String(data.get("sku")).trim(),
-          name: String(data.get("name")).trim(),
-          category: String(data.get("category")).trim(),
-          description: String(data.get("description")).trim() || null,
-          price: String(data.get("price")),
-          stockQuantity: Number(data.get("stockQuantity")),
-          imageUrl: String(data.get("imageUrl")).trim() || null,
-          status: "active",
-        }),
-      });
-      if (!response.ok) throw new Error("Product could not be published. Check the details and use a unique SKU.");
-      setAddingProduct(false);
-      await fetchProducts();
-    } catch (error) {
-      setProductError(error instanceof Error ? error.message : "Product could not be published.");
-    } finally {
-      setSavingProduct(false);
-    }
-  };
+  const [editingProduct,setEditingProduct] = useState<CatalogProduct|null>(null);
+  const [catalogError,setCatalogError] = useState("");
+  function closeEditor() { setAddingProduct(false); setEditingProduct(null); }
 
   useEffect(() => {
     fetchProducts();
@@ -1246,13 +1219,14 @@ function InventoryManagementInterface({ user }: { user: any }) {
 
   const fetchProducts = async () => {
     try {
-      const response = await fetch('/api/admin/products');
+      setCatalogError("");
+      const response = await fetch(catalogPublicationEndpoint);
       const data = await response.json();
-      if (data.success) {
-        setProducts(data.products);
-      }
+      if (!response.ok) throw new Error(data.message || "Catalog unavailable.");
+      setProducts(data.products);
     } catch (error) {
       console.error('Error fetching products:', error);
+      setCatalogError("Could not load the catalog. Refresh to try again.");
     } finally {
       setLoading(false);
     }
@@ -1344,8 +1318,8 @@ function InventoryManagementInterface({ user }: { user: any }) {
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <CardTitle>Inventory Control</CardTitle>
-            {canEditInventory && <Button onClick={() => setAddingProduct(value => !value)} variant="outline">
-              {addingProduct ? "Cancel" : "Add product"}
+            {canEditInventory && <Button onClick={() => { if(addingProduct) closeEditor(); else { setEditingProduct(null); setAddingProduct(true); } }} variant="outline">
+              {addingProduct ? "Close editor" : "Add product"}
             </Button>}
           </div>
           <CardDescription>
@@ -1355,19 +1329,9 @@ function InventoryManagementInterface({ user }: { user: any }) {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {addingProduct && (
-            <form onSubmit={createCatalogProduct} className="mb-6 grid gap-3 rounded-lg border p-4 sm:grid-cols-2">
-              <label className="grid gap-1">Product name<Input name="name" required maxLength={160} /></label>
-              <label className="grid gap-1">SKU<Input name="sku" required maxLength={80} /></label>
-              <label className="grid gap-1">Category<Input name="category" required maxLength={80} /></label>
-              <label className="grid gap-1">Unit price (LRD)<Input name="price" type="number" min="0.01" max="99999999.99" step="0.01" required /></label>
-              <label className="grid gap-1">Units in stock<Input name="stockQuantity" type="number" min="0" max="2147483647" step="1" required /></label>
-              <label className="grid gap-1">Image URL (optional)<Input name="imageUrl" type="url" /></label>
-              <label className="grid gap-1 sm:col-span-2">Description (optional)<Textarea name="description" maxLength={2000} /></label>
-              {productError && <p role="alert" className="text-sm text-red-700 sm:col-span-2">{productError}</p>}
-              <Button type="submit" disabled={savingProduct}>{savingProduct ? "Publishing…" : "Publish product"}</Button>
-            </form>
-          )}
+          {catalogError && <p role="alert" className="mb-4 text-sm text-red-700">{catalogError}</p>}
+          {addingProduct && <div id="merchandise-catalog-editor"><MerchandiseCatalogEditor key={editingProduct?.id??"new"}
+            product={editingProduct} onCancel={closeEditor} onSaved={()=>{closeEditor();void fetchProducts();}} /></div>}
           <div className="flex flex-wrap gap-2 mb-4">
             <Button 
               variant={stockFilter === "all" ? "default" : "outline"}
@@ -1428,8 +1392,8 @@ function InventoryManagementInterface({ user }: { user: any }) {
                         {product.stockQuantity}
                       </span>
                     </td>
-                    <td className="p-2">${product.price}</td>
-                    <td className="p-2 font-semibold">${(product.stockQuantity * product.price).toFixed(2)}</td>
+                    <td className="p-2"><MerchandisePrice price={product.status==="quote_only"?null:product.price} usdPrice={product.usdPrice} /></td>
+                    <td className="p-2 font-semibold">{product.status==="quote_only"?"—":`L$${(product.stockQuantity * product.price).toFixed(2)}`}</td>
                     <td className="p-2">
                       <Badge variant={
                         product.stockQuantity === 0 ? "destructive" : 
@@ -1440,7 +1404,11 @@ function InventoryManagementInterface({ user }: { user: any }) {
                       </Badge>
                     </td>
                     {canEditInventory && (
-                      <td className="p-2">
+                      <td className="p-2 space-x-2">
+                        <Button size="sm" variant="outline" onClick={()=>{
+                          setEditingProduct(product);setAddingProduct(true);
+                          requestAnimationFrame(()=>document.getElementById("merchandise-catalog-editor")?.scrollIntoView({block:"start"}));
+                        }}>Edit catalog</Button>
                         <Button 
                           size="sm" 
                           variant="outline"

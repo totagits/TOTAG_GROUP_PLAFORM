@@ -7,6 +7,7 @@ import express from 'express';
 import { pool } from '../server/db';
 import { hashPassword } from '../server/core/passwords';
 import { registerRoutes } from '../server/routes';
+import { CBL_RATES_URL, clearCblCacheForTests } from '../server/cblRates';
 
 const app = express();
 app.use(express.json());
@@ -131,6 +132,44 @@ try {
   assert.equal(Object.hasOwn(items[0], 'stockQuantity'), false);
   assert.equal((await request('/api/admin/products')).status, 401);
 
+  const publication='/api/admin/products/publication';
+  const publish=(body:object,cookie?:string)=>request(publication,cookie,{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
+  });
+  const priceDate=new Intl.DateTimeFormat('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(Date.now()-86400000));
+  const originalFetch=globalThis.fetch;
+  globalThis.fetch=(input,init)=>String(input)===CBL_RATES_URL?Promise.resolve(new Response(
+    `<table><tr><td>${priceDate}</td><td>L$164.0000 / US$1</td><td>L$165.1200 / US$1</td></tr></table>`,
+  )):originalFetch(input,init);
+  try {
+    const png={type:'image/png',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfcwAAAAASUVORK5CYII='};
+    const draft={sku:'QA-USD-ROTATION',name:'Synthetic USD product',category:'Test',description:'Synthetic fixture',
+      specifications:'Test dimensions',price:'35.00',currency:'USD',stockQuantity:1,imageUrl:null,quoteOnly:false,
+      featured:true,featureSlot:null,mediaMode:'spin',images:[png,png,png,png]};
+    assert.equal((await publish(draft)).status,401);
+    assert.equal((await publish(draft,sales)).status,403);
+    assert.equal((await publish({...draft,images:[png]},merchant)).status,400);
+    assert.equal((await publish({...draft,images:[{...png,data:Buffer.from('not an actual image').toString('base64')}]},merchant)).status,400);
+    const created=await publish(draft,merchant);
+    assert.equal(created.status,201,await created.clone().text());
+    const {product}=await created.json();
+    const expanded=(await (await request('/api/merchandise/catalog')).json()).products.find((row:{id:number})=>row.id===product.id);
+    assert.equal(expanded.price,'5779.20');
+    assert.equal(expanded.usdPrice,'35.00');
+    assert.equal(expanded.cblRate,'165.1200');
+    assert.equal(expanded.mediaUrls.length,4);
+    assert.equal(Object.hasOwn(expanded,'images'),false);
+    const media=await request(expanded.mediaUrls[0]);
+    assert.equal(media.status,200);
+    assert.equal(media.headers.get('content-type'),'image/png');
+    assert.deepEqual(Buffer.from(await media.arrayBuffer()),Buffer.from(png.data,'base64'));
+    const edit=await request(publication+'/'+product.id,merchant,{method:'PUT',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({...draft,featured:false,images:undefined})});
+    assert.equal(edit.status,200);
+    await pool.query("UPDATE public.products SET status='inactive' WHERE id=$1",[product.id]);
+    assert.equal((await request(expanded.mediaUrls[0])).status,404);
+  } finally { globalThis.fetch=originalFetch;clearCblCacheForTests(); }
+
   const publicOrder = await request('/api/orders/QA-SHARED-ORDER');
   assert.equal(publicOrder.status, 200);
   assert.equal(publicOrder.headers.get('cache-control'), 'no-store');
@@ -157,6 +196,10 @@ try {
   const quoteCookie = customerSession.headers.get('set-cookie')!.split(';')[0];
   const secondSession = await send(customerQuote + '/session', undefined, {});
   const anotherCustomer = secondSession.headers.get('set-cookie')!.split(';')[0];
+  const productQuote={id:randomUUID(),productId:items[1].id,brief:'Synthetic in-app product quotation'};
+  assert.equal((await send(customerQuote,quoteCookie,productQuote)).status,201);
+  assert.equal((await (await request(customerQuote+'/'+productQuote.id,quoteCookie)).json()).request.offer,'Synthetic quotation item');
+  assert.equal((await send(customerQuote,quoteCookie,{...productQuote,id:randomUUID(),productId:items[0].id})).status,400);
   assert.equal((await send(customerQuote, quoteCookie, newQuote)).status, 201);
   assert.equal((await send(customerQuote, quoteCookie, newQuote)).status, 200);
   const cPath = customerQuote + '/' + newQuote.id;

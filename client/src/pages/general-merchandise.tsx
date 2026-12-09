@@ -1,6 +1,7 @@
 import SubsidiaryHeroCarousel from "@/components/subsidiary-hero-carousel";
 import Header from "@/components/header";
-import MerchandiseStorefront, { merchandiseOfferSlides } from "@/components/merchandise-storefront";
+import MerchandiseStorefront, { MerchandiseQuoteForm, buildMerchandiseOffers, merchandiseOfferSlides } from "@/components/merchandise-storefront";
+import { catalogImages, MerchandisePrice, ProductMediaViewer, useMerchandiseRate } from "@/components/merchandise-product-view";
 import MerchandiseQuotes from "@/components/merchandise-quotes";
 import AcceptedMerchandiseQuotations from "@/components/merchandise-accepted-quotations";
 import { useState, useEffect } from "react";
@@ -57,16 +58,13 @@ const liberianCities = [
 
 const quoteLink = "mailto:info@totaggroup.com?subject=TOTAG%20General%20Merchandise%20quote";
 
-function quoteFor(name: string) {
-  return `mailto:info@totaggroup.com?subject=${encodeURIComponent(`TOTAG quote request: ${name}`)}`;
-}
-
 function productPrice(product: { price: string; wholeSalePrice: string | null }, wholesale: boolean) {
   return Number(wholesale ? product.wholeSalePrice ?? product.price : product.price);
 }
 
 export default function GeneralMerchandisePage() {
   const { toast } = useToast();
+  const merchandiseRate = useMerchandiseRate();
   const [, setLocation] = useLocation();
 
   // Fetch carousel slides from database
@@ -126,8 +124,9 @@ export default function GeneralMerchandisePage() {
   });
   
   const products = ((productsData as any)?.products || []).filter(
-    (product: { sku: string; quoteOnly?: boolean }) => product.sku !== "TGM-SCHOOL-ARMCHAIR" || !product.quoteOnly,
+    (product: { sku: string; quoteOnly?: boolean; featured?: boolean }) => product.sku !== "TGM-SCHOOL-ARMCHAIR" || !product.quoteOnly || product.featured,
   );
+  const featuredOffers = buildMerchandiseOffers(products);
 
   // Categories for filtering - dynamically generated from products
   const categories = Array.from(new Set(products.map((product: any) => product.category).filter(Boolean)));
@@ -501,7 +500,7 @@ export default function GeneralMerchandisePage() {
         badge="TOTAG Subsidiary • Wholesale & Retail Distribution"
         titleHighlight="General Merchandise"
         subtitle="Leading wholesale and retail distributor across West Africa, providing FMCG goods, industrial supplies, multi-outlet management, and nationwide supply chain logistics."
-        slides={merchandiseOfferSlides}
+        slides={merchandiseOfferSlides(featuredOffers)}
         stats={[
           { label: "Active SKUs", value: "14,500+" },
           { label: "Retail Outlets", value: "24 Locations" },
@@ -597,7 +596,7 @@ export default function GeneralMerchandisePage() {
         </div>
       </section>
 
-      <MerchandiseStorefront />
+      <MerchandiseStorefront offers={featuredOffers} addToCart={addToCart} />
 
       {Boolean(productsLoading || productsError || products.length || cartItems.length) && <>
       {/* E-commerce Storefront Navigation */}
@@ -718,7 +717,7 @@ export default function GeneralMerchandisePage() {
                   className="bg-white rounded-lg shadow-md overflow-hidden hover:shadow-lg transition-shadow"
                 >
                   <div className="relative">
-                    {product.imageUrl ? <img src={product.imageUrl}
+                    {catalogImages(product)[0] ? <img src={catalogImages(product)[0]}
                       alt={product.name}
                       className="w-full h-48 object-cover"
                     /> : (
@@ -745,7 +744,7 @@ export default function GeneralMerchandisePage() {
                     <div className="flex items-center justify-between mb-3">
                       <div>
                         <span className="text-lg font-bold text-green-600">
-                          {product.quoteOnly ? "Price on request" : `LRD ${Number(product.price).toFixed(2)}`}
+                          <MerchandisePrice price={product.price} usdPrice={product.usdPrice} rate={merchandiseRate} />
                         </span>
                       </div>
                     </div>
@@ -762,9 +761,7 @@ export default function GeneralMerchandisePage() {
                       </Button>
                       
                       {product.quoteOnly ? (
-                        <Button asChild className="w-full" size="sm">
-                          <a href={quoteFor(product.name)}>Request a quote</a>
-                        </Button>
+                        <Button className="w-full" size="sm" onClick={() => setSelectedProduct(product)}>Request a quote</Button>
                       ) : (
                       <Button
                         onClick={() => addToCart(product)}
@@ -813,7 +810,7 @@ export default function GeneralMerchandisePage() {
                       <h4 className="font-semibold">{item.name}</h4>
                       <p className="text-sm text-gray-600">{item.description}</p>
                       <p className="font-bold text-green-600">
-                        LRD ${parseFloat(item.price).toFixed(2)}
+                        LRD {parseFloat(item.price).toFixed(2)}
                       </p>
                     </div>
                     <div className="flex items-center space-x-2">
@@ -847,12 +844,12 @@ export default function GeneralMerchandisePage() {
                   <div className="space-y-2 mb-4">
                     <div className="flex justify-between">
                       <span>Subtotal:</span>
-                      <span>${getSubtotal().toFixed(2)}</span>
+                      <span>LRD {getSubtotal().toFixed(2)}</span>
                     </div>
                     {deliveryOption && (
                       <div className="flex justify-between text-sm text-gray-600">
                         <span>Delivery Fee:</span>
-                        <span>${getDeliveryFee().toFixed(2)}</span>
+                        <span>LRD {getDeliveryFee().toFixed(2)}</span>
                       </div>
                     )}
                     {!deliveryOption && (
@@ -862,7 +859,7 @@ export default function GeneralMerchandisePage() {
                     )}
                   </div>
                   <div className="flex justify-between items-center text-xl font-bold">
-                    <span>Total: ${getTotalPrice()}</span>
+                    <span>Total LRD {getTotalPrice()}</span>
                     <Button onClick={() => setIsCheckoutOpen(true)} size="lg">
                       Proceed to Checkout
                     </Button>
@@ -1073,24 +1070,24 @@ export default function GeneralMerchandisePage() {
                   {cartItems.map((item) => (
                     <div key={item.id} className="flex justify-between">
                       <span>{item.name} x {item.quantity}</span>
-                      <span>${(productPrice(item, customerInfo.isWholesalePartner) * item.quantity).toFixed(2)}</span>
+                      <span>LRD {(productPrice(item, customerInfo.isWholesalePartner) * item.quantity).toFixed(2)}</span>
                     </div>
                   ))}
                   
                   <div className="border-t pt-3 mt-3 space-y-2">
                     <div className="flex justify-between">
                       <span>Subtotal</span>
-                      <span>${getSubtotal().toFixed(2)}</span>
+                      <span>LRD {getSubtotal().toFixed(2)}</span>
                     </div>
                     {deliveryOption && (
                       <div className="flex justify-between">
                         <span>Delivery Fee</span>
-                        <span>${getDeliveryFee().toFixed(2)}</span>
+                        <span>LRD {getDeliveryFee().toFixed(2)}</span>
                       </div>
                     )}
                     <div className="flex justify-between font-bold text-lg border-t pt-2">
                       <span>Total</span>
-                      <span>${getTotalPrice()}</span>
+                      <span>LRD {getTotalPrice()}</span>
                     </div>
                   </div>
                 </div>
@@ -1134,7 +1131,7 @@ export default function GeneralMerchandisePage() {
         {/* Product Detail Modal */}
         {selectedProduct && (
           <Dialog open={!!selectedProduct} onOpenChange={() => setSelectedProduct(null)}>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className="max-h-[92dvh] overflow-auto sm:max-w-5xl">
               <DialogHeader>
                 <DialogTitle>{selectedProduct.name}</DialogTitle>
                 <DialogDescription>Product Details</DialogDescription>
@@ -1142,12 +1139,8 @@ export default function GeneralMerchandisePage() {
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  {selectedProduct.imageUrl ? <img src={selectedProduct.imageUrl}
-                    alt={selectedProduct.name}
-                    className="w-full h-64 object-cover rounded-lg"
-                  /> : (
-                      <div className="grid h-48 place-items-center bg-gray-100 text-gray-400" aria-hidden="true"><Package className="h-10 w-10" /></div>
-                    )}
+                  <ProductMediaViewer key={selectedProduct.id} name={selectedProduct.name}
+                    images={catalogImages(selectedProduct)} mode={selectedProduct.mediaMode} />
                 </div>
                 
                 <div className="space-y-4">
@@ -1169,7 +1162,9 @@ export default function GeneralMerchandisePage() {
                   </div>
                   
                   <div className="text-2xl font-bold text-green-600">
-                    {selectedProduct.quoteOnly ? "Price on request" : `LRD ${productPrice(selectedProduct, customerInfo.isWholesalePartner).toFixed(2)}`}
+                    <MerchandisePrice price={selectedProduct.quoteOnly ? null : productPrice(selectedProduct, customerInfo.isWholesalePartner)}
+                      usdPrice={customerInfo.isWholesalePartner && selectedProduct.wholeSalePrice != null ? null : selectedProduct.usdPrice}
+                      cblDate={selectedProduct.cblDate} cblRate={selectedProduct.cblRate} rate={merchandiseRate} detail />
                     {customerInfo.isWholesalePartner && selectedProduct.wholeSalePrice != null && (
                       <div className="text-sm text-gray-500 line-through">
                         Regular: LRD {Number(selectedProduct.price).toFixed(2)}
@@ -1178,7 +1173,7 @@ export default function GeneralMerchandisePage() {
                   </div>
                   
                   {selectedProduct.quoteOnly ? (
-                    <Button asChild className="w-full"><a href={quoteFor(selectedProduct.name)}>Request a quote</a></Button>
+                    <MerchandiseQuoteForm key={selectedProduct.id} target={{productId:selectedProduct.id}} />
                   ) : (
                   <Button
                     onClick={() => {

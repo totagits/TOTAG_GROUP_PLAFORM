@@ -425,6 +425,18 @@ export const products = pgTable("products", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+export const merchandiseCatalogDetails = pgTable("merchandise_catalog_details", {
+  productId: integer("product_id").primaryKey().references(() => products.id, { onDelete: "cascade" }),
+  usdPrice: numeric("usd_price", { precision: 10, scale: 2 }),
+  priceCurrency: text("price_currency").notNull().default("LRD"),
+  rate: numeric("rate", { precision: 7, scale: 4 }),
+  rateDate: date("rate_date"),
+  featured: boolean("featured").notNull().default(false),
+  featureSlot: integer("feature_slot").unique(),
+  mediaMode: text("media_mode").notNull().default("gallery"),
+  images: jsonb("images").notNull().default([]),
+});
+
 export const customers = pgTable("customers", {
   id: serial("id").primaryKey(),
   firstName: text("first_name").notNull(),
