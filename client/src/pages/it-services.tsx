@@ -368,6 +368,17 @@ export default function ITServicesPortal() {
           </div>
         </section>
 
+        <div className="container mx-auto px-4 pb-10">
+          <a
+            href="https://aws.amazon.com/partners/programs/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 text-sm font-medium text-blue-700 underline underline-offset-4 hover:text-blue-900"
+          >
+            AWS Partner Programs <ExternalLink aria-hidden="true" className="h-4 w-4" />
+          </a>
+        </div>
+
         {/* Contact Section */}
         <section id="contact" className="py-20 bg-white">
           <div className="container mx-auto px-4">
