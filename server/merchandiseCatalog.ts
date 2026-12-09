@@ -8,7 +8,11 @@ const catalogRoute = '/api/tgm/quote-requests/catalog';
 const allowedImageTypes = ['image/jpeg','image/png','image/webp'] as const;
 const maxFileBytes = 4 * 1024 * 1024;
 const maxTotalBytes = 6 * 1024 * 1024;
+const uploadPartLength = 256 * 1024;
+const uploadPartLimit = 40;
 const photo = z.object({ type:z.enum(allowedImageTypes), data:z.string().min(16).max(Math.ceil(maxFileBytes / 3) * 4) }).strict();
+const photos = z.array(photo).max(24);
+const uploadId = z.string().uuid();
 type Photo = z.infer<typeof photo>;
 const priceInput = z.string().regex(/^\d{1,8}(?:\.\d{1,2})?$/);
 const publication = z.object({
@@ -18,7 +22,8 @@ const publication = z.object({
   stockQuantity:z.number().int().min(0).max(2147483647), quoteOnly:z.boolean(),
   featured:z.boolean(), featureSlot:z.number().int().min(0).max(6).nullable(),
   imageUrl:z.string().url().max(2048).refine(value => /^https?:\/\//i.test(value)).nullable(),
-  images:z.array(photo).max(24).optional(), mediaMode:z.enum(['gallery','spin']),
+  images:photos.optional(), mediaMode:z.enum(['gallery','spin']),
+  upload:z.object({id:uploadId,parts:z.number().int().min(1).max(uploadPartLimit)}).strict().optional(),
 }).strict();
 const numericId = z.coerce.number().int().min(1).max(2147483647);
 const fail = (res:Response,status:number,message:string) => res.status(status).json({message});
@@ -47,6 +52,11 @@ async function installCatalog() {
       usd_price numeric(10,2), price_currency text NOT NULL DEFAULT 'LRD',
       rate numeric(7,4), rate_date date, featured boolean NOT NULL DEFAULT false,
       feature_slot integer UNIQUE, media_mode text NOT NULL DEFAULT 'gallery', images jsonb NOT NULL DEFAULT '[]')`);
+    await db.query(`CREATE TABLE IF NOT EXISTS public.merchandise_catalog_upload_parts (
+      upload_id uuid NOT NULL, part integer NOT NULL, staff_id integer NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+      payload text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(upload_id,part)
+    );
+    CREATE INDEX IF NOT EXISTS merchandise_catalog_upload_expiry_idx ON public.merchandise_catalog_upload_parts(created_at)`);
     await db.query('COMMIT');
   } catch(error) {
     await db.query('ROLLBACK');
@@ -98,18 +108,28 @@ export function merchandiseCatalogStaff() {
     res.json({products:await attachMerchandiseCatalogDetails(rows)});
   }));
 
+  router.post('/upload/:id/:part',run(async(req,res)=>{
+    const upload=uploadId.safeParse(req.params.id);
+    const part=z.coerce.number().int().min(0).max(uploadPartLimit-1).safeParse(req.params.part);
+    const input=z.object({payload:z.string().min(1).max(uploadPartLength)}).strict().safeParse(req.body);
+    if(!upload.success || !part.success || !input.success) return fail(res,400,'Invalid image upload part.');
+    await ensureCatalog();
+    if(part.data===0) await pool.query("DELETE FROM public.merchandise_catalog_upload_parts WHERE created_at<now()-interval '1 hour'");
+    const stored=await pool.query(`INSERT INTO public.merchandise_catalog_upload_parts AS existing(upload_id,part,staff_id,payload)
+      VALUES($1,$2,$3,$4) ON CONFLICT(upload_id,part) DO UPDATE SET payload=existing.payload
+      WHERE existing.staff_id=excluded.staff_id AND existing.payload=excluded.payload RETURNING part`,
+      [upload.data,part.data,res.locals.operationsStaffId,input.data.payload]);
+    if(!stored.rowCount) return fail(res,409,'This upload part is already in use.');
+    return res.sendStatus(204);
+  }));
+
   const save=run(async(req,res)=>{
     const id = req.params.id === undefined ? null : numericId.safeParse(req.params.id);
     if (id && !id.success) return fail(res,404,'Product unavailable.');
     const input=publication.safeParse(req.body);
     if (!input.success) return fail(res,400,'Check the product details, price, and image format.');
     const data=input.data;
-    if (data.images) {
-      const decoded=data.images.map(imageBytes);
-      if (decoded.some(image=>!image) || decoded.reduce((sum,image)=>sum+(image?.length??0),0)>maxTotalBytes) {
-        return fail(res,400,'Use JPEG, PNG, or WebP images up to 4 MB each and 6 MB total.');
-      }
-    }
+    if(data.images && data.upload) return fail(res,400,'Choose one photo upload.');
     await ensureCatalog();
     const amount=Number(data.price ?? '0');
     if (!data.quoteOnly && !(amount>0)) return fail(res,400,'Enter a positive unit price.');
@@ -125,11 +145,32 @@ export function merchandiseCatalogStaff() {
     let committed=false;
     try {
       await db.query('BEGIN');
+      let images=data.images;
+      if(data.upload){
+        const {rows}=await db.query<{part:number;payload:string}>(`SELECT part,payload FROM public.merchandise_catalog_upload_parts
+          WHERE upload_id=$1 AND staff_id=$2 AND created_at>now()-interval '1 hour' ORDER BY part FOR UPDATE`,
+          [data.upload.id,res.locals.operationsStaffId]);
+        if(rows.length!==data.upload.parts || rows.some((row,index)=>row.part!==index)) {
+          return fail(res,400,'The photo upload is incomplete. Upload the files again.');
+        }
+        let uploaded:unknown;
+        try { uploaded=JSON.parse(rows.map(row=>row.payload).join('')); }
+        catch { return fail(res,400,'The photo upload could not be read.'); }
+        const parsed=photos.safeParse(uploaded);
+        if(!parsed.success) return fail(res,400,'Select JPEG, PNG, or WebP product photos.');
+        images=parsed.data;
+      }
+      if(images){
+        const decoded=images.map(imageBytes);
+        if(decoded.some(image=>!image) || decoded.reduce((sum,image)=>sum+(image?.length??0),0)>maxTotalBytes) {
+          return fail(res,400,'Use JPEG, PNG, or WebP images up to 4 MB each and 6 MB total.');
+        }
+      }
       const productId = id?.success ? id.data : null;
       const {rows:[previous]}=productId?await db.query(`SELECT p.status,coalesce(jsonb_array_length(m.images),0) AS count
         FROM public.products p LEFT JOIN public.merchandise_catalog_details m ON m.product_id=p.id WHERE p.id=$1 FOR UPDATE OF p`,[productId]):{rows:[]};
       if (productId && !previous) return fail(res,404,'Product unavailable.');
-      const imageCount=data.images?.length??previous?.count??0;
+      const imageCount=images?.length??previous?.count??0;
       if (data.mediaMode==='spin' && imageCount<4) return fail(res,400,'Upload at least four photos in rotation order for a 360° view.');
       if (data.featureSlot!==null && !data.featured) return fail(res,400,'Select Featured to replace a featured offer.');
       if (data.featured && data.featureSlot===null && !data.imageUrl && !imageCount) return fail(res,400,'Add a product image before featuring this item.');
@@ -148,7 +189,9 @@ export function merchandiseCatalogStaff() {
           rate=excluded.rate,rate_date=excluded.rate_date,featured=excluded.featured,feature_slot=excluded.feature_slot,
           media_mode=excluded.media_mode,images=coalesce($9::jsonb,existing.images)`,
         [product.id,rate?amount.toFixed(2):null,data.currency,rate?.selling??null,rate?.date??null,
-          data.featured,data.featureSlot,data.mediaMode,data.images?JSON.stringify(data.images):null]);
+          data.featured,data.featureSlot,data.mediaMode,images?JSON.stringify(images):null]);
+      if(data.upload) await db.query('DELETE FROM public.merchandise_catalog_upload_parts WHERE upload_id=$1 AND staff_id=$2',
+        [data.upload.id,res.locals.operationsStaffId]);
       await db.query('COMMIT');
       committed=true;
       res.status(productId?200:201).json({product});
