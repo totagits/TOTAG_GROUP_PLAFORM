@@ -80,7 +80,6 @@ interface Delivery {
 export default function MerchantDashboard() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
-  const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("dashboard");
   const [user, setUser] = useState<any>(null);
 
@@ -127,8 +126,6 @@ export default function MerchantDashboard() {
       }
     } catch (error) {
       console.error("Error fetching deliveries:", error);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -180,10 +177,13 @@ export default function MerchantDashboard() {
     }
   };
 
-  if (loading) {
+  if (!user) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="animate-spin w-8 h-8 border-4 border-purple-600 border-t-transparent rounded-full" />
+        <div role="status">
+          <span className="sr-only">Checking your staff session</span>
+          <div aria-hidden="true" className="animate-spin w-8 h-8 border-4 border-purple-600 border-t-transparent rounded-full" />
+        </div>
       </div>
     );
   }
