@@ -28,6 +28,7 @@ export default function MerchandiseCatalogEditor({ product, onSaved, onCancel }:
   const [files,setFiles]=useState<File[]>([]);
   const [removeImages,setRemoveImages]=useState(false);
   const [busy,setBusy]=useState(false);
+  const [uploadProgress,setUploadProgress]=useState("");
   const [error,setError]=useState("");
   const rate=useMerchandiseRate();
   const previews=product?catalogImages(product):[];
@@ -44,6 +45,21 @@ export default function MerchandiseCatalogEditor({ product, onSaved, onCancel }:
     setError("");
     try{
       const media=files.length?await Promise.all(files.map(encodeImage)):removeImages?[]:undefined;
+      let upload:{id:string;parts:number}|undefined;
+      const serialized=media?JSON.stringify(media):"";
+      const partSize=256*1024;
+      if(serialized.length>partSize){
+        upload={id:crypto.randomUUID(),parts:Math.ceil(serialized.length/partSize)};
+        for(let part=0;part<upload.parts;part++){
+          setUploadProgress(`Uploading photos (${part+1}/${upload.parts})…`);
+          const response=await fetch(`${catalogPublicationEndpoint}/upload/${upload.id}/${part}`,{
+            method:"POST", headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({payload:serialized.slice(part*partSize,(part+1)*partSize)}),
+          });
+          if(!response.ok)throw new Error("The photo upload was interrupted. Try saving again.");
+        }
+      }
+      setUploadProgress("");
       const response=await fetch(catalogPublicationEndpoint+(product?"/"+product.id:""),{
         method:product?"PUT":"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({
@@ -51,7 +67,7 @@ export default function MerchandiseCatalogEditor({ product, onSaved, onCancel }:
           description:String(fields.get("description")),specifications:String(fields.get("specifications")),
           stockQuantity:Number(fields.get("stockQuantity")),imageUrl:String(fields.get("imageUrl")).trim()||null,
           price:quoteOnly?undefined:price,currency,quoteOnly,featured,featureSlot:featured && slot!==""?Number(slot):null,
-          mediaMode:mode,images:media,
+          mediaMode:mode,images:upload?undefined:media,upload,
         }),
       });
       if(!response.ok){
@@ -60,7 +76,7 @@ export default function MerchandiseCatalogEditor({ product, onSaved, onCancel }:
       }
       onSaved();
     }catch(err){setError(err instanceof Error?err.message:"Could not save the product.");}
-    finally{setBusy(false);}
+    finally{setBusy(false);setUploadProgress("");}
   }
 
   return <form onSubmit={submit} className="mb-6 grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
@@ -112,6 +128,7 @@ export default function MerchandiseCatalogEditor({ product, onSaved, onCancel }:
       </select>
     </label>}
     {error && <p role="alert" className="text-sm text-red-700 sm:col-span-2">{error}</p>}
+    {uploadProgress && <p role="status" className="text-sm text-slate-600 sm:col-span-2">{uploadProgress}</p>}
     <div className="flex gap-2 sm:col-span-2">
       <Button type="submit" disabled={busy}>{busy?"Saving…":product?"Save catalog changes":"Publish product"}</Button>
       <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>Cancel</Button>
