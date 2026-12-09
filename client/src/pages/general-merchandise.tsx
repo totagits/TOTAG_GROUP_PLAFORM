@@ -1202,6 +1202,14 @@ export default function GeneralMerchandisePage() {
                 Your trusted partner for quality products across West Africa with blockchain transparency 
                 and mobile money convenience.
               </p>
+              <a
+                href="https://affiliate-program.amazon.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-3 inline-block text-gray-300 underline underline-offset-4 hover:text-white"
+              >
+                Amazon Associates
+              </a>
             </div>
             
             <div>
