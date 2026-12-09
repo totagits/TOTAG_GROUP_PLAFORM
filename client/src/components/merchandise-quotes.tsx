@@ -25,6 +25,7 @@ export async function quoteRequest<T>(path = "", body?: object, staff = false): 
 type RequestRow = {
   id: string; offer: string; brief: string | null; sales_contact: string | null; latest_version: number;
   handoff_id: string | null; handoff_kind: string | null; accepted_version: number | null; created_at: string;
+  quotation_number: string | null;
 };
 type Item = { description: string; quantity: number; unitCents: number };
 type Quote = {
@@ -33,7 +34,7 @@ type Quote = {
 };
 type Detail = {
   request: RequestRow; messages: { id: string; author: string; body: string; created_at: string }[];
-  versions: Quote[]; canReply: boolean; canIssue: boolean; canClaim: boolean; canAccept: boolean;
+  versions: Quote[]; canReply: boolean; canIssue: boolean; canClaim: boolean; canAccept: boolean; canArchive: boolean;
 };
 const money = (cents: number | string) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(cents) / 100);
 const label = (row: RequestRow) => row.handoff_id ? "Accepted" : row.latest_version ? "Quote issued" : row.sales_contact ? "In discussion" : "Awaiting Sales";
@@ -144,9 +145,17 @@ function QuoteWorkspace({ staff, customer }: { staff: boolean; customer?: { id: 
             {current.request.brief && <p className="mt-3 whitespace-pre-wrap break-words">{current.request.brief}</p>}
           </div>
           {current.canClaim && <Button disabled={action.isPending} onClick={() => action.mutate({name:"claim",body:{}})}>Claim request</Button>}
-          {current.request.handoff_id && <p className="rounded-lg bg-emerald-50 p-4">
-            Quote v{current.request.accepted_version} accepted. {current.request.handoff_kind === "project" ? "Project" : "Order"} handoff reference {current.request.handoff_id}.
-          </p>}
+          {current.request.handoff_id && <section className="space-y-3 rounded-lg bg-emerald-50 p-4">
+            <p>Quote v{current.request.accepted_version} accepted. {current.request.handoff_kind === "project" ? "Project" : "Order"} handoff reference {current.request.handoff_id}.</p>
+            {current.request.quotation_number && <Button variant="outline" asChild>
+              <a href={`${quoteEndpoint}/${staff ? "staff" : "customer"}/${encodeURIComponent(current.request.id)}/accepted-quotation.pdf`} download>
+                Download accepted quotation · {current.request.quotation_number}
+              </a>
+            </Button>}
+            {current.canArchive && <Button variant="outline" disabled={action.isPending} onClick={() => action.mutate({name:"archive",body:{}})}>
+              Generate accepted quotation PDF
+            </Button>}
+          </section>}
           {(current.canReply || current.messages.length > 0) && <div className="space-y-3 border-t pt-4">
             <h3 className="font-semibold">Customer and Sales conversation</h3>
             {current.messages.map(message => <article key={message.id} className="rounded-lg bg-slate-50 p-3">

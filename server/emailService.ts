@@ -20,6 +20,7 @@ interface EmailOptions {
   from?: string;
   type?: string;
   attachments?: EmailAttachment[];
+  requireAttachments?: boolean;
 }
 
 // Zoho Email Service for TOTAG IT Services
@@ -151,6 +152,8 @@ class ZohoEmailService {
         console.error('❌ SMTP send failed:', err.message, '— falling back to OAuth');
       }
     }
+
+    if (options.requireAttachments) return false;
 
     if (!this.clientId || !this.clientSecret || !this.refreshToken) {
       console.log('📧 Email skipped (no credentials configured):', {
@@ -439,7 +442,9 @@ export function generateTrainingEmail(data: {
 }
 
 // Zoho email sending function for SaaS
-export async function sendSaaSEmail(options: { to: string; subject: string; htmlContent: string; }): Promise<boolean> {
+export async function sendSaaSEmail(options: {
+  to: string; subject: string; htmlContent: string; attachments?: EmailAttachment[]; requireAttachments?: boolean;
+}): Promise<boolean> {
   return await zohoEmailService.sendEmail(options);
 }
 

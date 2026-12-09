@@ -5,6 +5,7 @@ import { sendSaaSEmail } from './emailService';
 export async function deliverQuoteNotification(sendMail: CustomerMail = sendSaaSEmail) {
   const { rows: [notice] } = await pool.query<{
     event_key: string; rfq_id: string; kind: string; email: string; attempts: number;
+    quotation_number: string | null; pdf: Buffer | null;
   }>(`WITH pending AS (
     SELECT event_key FROM public.merchandise_quote_notifications
     WHERE sent_at IS NULL AND next_attempt_at<=now()
@@ -13,8 +14,10 @@ export async function deliverQuoteNotification(sendMail: CustomerMail = sendSaaS
     UPDATE public.merchandise_quote_notifications n
     SET attempts=n.attempts+1,next_attempt_at=now()+interval '5 minutes'
     FROM pending WHERE n.event_key=pending.event_key RETURNING n.*
-  ) SELECT r.event_key,r.rfq_id,r.kind,r.attempts,a.email
-    FROM reserved r JOIN public.customer_accounts a ON a.id=r.account_id`);
+  ) SELECT r.event_key,r.rfq_id,r.kind,r.attempts,a.email,d.quotation_number,d.pdf
+    FROM reserved r JOIN public.customer_accounts a ON a.id=r.account_id
+    LEFT JOIN public.merchandise_quote_handoffs h ON r.kind='accepted' AND h.rfq_id=r.rfq_id
+    LEFT JOIN public.merchandise_accepted_quotations d ON d.handoff_id=h.id`);
   if (!notice) return false;
 
   const publicOrigin = new URL(process.env.TOTAG_CUSTOMER_PUBLIC_URL || 'https://totaggroup.com');
@@ -22,11 +25,17 @@ export async function deliverQuoteNotification(sendMail: CustomerMail = sendSaaS
   const link = new URL('/general-merchandise', publicOrigin.origin);
   link.searchParams.set('view', 'quotes');
   link.searchParams.set('request', notice.rfq_id);
-  const subject = notice.kind === 'reply' ? 'You have a reply from TOTAG Merchandise' : 'Your TOTAG Merchandise quote is ready';
-  const sent = await sendMail({
+  const accepted = notice.kind === 'accepted';
+  const subject = accepted ? `Accepted TOTAG Merchandise quotation ${notice.quotation_number}` :
+    notice.kind === 'reply' ? 'You have a reply from TOTAG Merchandise' : 'Your TOTAG Merchandise quote is ready';
+  const attachment = notice.pdf && notice.quotation_number
+    ? { filename: notice.quotation_number + '.pdf', content: notice.pdf, contentType: 'application/pdf' }
+    : null;
+  const sent = (!accepted || attachment) && await sendMail({
     to: notice.email,
     subject,
     htmlContent: `<p>${subject}.</p><p><a href="${link.href.replaceAll('&', '&amp;')}">Open My Account to view it</a></p>`,
+    ...(attachment ? { attachments: [attachment], requireAttachments: true } : {}),
   }).catch(() => false);
   if (sent) {
     await pool.query(`UPDATE public.merchandise_quote_notifications SET sent_at=now()

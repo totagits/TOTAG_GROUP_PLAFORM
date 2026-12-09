@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, timestamp, numeric, varchar, jsonb, index, uniqueIndex, uuid, bigint, date, primaryKey, foreignKey } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, numeric, varchar, jsonb, index, uniqueIndex, uuid, bigint, date, primaryKey, foreignKey, customType } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations } from "drizzle-orm";
@@ -105,6 +105,16 @@ export const merchandiseQuoteHandoffs = pgTable("merchandise_quote_handoffs", {
   columns: [t.rfqId, t.version],
   foreignColumns: [merchandiseQuoteVersions.rfqId, merchandiseQuoteVersions.version],
 })]);
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+export const merchandiseAcceptedQuotations = pgTable("merchandise_accepted_quotations", {
+  serialNumber: serial("serial_number").unique().notNull(),
+  handoffId: uuid("handoff_id").primaryKey().references(() => merchandiseQuoteHandoffs.id),
+  quotationNumber: text("quotation_number").notNull().unique(),
+  pdf: bytea("pdf").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const merchandiseRfqAudit = pgTable("merchandise_rfq_audit", {
   id: serial("id").primaryKey(),
