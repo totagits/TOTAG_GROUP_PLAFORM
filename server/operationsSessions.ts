@@ -170,6 +170,7 @@ export function requireOperationsAccess(subsidiary: Subsidiary, roles: string[] 
         return;
       }
       res.locals.operationsStaffId = staff.id;
+      res.locals.operationsStaffRole = normalize(staff.role);
       next();
     } catch {
       unavailable(res);

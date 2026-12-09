@@ -116,6 +116,16 @@ export const merchandiseAcceptedQuotations = pgTable("merchandise_accepted_quota
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const merchandiseHandoffActivity = pgTable("merchandise_handoff_activity", {
+  id: serial("id").primaryKey(),
+  handoffId: uuid("handoff_id").notNull().references(() => merchandiseQuoteHandoffs.id),
+  actorId: integer("actor_id").notNull().references(() => users.id),
+  stage: text("stage"),
+  previousAssignee: integer("previous_assignee").references(() => users.id),
+  nextAssignee: integer("next_assignee").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [index("merchandise_handoff_activity_history_idx").on(table.handoffId, table.id)]);
+
 export const merchandiseRfqAudit = pgTable("merchandise_rfq_audit", {
   id: serial("id").primaryKey(),
   actorId: text("actor_id").notNull(),

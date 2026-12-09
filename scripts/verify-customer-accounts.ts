@@ -142,6 +142,68 @@ try {
   assert.deepEqual(historical, repeatedArchive);
   assert.equal(await deliverQuoteNotification(deliver), false);
 
+  await pool.query(`INSERT INTO public.users(username,password,role,department)
+    SELECT fixture.username,u.password,fixture.role,fixture.department
+    FROM public.users u CROSS JOIN (VALUES
+      ('quote-gm','general_manager','merchandise'), ('quote-backup','Sales Team','tgm'),
+      ('quote-finance','finance_hr','tgm'), ('quote-delivery','delivery_staff','merchandise'),
+      ('quote-other','sales_team','corporate')
+    ) AS fixture(username,role,department) WHERE u.username='merchant-sales'`);
+  const staffLogin = async (username: string) => cookieOf(await verify(await request('/auth/login', {
+    username, password:'synthetic-operations-fixture', workspace:'tgm',
+  }),200));
+  const gm = await staffLogin('quote-gm');
+  const backup = await staffLogin('quote-backup');
+  const finance = await staffLogin('quote-finance');
+  const delivery = await staffLogin('quote-delivery');
+  const register = staffQuotes + '/accepted';
+  const entry = register + '/' + draft.id;
+  // Simulate deployment against the dedicated CI database before the handoff migration has been applied.
+  if (process.env.GITHUB_ACTIONS === 'true' && process.env.DATABASE_URL === 'postgresql://operations_test:operations_test@127.0.0.1:5432/operations_test') {
+    assert.equal((await pool.query('SELECT 1 FROM public.merchandise_handoff_activity LIMIT 1')).rowCount,0);
+    await pool.query('DROP TABLE public.merchandise_handoff_activity');
+  }
+  const original = await (await verify(await request(entry,undefined,gm),200)).json();
+  assert.equal(original.record.quotation_number,historical.quotationNumber);
+  assert.equal(original.finance.total_cents,'10000');
+  assert.equal(original.fulfillment.items[0].quantity,1);
+  assert.equal(original.canOpenConversation,false);
+  assert.equal((await (await verify(await request(register + '?q=' + historical.quotationNumber,undefined,backup),200)).json()).records.length,1);
+  const beforeReassign = Buffer.from(await (await verify(await request(entry + '/quotation.pdf',undefined,backup),200)).arrayBuffer());
+  await verify(await request(entry,undefined,finance),404);
+  await verify(await request(entry,undefined,delivery),404);
+  await verify(await request(entry + '/quotation.pdf',undefined,finance),404);
+  await verify(await request(entry + '/quotation.pdf',undefined,other),401);
+  await verify(await request(staffQuotes + '/' + draft.id,undefined,backup),404);
+  const backupId = original.assignees.find((person: {name:string}) => person.name === 'quote-backup').id;
+  assert.ok(!original.assignees.some((person: {name:string}) => person.name === 'quote-other'));
+  const reassignment = { action:'assign', assignee:backupId, expectedAssignee:original.record.assigned_to };
+  await verify(await request(entry,reassignment,sales),403);
+  await verify(await request(entry,reassignment,gm),200);
+  await verify(await request(entry,reassignment,gm),200);
+  const transferred = await (await verify(await request(entry,undefined,backup),200)).json();
+  assert.equal(transferred.canOpenConversation,true);
+  assert.equal(transferred.history.length,1);
+  assert.equal(transferred.history[0].assignee,'quote-backup');
+  const followUp = { id:randomUUID(), body:'Synthetic follow-up from the backup representative' };
+  await verify(await request(staffQuotes + '/' + draft.id + '/reply',followUp,sales),404);
+  await verify(await request(staffQuotes + '/' + draft.id + '/reply',followUp,backup),200);
+  const next = (stage: string) => ({ action:'advance',stage });
+  await verify(await request(entry,next('completed'),backup),409);
+  await verify(await request(entry,next('finance'),backup),200);
+  const financeView = await (await verify(await request(entry,undefined,finance),200)).json();
+  assert.equal(financeView.fulfillment,null);
+  assert.equal(financeView.finance.total_cents,'10000');
+  assert.equal(financeView.canDownload,false);
+  await verify(await request(entry,undefined,delivery),404);
+  await verify(await request(entry,next('fulfillment'),finance),200);
+  const deliveryView = await (await verify(await request(entry,undefined,delivery),200)).json();
+  assert.equal(deliveryView.finance,null);
+  assert.deepEqual(deliveryView.fulfillment.items,[{ description:'Bench',quantity:1 }]);
+  await verify(await request(entry + '/quotation.pdf',undefined,delivery),404);
+  await verify(await request(entry,next('completed'),delivery),200);
+  assert.deepEqual(Buffer.from(await (await verify(await request(entry + '/quotation.pdf',undefined,gm),200)).arrayBuffer()),beforeReassign);
+
   await verify(await request(accounts + '/logout', {}, device), 204);
   await verify(await request(guest + '/' + draft.id, undefined, device), 401);
   const reset = await emailCode(email, 'reset');

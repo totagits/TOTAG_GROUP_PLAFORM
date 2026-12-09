@@ -2,6 +2,7 @@ import SubsidiaryHeroCarousel from "@/components/subsidiary-hero-carousel";
 import Header from "@/components/header";
 import MerchandiseStorefront, { merchandiseOfferSlides } from "@/components/merchandise-storefront";
 import MerchandiseQuotes from "@/components/merchandise-quotes";
+import AcceptedMerchandiseQuotations from "@/components/merchandise-accepted-quotations";
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -486,6 +487,7 @@ export default function GeneralMerchandisePage() {
   }
 
   const quoteView = new URLSearchParams(window.location.search);
+  if (quoteView.get("view") === "accepted-quotes") return <AcceptedMerchandiseQuotations />;
   if (quoteView.get("view") === "quotes") {
     return <div className="min-h-screen bg-slate-50"><MerchandiseQuotes staff={quoteView.get("access") === "staff"} /></div>;
   }

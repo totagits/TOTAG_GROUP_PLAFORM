@@ -1,4 +1,5 @@
 import { endOperationsSession, loadOperationsSession } from "@/lib/operations-session";
+import { acceptedQuotationsPath } from "@/components/merchandise-accepted-quotations";
 import { useState, useEffect } from "react";
 import { Link } from "wouter";
 import { 
@@ -193,8 +194,8 @@ export default function MerchantDashboard() {
       {/* Header */}
       <header className="bg-white shadow-sm border-b">
         <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-3">
               <Link href="/general-merchandise">
                 <Button variant="outline" size="sm">
                   <ArrowLeft className="h-4 w-4 mr-2" />
@@ -206,6 +207,7 @@ export default function MerchantDashboard() {
                   <a href="/general-merchandise?view=quotes&amp;access=staff">Quote inbox</a>
                 </Button>
               )}
+              <Button variant="outline" size="sm" asChild><a href={acceptedQuotationsPath}>Accepted Quotations</a></Button>
               <div className="flex items-center space-x-3">
                 <img src={TGMLogo} alt="TGM Logo" className="h-10 w-10 rounded-full" />
                 <div>
