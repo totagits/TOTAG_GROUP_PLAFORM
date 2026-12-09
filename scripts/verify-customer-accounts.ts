@@ -26,8 +26,8 @@ function request(path: string, body?: object, cookie?: string, site = origin) {
     body: body ? JSON.stringify(body) : undefined,
   });
 }
-const accounts = '/customer-account';
 const quotes = '/tgm/quote-requests';
+const accounts = quotes + '/account';
 const guest = quotes + '/customer';
 const staffQuotes = quotes + '/staff';
 const cookieOf = (response: Response) => response.headers.get('set-cookie')!.split(';')[0];

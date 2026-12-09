@@ -148,7 +148,7 @@ app.use((req, res, next) => {
     const duration = Date.now() - start;
     if (path.startsWith("/api")) {
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
-      if (capturedJsonResponse && !path.startsWith('/api/customer-account') && !path.startsWith('/api/tgm/quote-requests')) {
+      if (capturedJsonResponse && !path.startsWith('/api/tgm/quote-requests')) {
         logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
       }
 
