@@ -58,28 +58,29 @@ function ItemCard({item,onAdd,displayPrice,photosReady}:{item:KitchenProduct;onA
   const photo = item.imageUrl
     ? { src: item.imageUrl.startsWith("/api/") ? getApiUrl(item.imageUrl) : item.imageUrl, alt: item.name }
     : platterPhoto ? { src: platterPhoto, alt: selected.label + " platter with three sides" } : fishPhoto;
+  const spritePosition = photosReady ? KITCHEN_PHOTO_POSITIONS[item.id] : undefined;
   const toggleSide=(name:string)=>{
     const group=name==="Plantain"||name==="Fries"?0:name==="Cuscus"||name==="Ajika"?1:2;
     setSides(prev=>[...prev.filter(s=> (s==="Plantain"||s==="Fries"?0:s==="Cuscus"||s==="Ajika"?1:2)!==group),name]);
   };
   return <article className="rounded-2xl overflow-hidden border border-orange-100 bg-white shadow-sm hover:shadow-md transition-shadow">
-    <div className={`relative overflow-hidden flex items-center justify-center ${photo ? "aspect-[4/3] bg-stone-900" : "aspect-[300/190] bg-gradient-to-br from-green-50 via-amber-50 to-orange-100"}`}>
+    <div className={`relative flex aspect-[4/3] items-center justify-center overflow-hidden ${photo || spritePosition ? "bg-stone-900" : "bg-gradient-to-br from-green-50 via-amber-50 to-orange-100"}`}>
       {photo ? (
         <img src={photo.src} alt={photo.alt} className="absolute inset-0 h-full w-full object-contain" loading="lazy" decoding="async" />
-      ) : photosReady && KITCHEN_PHOTO_POSITIONS[item.id] ? (
+      ) : spritePosition ? (
         <div role="img" aria-label={`Illustrative TOTAG Kitchen menu image for ${item.name}`}
-          className="absolute inset-0 bg-no-repeat"
+          className="aspect-[440/280] w-full bg-no-repeat"
           style={{
             backgroundImage: `url("${KITCHEN_SPRITE_URL}")`,
             backgroundSize: "500% 400%",
-            backgroundPosition: `${KITCHEN_PHOTO_POSITIONS[item.id][0] * 25}% ${KITCHEN_PHOTO_POSITIONS[item.id][1] * (100 / 3)}%`
+            backgroundPosition: `${spritePosition[0] * 25}% ${spritePosition[1] * (100 / 3)}%`
           }} />
       ) : <div className="flex flex-col items-center justify-center gap-2 text-green-900/70" aria-label={"Photo for " + item.name + " is being prepared"}>
         <ChefHat className="h-10 w-10" strokeWidth={1.4} aria-hidden="true" />
         <span className="text-xs font-semibold">Photo being updated</span>
       </div>}
       <span className="absolute top-3 right-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-green-800">{item.category==="juice"?"Fresh Juice":item.category==="tray"?"Party Tray":"Hot Meal"}</span>
-      {((platterPhoto && !item.imageUrl) || (!photo && photosReady && KITCHEN_PHOTO_POSITIONS[item.id])) && <span className="absolute bottom-2 left-2 rounded-full bg-green-950/75 px-2 py-1 text-[10px] font-medium text-white">Illustrative image</span>}
+      {((platterPhoto && !item.imageUrl) || (!photo && spritePosition)) && <span className="absolute bottom-2 left-2 rounded-full bg-green-950/75 px-2 py-1 text-[10px] font-medium text-white">Illustrative image</span>}
     </div>
     <div className="p-4 space-y-3">
       <div><h3 className="text-lg font-bold text-green-950">{item.name}</h3><p className="text-sm text-gray-600">{item.description}</p></div>
