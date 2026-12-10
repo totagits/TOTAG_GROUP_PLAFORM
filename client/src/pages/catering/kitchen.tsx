@@ -21,44 +21,17 @@ const KITCHEN_PHOTO_POSITIONS: Record<string, [number, number]> = {
   "juice-orange": [1, 3], "juice-mix-any-two": [2, 3],
   "juice-tropical-fusion": [3, 3]
 };
-const GRILL_FISH_PHOTOS = [
-  {
+const GRILL_FISH_PHOTOS = {
+  regular: {
     src: "/images/kitchen/grill-fish-plantain-portrait.jpg",
     alt: "TOTAG Kitchen grilled fish with fried plantain, vegetable salad and sauces",
   },
-  {
+  large: {
     src: "/images/kitchen/grill-fish-couscous-portrait.jpg",
     alt: "TOTAG Kitchen grilled fish with vegetable salad, fried plantain, couscous and sauces",
   },
-] as const;
+} as const;
 
-function GrillFishPhotos() {
-  const [activePhoto, setActivePhoto] = useState(0);
-  const photo = GRILL_FISH_PHOTOS[activePhoto];
-  return <>
-    <img
-      src={photo.src}
-      alt={photo.alt}
-      className="absolute inset-0 h-full w-full object-contain"
-      loading="lazy"
-      decoding="async"
-    />
-    <div role="group" aria-label="Grill Fish photos" className="absolute bottom-2 left-2 flex gap-1 rounded-full bg-black/75 p-1">
-      {GRILL_FISH_PHOTOS.map(({ src }, index) => (
-        <button
-          key={src}
-          type="button"
-          aria-label={`Show Grill Fish photo ${index + 1}`}
-          aria-pressed={index === activePhoto}
-          onClick={() => setActivePhoto(index)}
-          className={`h-8 w-8 rounded-full text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${index === activePhoto ? "bg-white text-green-950" : "text-white hover:bg-white/25"}`}
-        >
-          {index + 1}
-        </button>
-      ))}
-    </div>
-  </>;
-}
 const heading="text-2xl font-extrabold tracking-tight text-green-950";
 function cash(n:number|null|undefined){return n===null || n===undefined?"Pending quote":kitchenMoney(n);}
 async function api(path:string,init?:RequestInit){
@@ -72,13 +45,18 @@ function ItemCard({item,onAdd,displayPrice,photosReady}:{item:KitchenProduct;onA
   const [quantity,setQuantity]=useState(1);
   const [sides,setSides]=useState<string[]>(["Plantain","Cuscus","Vegetable Salad"]);
   const selected=item.variants.find(v=>v.id===variant)!;
+  const fishPhoto = item.id === "grill-fish"
+    ? GRILL_FISH_PHOTOS[variant === "large" ? "large" : "regular"]
+    : null;
   const toggleSide=(name:string)=>{
     const group=name==="Plantain"||name==="Fries"?0:name==="Cuscus"||name==="Ajika"?1:2;
     setSides(prev=>[...prev.filter(s=> (s==="Plantain"||s==="Fries"?0:s==="Cuscus"||s==="Ajika"?1:2)!==group),name]);
   };
   return <article className="rounded-2xl overflow-hidden border border-orange-100 bg-white shadow-sm hover:shadow-md transition-shadow">
-    <div className={`relative overflow-hidden flex items-center justify-center ${item.id === "grill-fish" ? "aspect-[4/3] bg-stone-900" : "aspect-[300/190] bg-gradient-to-br from-green-50 via-amber-50 to-orange-100"}`}>
-      {item.id === "grill-fish" ? <GrillFishPhotos /> : photosReady && KITCHEN_PHOTO_POSITIONS[item.id] ? (
+    <div className={`relative overflow-hidden flex items-center justify-center ${fishPhoto ? "aspect-[4/3] bg-stone-900" : "aspect-[300/190] bg-gradient-to-br from-green-50 via-amber-50 to-orange-100"}`}>
+      {fishPhoto ? (
+        <img src={fishPhoto.src} alt={fishPhoto.alt} className="absolute inset-0 h-full w-full object-contain" loading="lazy" decoding="async" />
+      ) : photosReady && KITCHEN_PHOTO_POSITIONS[item.id] ? (
         <div role="img" aria-label={`Illustrative TOTAG Kitchen menu image for ${item.name}`}
           className="absolute inset-0 bg-no-repeat"
           style={{
