@@ -1,4 +1,5 @@
 import { getApiUrl, cateringSessionHeaders } from '@/lib/config';
+import { canManageKitchenMenu } from "@shared/kitchenCatalog";
 import { useState, useEffect } from "react";
 import { CATERING_SERVICES, SERVICE_LINE_ITEMS, URGENCY_LEVELS, EVENT_TYPES, getPricingCountFromGuestCount, getUrgencySurcharge } from "@/lib/cateringConfig";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -428,6 +429,7 @@ export default function CateringDashboard() {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            {canManageKitchenMenu(user.role) && <Button variant="outline" size="sm" onClick={()=>navigate("/catering/kitchen/menu")}>Menu Management</Button>}
             <Badge className="bg-green-100 text-green-600 border-0">
               <RoleIcon className="h-3 w-3 mr-1" />
               {user.firstName} {user.lastName}
