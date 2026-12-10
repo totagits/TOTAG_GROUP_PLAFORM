@@ -107,6 +107,34 @@ test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", asyn
     const post = (body:unknown, headers?:Record<string,string>) => ({method:"POST",body:JSON.stringify(body),headers});
     try {
       const receipt = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRfkAAAAASUVORK5CYII=";
+      const menuInput = {
+        name:"Test Catering Tray",description:"Created by a Kitchen manager",category:"tray",
+        sidesEligible:false,published:false,revision:0,variants:[{id:"tray",label:"Tray",priceCents:2100}],
+        photo:{type:"image/png",data:receipt},
+      };
+      assert.equal((await request("/staff/menu",post(menuInput))).status,401);
+      assert.equal((await request("/staff/menu",post(menuInput,staff(2)))).status,403);
+      const menuDraft = await request("/staff/menu",post(menuInput,staff(1)));
+      assert.equal(menuDraft.status,201);
+      const draftId = menuDraft.body.item.id;
+      const menuItemPath = "/staff/menu/"+draftId;
+      assert.equal((await request("/catalog")).body.products.some((p:any)=>p.id===draftId),false);
+      assert.equal((await request("/catalog/photos/"+draftId)).status,404);
+      const updateMenu = (body:unknown) => request(menuItemPath,{...post(body,staff(1)),method:"PUT"});
+      const published = await updateMenu({...menuInput,published:true,revision:1,photo:undefined});
+      assert.equal(published.status,200);
+      assert.equal((await updateMenu({...menuInput,revision:1})).status,409);
+      const uploadedPhoto = await fetch(base+"/catalog/photos/"+draftId);
+      assert.equal(uploadedPhoto.headers.get("content-type"),"image/png");
+      assert.deepEqual(Buffer.from(await uploadedPhoto.arrayBuffer()),Buffer.from(receipt,"base64"));
+      const placed = (price:number) => request("/orders",post({
+        customerName:"Menu Buyer",phone:"231777000099",fulfillment:"pickup",
+        items:[{productId:draftId,variantId:"tray",quantity:1,expectedUnitPriceCents:price}],
+      }));
+      assert.equal((await placed(2000)).status,409);
+      assert.equal((await placed(2100)).body.order.totalCents,2100);
+      assert.equal((await updateMenu({...menuInput,revision:2,photo:undefined})).status,200);
+      assert.equal((await placed(2100)).status,400);
       const start = (orderId:string, trackingToken:string) =>
         request("/orders/"+orderId+"/manual-payment",post({token:trackingToken,method:"mtn_manual"}));
       const submit = (orderId:string, trackingToken:string, ref:string, file=receipt) =>

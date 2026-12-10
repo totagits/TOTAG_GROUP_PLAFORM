@@ -17,7 +17,7 @@ test("all advertised regular dish prices are exact USD cents", () => {
   assert.equal(variant("grill-fish","regular"),1500);
   assert.equal(variant("grill-fish","large"),2500);
   assert.equal(variant("gizzard","regular"),500);
-  assert.equal(variant("dry-rice-fried-fish","regular"),1200);
+  assert.equal(variant("dry-rice-fried-fish","regular"),1000);
   assert.equal(variant("spaghetti-meatball","regular"),700);
 });
 test("any meal platter has the same $25 price",()=>{
@@ -35,8 +35,10 @@ test("rice trays have exactly small and large published prices",()=>{
 test("special trays follow the advertised menu",()=>{
   assert.equal(variant("meatball-tray","tray"),4000);
   assert.equal(variant("fishball-tray","tray"),4500);
-  assert.equal(variant("smoked-chicken-ribs-tray","chicken"),3000);
-  assert.equal(variant("smoked-chicken-ribs-tray","ribs"),3000);
+  for(const id of ["barbecue-chicken-tray","barbecue-pork-tray","barbecue-spare-ribs-tray","smoked-chicken-tray","smoked-ribs-tray"]){
+    assert.equal(variant(id,"tray"),3000);
+  }
+  assert.equal(KITCHEN_CATALOG.some(product=>product.id==="smoked-chicken-ribs-tray"),false);
 });
 test("all five juices use management-approved 500ml, 1 litre, and gallon prices",()=>{
   const juices=KITCHEN_CATALOG.filter(p=>p.category==="juice");

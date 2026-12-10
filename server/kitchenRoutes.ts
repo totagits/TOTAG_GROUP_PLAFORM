@@ -6,7 +6,8 @@ import Stripe from "stripe";
 import { z } from "zod";
 import { pool } from "./db";
 import { storage } from "./storage";
-import { KITCHEN_CATALOG, KITCHEN_SIDES } from "../shared/kitchenCatalog";
+import { canManageKitchenMenu, KITCHEN_MENU_ROLES, KITCHEN_SIDES } from "../shared/kitchenCatalog";
+import { decodeKitchenMenuPhoto, kitchenMenuId, kitchenMenuInput, readKitchenMenu, readKitchenMenuPhoto, saveKitchenMenuItem } from "./kitchenMenu";
 import { CBL_RATES_URL, getOfficialCblRate, usdCentsToLrdCents } from "./cblRates";
 import kitchenInventoryRoutes from "./kitchenInventoryRoutes";
 import kitchenStaffRoutes from "./kitchenStaffRoutes";
@@ -115,6 +116,7 @@ const orderSchema = z.object({
   items:z.array(z.object({
     productId:z.string().min(1).max(80), variantId:z.string().min(1).max(80),
     quantity:z.number().int().min(1).max(50),
+    expectedUnitPriceCents:z.number().int().nonnegative().nullable().optional(),
     sides:z.array(z.enum(KITCHEN_SIDES)).max(3).optional()
   })).min(1).max(30),
 }).strict();
@@ -195,11 +197,37 @@ async function reconcileMtn(order:any) {
   }
   return loadOrder(order.id);
 }
-router.get("/catalog",(_req,res)=>{
-  res.json({success:true,products:KITCHEN_CATALOG,sides:KITCHEN_SIDES,
+router.get("/catalog",asyncRoute(async(_req,res)=>{
+  res.set("Cache-Control","no-store");
+  const products = (await readKitchenMenu()).filter(product => product.published);
+  res.json({success:true,products,sides:KITCHEN_SIDES,
     payments:{soxaraLive:!!liveSoxaraConfig(),soxaraSandbox:!!soxaraSandboxConfig(),card:!!stripe,mtn:mtnConfigured(),orange:false,manualMtn:!!manualMerchant("mtn_manual"),manualOrange:!!manualMerchant("orange_manual")},
-    note:"Juice prices are fixed to the published menu. Delivery fees require staff quotation where applicable. No live payment is claimed without provider verification."});
+    note:"Delivery fees require staff quotation where applicable. Payment is confirmed after provider verification."});
+}));
+router.get("/catalog/photos/:id",asyncRoute(async(req,res)=>{
+  const id = kitchenMenuId.safeParse(req.params.id);
+  if (!id.success) return problem(res,404,"Menu photo unavailable");
+  const image = await readKitchenMenuPhoto(id.data);
+  if (!image) return problem(res,404,"Menu photo unavailable");
+  return res.set({"Content-Type":image.type,"Cache-Control":"no-cache","X-Content-Type-Options":"nosniff"}).send(image.photo);
+}));
+
+router.get("/staff/menu",staffAuth,allow(...KITCHEN_MENU_ROLES),asyncRoute(async(_req,res)=>{
+  res.set("Cache-Control","no-store");
+  return res.json({success:true,items:await readKitchenMenu()});
+}));
+const updateMenuItem = asyncRoute(async(req:StaffRequest,res)=>{
+  const id = kitchenMenuId.optional().safeParse(req.params.id);
+  const input = kitchenMenuInput.safeParse(req.body);
+  if (!id.success || !input.success) return problem(res,400,"Enter a name, description and at least one valid size or price");
+  const photo = input.data.photo ? decodeKitchenMenuPhoto(input.data.photo) : null;
+  if (input.data.photo && !photo) return problem(res,400,"Upload a valid JPEG, PNG or WebP photo up to 4 MB");
+  const item = await saveKitchenMenuItem(id.data,input.data,photo,req.staff!.id);
+  if (!item) return problem(res,409,"This item changed. Reload the menu before saving again");
+  return res.status(id.data ? 200 : 201).json({success:true,item});
 });
+router.post("/staff/menu",staffAuth,allow(...KITCHEN_MENU_ROLES),updateMenuItem);
+router.put("/staff/menu/:id",staffAuth,allow(...KITCHEN_MENU_ROLES),updateMenuItem);
 router.get("/fx",asyncRoute(async(_req,res)=>{
   try {
     const cbl = await getOfficialCblRate();
@@ -214,11 +242,14 @@ router.post("/orders",asyncRoute(async(req,res)=>{
   if(!data.success) return problem(res,400,"Please review order details and required fields");
   if(data.data.fulfillment==="delivery" && !data.data.address?.trim()) return problem(res,400,"Delivery address is required");
   const snapshot:any[]=[];
+  const catalog = new Map((await readKitchenMenu()).filter(product => product.published).map(product => [product.id, product]));
   let subtotal=0; let quoteRequired=false;
   for(const item of data.data.items){
-    const product=KITCHEN_CATALOG.find(p=>p.id===item.productId);
+    const product=catalog.get(item.productId);
     const variant=product?.variants.find(v=>v.id===item.variantId);
     if(!product || !variant) return problem(res,400,"An item or size is no longer available");
+    if(item.expectedUnitPriceCents!==undefined && item.expectedUnitPriceCents!==variant.priceCents)
+      return problem(res,409,"A menu price changed. Refresh the menu and review your order");
     const sides=item.sides || [];
     if(sides.length && !product.sidesEligible) return problem(res,400,"Side selections are not available for this item");
     if(new Set(sides).size !== sides.length) return problem(res,400,"Choose distinct side items");
@@ -481,7 +512,8 @@ router.use("/staff/team",staffAuth,allow(...STAFF_ROLES),kitchenStaffRoutes);
 router.get("/staff/orders",staffAuth,allow(...MANAGERS,"head_chef","logistics_coordinator","food_safety_supervisor"),asyncRoute(async(req,res)=>{
   await ensureDb();
   const rows=(await pool.query("SELECT id,customer_name,phone,email,delivery_address,notes,fulfillment,items,subtotal_cents,delivery_fee_cents,total_cents,status,payment_status,payment_method,driver_staff_id,driver_name,driver_phone,created_at FROM kitchen_orders ORDER BY created_at DESC LIMIT 200")).rows;
-  return res.json({success:true,orders:rows,canReviewManual:MANUAL_REVIEW_ROLES.includes((req as StaffRequest).staff!.role)});
+  const role = (req as StaffRequest).staff!.role;
+  return res.json({success:true,orders:rows,canReviewManual:MANUAL_REVIEW_ROLES.includes(role),canManageMenu:canManageKitchenMenu(role)});
 }));
 router.get("/staff/sales-quotes",staffAuth,allow(SALES_ROLE),asyncRoute(async(_req,res)=>{
   await ensureDb();

@@ -40,6 +40,7 @@ export default function KitchenOperations({quotesOnly=false,dispatchOnly=false}:
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
   const [staff,setStaff]=useState<{name:string;title:string}|null>(null);
+  const [canManageMenu,setCanManageMenu]=useState(false);
   const [refreshing,setRefreshing]=useState(false);
   const [refreshedAt,setRefreshedAt]=useState<Date|null>(null);
   const requestVersion=useRef(0);
@@ -77,12 +78,14 @@ export default function KitchenOperations({quotesOnly=false,dispatchOnly=false}:
       if(version!==requestVersion.current)return;
       setOrders(data.orders);
       setStaff(data.staff ?? null);
+      setCanManageMenu(data.canManageMenu === true);
       setCanReviewManual(data.canReviewManual === true);
       setMessage("");
       if(dispatchOnly || manual)setRefreshedAt(new Date());
     }catch(e:any){
       if(version!==requestVersion.current)return;
       setStaff(null);
+      setCanManageMenu(false);
       setMessage(e.message);
       if(/sign in|401|session|token/i.test(e.message))navigate(dispatchOnly?"/catering/kitchen/login":"/catering/ops/login");
     }finally{
@@ -123,7 +126,7 @@ export default function KitchenOperations({quotesOnly=false,dispatchOnly=false}:
       <div className="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-3"><div className="flex items-center gap-3">
         <img src="/images/totag-logo.png" className="h-14 w-14 object-contain bg-white rounded-lg" alt="TOTAG logo"/>
         <div><h1 className="text-2xl font-extrabold">{dispatchOnly?"Kitchen Dispatch":quotesOnly?"Kitchen Sales":"TOTAG Kitchen Operations"}</h1><p className="text-xs text-green-200">Integrated with TOTAG Catering & Event Planning</p></div></div>
-        <div className="flex flex-wrap gap-2">{operations&&<><Link className="px-3 py-2 bg-white/10 rounded-lg" href="/catering/kitchen/inventory">Kitchen Inventory</Link><Link className="px-3 py-2 bg-white/10 rounded-lg" href="/catering/kitchen/staff">Staff Rosters & HR</Link><Link className="px-3 py-2 bg-white/10 rounded-lg" href="/catering/ops/dashboard">Catering ERP</Link></>}
+        <div className="flex flex-wrap gap-2">{canManageMenu&&<Link className="px-3 py-2 bg-white/10 rounded-lg" href="/catering/kitchen/menu">Menu Management</Link>}{operations&&<><Link className="px-3 py-2 bg-white/10 rounded-lg" href="/catering/kitchen/inventory">Kitchen Inventory</Link><Link className="px-3 py-2 bg-white/10 rounded-lg" href="/catering/kitchen/staff">Staff Rosters & HR</Link><Link className="px-3 py-2 bg-white/10 rounded-lg" href="/catering/ops/dashboard">Catering ERP</Link></>}
           {staff && <div className="px-2 text-sm"><p className="font-semibold">{staff.name}</p><p className="text-green-200">{staff.title}</p></div>}
           <button type="button" onClick={()=>void reload(true)} disabled={refreshing || busy} className="px-3 py-2 bg-white/10 rounded-lg disabled:opacity-60">
             <RefreshCw className={refreshing?"inline mr-1 animate-spin":"inline mr-1"} size={16} aria-hidden="true"/> {refreshing?"Refreshing…":"Refresh"}
