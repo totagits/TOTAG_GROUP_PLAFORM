@@ -23,11 +23,11 @@ const KITCHEN_PHOTO_POSITIONS: Record<string, [number, number]> = {
 };
 const GRILL_FISH_PHOTOS = [
   {
-    src: "/images/kitchen/grill-fish-plantain.jpg",
+    src: "/images/kitchen/grill-fish-plantain-portrait.jpg",
     alt: "TOTAG Kitchen grilled fish with fried plantain, vegetable salad and sauces",
   },
   {
-    src: "/images/kitchen/grill-fish-couscous.jpg",
+    src: "/images/kitchen/grill-fish-couscous-portrait.jpg",
     alt: "TOTAG Kitchen grilled fish with vegetable salad, fried plantain, couscous and sauces",
   },
 ] as const;
@@ -77,7 +77,7 @@ function ItemCard({item,onAdd,displayPrice,photosReady}:{item:KitchenProduct;onA
     setSides(prev=>[...prev.filter(s=> (s==="Plantain"||s==="Fries"?0:s==="Cuscus"||s==="Ajika"?1:2)!==group),name]);
   };
   return <article className="rounded-2xl overflow-hidden border border-orange-100 bg-white shadow-sm hover:shadow-md transition-shadow">
-    <div className={`relative aspect-[300/190] overflow-hidden flex items-center justify-center ${item.id === "grill-fish" ? "bg-stone-900" : "bg-gradient-to-br from-green-50 via-amber-50 to-orange-100"}`}>
+    <div className={`relative overflow-hidden flex items-center justify-center ${item.id === "grill-fish" ? "aspect-[4/3] bg-stone-900" : "aspect-[300/190] bg-gradient-to-br from-green-50 via-amber-50 to-orange-100"}`}>
       {item.id === "grill-fish" ? <GrillFishPhotos /> : photosReady && KITCHEN_PHOTO_POSITIONS[item.id] ? (
         <div role="img" aria-label={`Illustrative TOTAG Kitchen menu image for ${item.name}`}
           className="absolute inset-0 bg-no-repeat"
