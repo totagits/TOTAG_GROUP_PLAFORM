@@ -15,12 +15,50 @@ const KITCHEN_PHOTO_POSITIONS: Record<string, [number, number]> = {
   // Approved full-dish photographs or correctly identified menu imagery only.
   // Withhold nonmatching tray and fish-ball closeups until complete, accurate photos exist.
   "snail": [0, 0], "spare-ribs": [1, 0], "grill-chicken": [2, 0],
-  "grill-fish": [3, 0], "gizzard": [4, 0],
+  "gizzard": [4, 0],
   "spaghetti-meatball": [3, 2],
   "juice-watermelon": [4, 2], "juice-pineapple": [0, 3],
   "juice-orange": [1, 3], "juice-mix-any-two": [2, 3],
   "juice-tropical-fusion": [3, 3]
 };
+const GRILL_FISH_PHOTOS = [
+  {
+    src: "/images/kitchen/grill-fish-plantain.jpg",
+    alt: "TOTAG Kitchen grilled fish with fried plantain, vegetable salad and sauces",
+  },
+  {
+    src: "/images/kitchen/grill-fish-couscous.jpg",
+    alt: "TOTAG Kitchen grilled fish with vegetable salad, fried plantain, couscous and sauces",
+  },
+] as const;
+
+function GrillFishPhotos() {
+  const [activePhoto, setActivePhoto] = useState(0);
+  const photo = GRILL_FISH_PHOTOS[activePhoto];
+  return <>
+    <img
+      src={photo.src}
+      alt={photo.alt}
+      className="absolute inset-0 h-full w-full object-contain"
+      loading="lazy"
+      decoding="async"
+    />
+    <div role="group" aria-label="Grill Fish photos" className="absolute bottom-2 left-2 flex gap-1 rounded-full bg-black/75 p-1">
+      {GRILL_FISH_PHOTOS.map(({ src }, index) => (
+        <button
+          key={src}
+          type="button"
+          aria-label={`Show Grill Fish photo ${index + 1}`}
+          aria-pressed={index === activePhoto}
+          onClick={() => setActivePhoto(index)}
+          className={`h-8 w-8 rounded-full text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${index === activePhoto ? "bg-white text-green-950" : "text-white hover:bg-white/25"}`}
+        >
+          {index + 1}
+        </button>
+      ))}
+    </div>
+  </>;
+}
 const heading="text-2xl font-extrabold tracking-tight text-green-950";
 function cash(n:number|null|undefined){return n===null || n===undefined?"Pending quote":kitchenMoney(n);}
 async function api(path:string,init?:RequestInit){
@@ -39,8 +77,8 @@ function ItemCard({item,onAdd,displayPrice,photosReady}:{item:KitchenProduct;onA
     setSides(prev=>[...prev.filter(s=> (s==="Plantain"||s==="Fries"?0:s==="Cuscus"||s==="Ajika"?1:2)!==group),name]);
   };
   return <article className="rounded-2xl overflow-hidden border border-orange-100 bg-white shadow-sm hover:shadow-md transition-shadow">
-    <div className="relative aspect-[300/190] overflow-hidden bg-gradient-to-br from-green-50 via-amber-50 to-orange-100 flex items-center justify-center">
-      {photosReady && KITCHEN_PHOTO_POSITIONS[item.id] ? (
+    <div className={`relative aspect-[300/190] overflow-hidden flex items-center justify-center ${item.id === "grill-fish" ? "bg-stone-900" : "bg-gradient-to-br from-green-50 via-amber-50 to-orange-100"}`}>
+      {item.id === "grill-fish" ? <GrillFishPhotos /> : photosReady && KITCHEN_PHOTO_POSITIONS[item.id] ? (
         <div role="img" aria-label={`Illustrative TOTAG Kitchen menu image for ${item.name}`}
           className="absolute inset-0 bg-no-repeat"
           style={{
@@ -59,7 +97,7 @@ function ItemCard({item,onAdd,displayPrice,photosReady}:{item:KitchenProduct;onA
       <div><h3 className="text-lg font-bold text-green-950">{item.name}</h3><p className="text-sm text-gray-600">{item.description}</p></div>
       <label className="block text-sm font-semibold text-gray-800">Size or choice
         <select className="mt-1 w-full rounded-xl border border-gray-300 p-2.5" value={variant} onChange={e=>setVariant(e.target.value)}>
-          {item.variants.map(v=><option value={v.id} key={v.id}>{v.label} — {displayPrice(v.priceCents)}</option>)}
+          {item.variants.map(v=><option value={v.id} key={v.id}>{v.label} - {displayPrice(v.priceCents)}</option>)}
         </select>
       </label>
       {item.sidesEligible && <details className="rounded-xl bg-orange-50 p-3 text-sm">
@@ -170,7 +208,7 @@ export default function KitchenPage(){
               <span className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/75 to-transparent px-3 pb-2 pt-6 text-xs font-semibold text-white">{label}</span>
             </div>;
           })}
-          <p className="col-span-2 text-center text-[11px] text-green-50/80">Illustrative menu photography · Freshly prepared by TOTAG Kitchen</p>
+          <p className="col-span-2 text-center text-[11px] text-green-50/80">Illustrative menu photography � Freshly prepared by TOTAG Kitchen</p>
         </div>}
       </div>
     </section>
@@ -181,16 +219,16 @@ export default function KitchenPage(){
         <div className="flex gap-2"><button onClick={()=>setCurrency("USD")} className={"px-4 py-2 rounded-lg font-bold "+(currency==="USD"?"bg-green-800 text-white":"border bg-white")}>US Dollars (USD)</button>
           <button disabled={!cbl} onClick={()=>setCurrency("LRD")} className={"px-4 py-2 rounded-lg font-bold disabled:opacity-40 "+(currency==="LRD"?"bg-green-800 text-white":"border bg-white")}>Liberian Dollars (LRD)</button></div>
       </div>
-      {cbl?<p className="mb-5 text-sm text-green-800">CBL official selling rate: L$ {cbl.selling.toFixed(4)} per US$1 · published {cbl.date}. <a href={cbl.sourceUrl} className="underline" target="_blank" rel="noopener noreferrer">Verify source</a>. Converted prices are indicative until checkout.</p>
-        :<p className="mb-5 text-sm text-amber-800">{fxError||"Checking official Central Bank of Liberia rates…"} USD ordering remains available; LRD quotations require verified CBL rates.</p>}
+      {cbl?<p className="mb-5 text-sm text-green-800">CBL official selling rate: L$ {cbl.selling.toFixed(4)} per US$1 � published {cbl.date}. <a href={cbl.sourceUrl} className="underline" target="_blank" rel="noopener noreferrer">Verify source</a>. Converted prices are indicative until checkout.</p>
+        :<p className="mb-5 text-sm text-amber-800">{fxError||"Checking official Central Bank of Liberia rates."} USD ordering remains available; LRD quotations require verified CBL rates.</p>}
       <section aria-labelledby="juice-spotlight-title" className="mb-8 overflow-hidden rounded-[2rem] border border-orange-100 bg-white shadow-sm">
         <div className="flex flex-col items-start justify-between gap-4 bg-gradient-to-r from-emerald-950 to-green-700 p-6 text-white md:flex-row md:items-center md:p-8">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-orange-200">TOTAG Kitchen Beverage Collection</p>
             <h2 id="juice-spotlight-title" className="mt-2 text-2xl font-black md:text-3xl">Fresh natural juices, beautifully bottled</h2>
-            <p className="mt-2 text-green-100">Watermelon · Pineapple · Orange · Mix Any Two · Tropical Fusion</p>
+            <p className="mt-2 text-green-100">Watermelon � Pineapple � Orange � Mix Any Two � Tropical Fusion</p>
           </div>
-          <button type="button" onClick={()=>setFilter("juice")} className="shrink-0 rounded-xl bg-orange-500 px-5 py-3 font-bold text-white hover:bg-orange-400">Shop fresh juices →</button>
+          <button type="button" onClick={()=>setFilter("juice")} className="shrink-0 rounded-xl bg-orange-500 px-5 py-3 font-bold text-white hover:bg-orange-400">Shop fresh juices </button>
         </div>
         <div className="grid gap-4 p-4 sm:grid-cols-3 md:p-6">
           {([["500ml","500ml Bottle",500,"juice-orange"],["1l","1 Litre Bottle",1000,"juice-tropical-fusion"],["gallon","1 Gallon Jug",3500,"juice-pineapple"]] as const).map(([id,label,amount,photo])=>{
@@ -198,7 +236,7 @@ export default function KitchenPage(){
             return <div key={id} className="group flex flex-col overflow-hidden rounded-2xl border border-green-100 bg-[#fffdf7] shadow-sm">
               <div className="relative aspect-[5/3] overflow-hidden bg-amber-50">
                 {photosReady && <div role="img" aria-label={"Illustrative branded TOTAG Kitchen juice packaging"} className="absolute inset-0 bg-no-repeat transition-transform duration-500 group-hover:scale-105" style={{backgroundImage:`url("${KITCHEN_SPRITE_URL}")`,backgroundSize:"500% 400%",backgroundPosition:`${position[0]*25}% ${position[1]*(100/3)}%`}}/>}
-                {!photosReady && <div className="flex h-full items-center justify-center text-4xl" aria-label="Juice packaging illustration">🥤</div>}
+                {!photosReady && <div className="flex h-full items-center justify-center text-4xl" aria-label="Juice packaging illustration">??</div>}
               </div>
               <div className="flex items-center justify-between gap-3 p-4"><div><p className="font-bold text-green-950">{label}</p><p className="text-xs text-gray-500">Five flavors available</p></div><strong className="whitespace-nowrap rounded-full bg-green-800 px-3 py-1.5 text-sm text-white">{displayPrice(amount)}</strong></div>
             </div>;
@@ -212,7 +250,7 @@ export default function KitchenPage(){
       {itemCount>0&&!checkoutVisible&&<aside aria-label="Your cart and checkout shortcut" aria-live="polite" className="sticky top-36 z-30 mb-6 rounded-2xl border border-green-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur md:flex md:items-center md:justify-between md:gap-5">
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 md:mb-0">
           <p className="flex items-center gap-2 font-bold text-green-950"><ShoppingBag size={19} aria-hidden="true"/> Your cart <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-900">{itemCount} {itemCount===1?"item":"items"}</span></p>
-          <p className="text-sm text-gray-700">Subtotal: <strong className="text-green-950">{displayPrice(subtotal)}</strong>{hasQuote?" + quoted items":""}{fulfillment==="delivery"?" · delivery fee pending":""}</p>
+          <p className="text-sm text-gray-700">Subtotal: <strong className="text-green-950">{displayPrice(subtotal)}</strong>{hasQuote?" + quoted items":""}{fulfillment==="delivery"?" � delivery fee pending":""}</p>
         </div>
         <button type="button" onClick={goToCheckout} className="w-full shrink-0 rounded-xl bg-orange-600 px-5 py-3 font-bold text-white hover:bg-orange-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 md:w-auto" aria-label={`Review cart and open checkout form for ${itemCount} items`}>
           Review cart & Checkout <ArrowRight className="inline ml-2" size={17} aria-hidden="true"/>
@@ -224,12 +262,12 @@ export default function KitchenPage(){
         <h2 className={heading}><ShoppingBag className="inline mr-2"/> Your order</h2>
         {!lines.length?<p className="mt-4 text-gray-600">Select your meals or drinks above to begin.</p>:
           <div className="mt-4 divide-y">{lines.map((row,i)=><div key={i} className="py-3 flex items-center justify-between gap-2">
-            <div><strong>{row.product.name}</strong><span className="text-sm text-gray-600"> · {row.variant.label} · ×{row.item.quantity}</span>
+            <div><strong>{row.product.name}</strong><span className="text-sm text-gray-600"> � {row.variant.label} � x{row.item.quantity}</span>
               {!!row.item.sides.length && <p className="text-xs text-gray-500">{row.item.sides.join(", ")}</p>}</div>
             <div className="flex gap-3 items-center"><b>{row.variant.priceCents===null?"Quote":displayPrice(row.variant.priceCents*row.item.quantity)}</b>
               <button aria-label={"Remove "+row.product.name} className="text-red-700 text-sm font-bold" onClick={()=>setCart(c=>c.filter((_,j)=>j!==i))}>Remove</button></div>
           </div>)}</div>}
-        <div className="text-right mt-4 font-bold">Priced items subtotal: {displayPrice(subtotal)} {cbl && <span className="text-sm text-gray-500 font-normal ml-2">(US{kitchenMoney(subtotal)} · L${(Math.round(subtotal*Math.round(cbl.selling*10000)/10000)/100).toFixed(2)})</span>}</div>
+        <div className="text-right mt-4 font-bold">Priced items subtotal: {displayPrice(subtotal)} {cbl && <span className="text-sm text-gray-500 font-normal ml-2">(US{kitchenMoney(subtotal)} � L${(Math.round(subtotal*Math.round(cbl.selling*10000)/10000)/100).toFixed(2)})</span>}</div>
         {(hasQuote||fulfillment==="delivery")&&<p className="text-amber-800 text-sm mt-2">Final total will be available once TOTAG confirms {hasQuote?"juice prices ":""}{hasQuote&&fulfillment==="delivery"?"and ":""}{fulfillment==="delivery"?"delivery fees":""}.</p>}
         <form onSubmit={submit} className="mt-6 grid md:grid-cols-2 gap-4">
           <label className="font-semibold text-sm">Full name<input required minLength={2} value={name} onChange={e=>setName(e.target.value)} className="block w-full border rounded-xl p-3 mt-1"/></label>
@@ -242,7 +280,7 @@ export default function KitchenPage(){
           <button disabled={busy||!cart.length} className="md:col-span-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white p-4 rounded-xl font-bold">{busy?"Submitting order...":(fulfillment==="delivery"||hasQuote)?"Submit order for final quotation":"Submit order & continue to payment"} <ArrowRight className="inline ml-2" size={18}/></button>
         </form>
       </section>
-      <p className="mt-7 text-center text-sm"><Phone className="inline" size={16}/> Call/WhatsApp: <a href="https://wa.me/231777511391" className="font-bold underline">+231 777 511 391</a> · info@totaggroup.com · <a href="https://totaggroup.com" className="underline">totaggroup.com</a></p>
+      <p className="mt-7 text-center text-sm"><Phone className="inline" size={16}/> Call/WhatsApp: <a href="https://wa.me/231777511391" className="font-bold underline">+231 777 511 391</a> � info@totaggroup.com � <a href="https://totaggroup.com" className="underline">totaggroup.com</a></p>
     </main>
     <Footer/></div>;
 }
