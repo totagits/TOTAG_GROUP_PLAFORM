@@ -31,6 +31,13 @@ const GRILL_FISH_PHOTOS = {
     alt: "TOTAG Kitchen grilled fish with vegetable salad, fried plantain, couscous and sauces",
   },
 } as const;
+const PLATTER_PHOTOS: Readonly<Record<string, string>> = {
+  snail: "/images/kitchen/platter-snail.jpg",
+  "spare-ribs": "/images/kitchen/platter-spare-ribs.jpg",
+  "grill-chicken": "/images/kitchen/platter-chicken-wings.jpg",
+  "grill-fish": "/images/kitchen/platter-grill-fish.jpg",
+  gizzard: "/images/kitchen/platter-gizzard.jpg",
+};
 const heading="text-2xl font-extrabold tracking-tight text-green-950";
 function cash(n:number|null|undefined){return n===null || n===undefined?"Pending quote":kitchenMoney(n);}
 async function api(path:string,init?:RequestInit){
@@ -47,9 +54,10 @@ function ItemCard({item,onAdd,displayPrice,photosReady}:{item:KitchenProduct;onA
   const fishPhoto = item.id === "grill-fish"
     ? GRILL_FISH_PHOTOS[variant === "large" ? "large" : "regular"]
     : null;
+  const platterPhoto = item.id === "meal-platter" ? PLATTER_PHOTOS[selected.id] : undefined;
   const photo = item.imageUrl
     ? { src: item.imageUrl.startsWith("/api/") ? getApiUrl(item.imageUrl) : item.imageUrl, alt: item.name }
-    : fishPhoto;
+    : platterPhoto ? { src: platterPhoto, alt: selected.label + " platter with three sides" } : fishPhoto;
   const toggleSide=(name:string)=>{
     const group=name==="Plantain"||name==="Fries"?0:name==="Cuscus"||name==="Ajika"?1:2;
     setSides(prev=>[...prev.filter(s=> (s==="Plantain"||s==="Fries"?0:s==="Cuscus"||s==="Ajika"?1:2)!==group),name]);
@@ -71,7 +79,7 @@ function ItemCard({item,onAdd,displayPrice,photosReady}:{item:KitchenProduct;onA
         <span className="text-xs font-semibold">Photo being updated</span>
       </div>}
       <span className="absolute top-3 right-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-green-800">{item.category==="juice"?"Fresh Juice":item.category==="tray"?"Party Tray":"Hot Meal"}</span>
-      {!photo && photosReady && KITCHEN_PHOTO_POSITIONS[item.id] && <span className="absolute bottom-2 left-2 rounded-full bg-green-950/75 px-2 py-1 text-[10px] font-medium text-white">Illustrative image</span>}
+      {((platterPhoto && !item.imageUrl) || (!photo && photosReady && KITCHEN_PHOTO_POSITIONS[item.id])) && <span className="absolute bottom-2 left-2 rounded-full bg-green-950/75 px-2 py-1 text-[10px] font-medium text-white">Illustrative image</span>}
     </div>
     <div className="p-4 space-y-3">
       <div><h3 className="text-lg font-bold text-green-950">{item.name}</h3><p className="text-sm text-gray-600">{item.description}</p></div>
