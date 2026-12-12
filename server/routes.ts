@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
+import { randomUUID } from "node:crypto";
 import { storage } from "./storage";
 import { registerMerchandiseRfqs } from "./merchandiseRfqs";
 import { attachMerchandiseCatalogDetails, merchandiseCatalogPublic, merchandiseCatalogStaff } from "./merchandiseCatalog";
@@ -9,8 +10,7 @@ import { EmailService } from "./emailService";
 import saasRoutes from "./saasRoutes";
 import kitchenRoutes from "./kitchenRoutes";
 import { readKitchenMenu } from "./kitchenMenu";
-import { merchandiseFeaturedOffers } from "../shared/merchandiseOffers";
-import { answerCustomerChat, chatInput, chatSessionId } from "./customerChat";
+import { answerCustomerChat, chatInput, includeDefaultMerchandiseOffers } from "../shared/customerChat";
 import cateringRoutes from "./cateringRoutes";
 import { getSaasStorage } from "./saasStorageFactory";
 import { 
@@ -2584,15 +2584,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
     const result = await answerCustomerChat(input.data, {
       kitchen: async () => (await readKitchenMenu()).filter(item => item.published),
-      merchandise: async () => {
-        const products = await attachMerchandiseCatalogDetails(await storage.getStorefrontProducts());
-        const occupiedSlots = new Set(products.filter(product => product.featured).map(product => product.featureSlot));
-        return [...products, ...merchandiseFeaturedOffers.flatMap((offer, slot) => occupiedSlots.has(slot)
-          ? [] : [{ name: offer.name, description: offer.summary, quoteOnly: true, inStock: false }])];
-      },
+      merchandise: async () => includeDefaultMerchandiseOffers(
+        await attachMerchandiseCatalogDetails(await storage.getStorefrontProducts()),
+      ),
     });
     return res.json({
-      session_id: chatSessionId(input.data.session_id),
+      session_id: input.data.session_id || randomUUID(),
       tools_used: [],
       ...result,
     });

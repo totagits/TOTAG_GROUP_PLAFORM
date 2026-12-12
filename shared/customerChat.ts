@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { KITCHEN_CATALOG, KITCHEN_SIDES, kitchenMoney, type KitchenProduct } from "../shared/kitchenCatalog";
+import { merchandiseFeaturedOffers } from "./merchandiseOffers";
+import { KITCHEN_CATALOG, KITCHEN_SIDES, kitchenMoney, type KitchenProduct } from "./kitchenCatalog";
 
 const topics = {
   cargo: ["Cargo Handling", "/cargo", "Cargo Handling covers port operations, freight forwarding, warehousing and distribution.", /\b(?:cargo|freight|customs|clearing|warehousing|shipping|port handling|stevedoring)\b/],
@@ -17,17 +17,19 @@ const topics = {
 
 type Topic = keyof typeof topics;
 type Link = { label: string; url: string };
-type ShopProduct = {
+export type ChatShopProduct = {
   name: string;
   description: string | null;
   quoteOnly: boolean;
   inStock: boolean;
   price?: string | null;
   usdPrice?: string | null;
+  featured?: boolean;
+  featureSlot?: number | null;
 };
 type Catalogs = {
   kitchen: () => Promise<KitchenProduct[]>;
-  merchandise: () => Promise<ShopProduct[]>;
+  merchandise: () => Promise<ChatShopProduct[]>;
 };
 const topicNames = Object.keys(topics) as Topic[];
 const contact: Link = { label: "Contact TOTAG Group", url: "/#contact" };
@@ -48,8 +50,13 @@ export const chatInput = z.object({
   context: z.object({ topic: z.enum(topicNames as [Topic, ...Topic[]]), item: z.string().max(80).optional() }).nullish(),
 });
 
-export function chatSessionId(id?: string) {
-  return id || randomUUID();
+
+export type CustomerChatInput = z.infer<typeof chatInput>;
+
+export function includeDefaultMerchandiseOffers(products: ChatShopProduct[]) {
+  const occupiedSlots = new Set(products.filter(product => product.featured).map(product => product.featureSlot));
+  return [...products, ...merchandiseFeaturedOffers.flatMap((offer, slot) => occupiedSlots.has(slot)
+    ? [] : [{ name: offer.name, description: offer.summary, quoteOnly: true, inStock: false }])];
 }
 
 const tracking = /\b(?:track(?:ing)? (?:my |an? |the )?(?:order|shipment|delivery)|track my|where is (?:my |the )?(?:order|shipment|delivery)|order status|delivery status|tracking number|(?:tot|ord) \d{4,})\b/;
@@ -129,7 +136,7 @@ async function kitchenAnswer(query: string, previousItem: string | undefined, lo
   return response("Which Kitchen item would you like me to check? The menu shows the current choices, sizes and prices.", links, "kitchen", previousItem);
 }
 
-function merchandiseAnswer(products: ShopProduct[]) {
+function merchandiseAnswer(products: ChatShopProduct[]) {
   if (products.length === 1) {
     const [product] = products;
     const price = product.usdPrice ?? product.price;
@@ -146,7 +153,7 @@ function merchandiseAnswer(products: ShopProduct[]) {
   if (products.length > 1) return response("Which product do you mean? " + products.slice(0, 6).map(product => product.name).join(", ") + ".", [link("merchandise")], "merchandise");
 }
 
-export async function answerCustomerChat(input: z.infer<typeof chatInput>, catalogs: Catalogs) {
+export async function answerCustomerChat(input: CustomerChatInput, catalogs: Catalogs) {
   const query = text(input.message);
   if (/^(?:hi|hello|hey|good morning|good afternoon|good evening|greetings|start)$/.test(query)) {
     return response("Hello! Ask about a TOTAG service, the Kitchen menu, merchandise quotes or order tracking.", []);

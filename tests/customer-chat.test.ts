@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { KITCHEN_CATALOG } from "../shared/kitchenCatalog";
-import { answerCustomerChat, chatInput } from "../server/customerChat";
+import { answerCustomerChat, chatInput } from "../shared/customerChat";
 
 const catalogs = {
   kitchen: async () => KITCHEN_CATALOG,

@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { answerCustomerChat, includeDefaultMerchandiseOffers, type ChatShopProduct, type CustomerChatInput } from "@shared/customerChat";
+import type { KitchenProduct } from "@shared/kitchenCatalog";
 import { 
   Mic, 
   MicOff, 
@@ -22,6 +24,38 @@ interface Message {
   text: string;
   timestamp: string;
   links?: { label: string; url: string }[];
+}
+
+async function publicCatalog<T>(url: string, field: string): Promise<T[]> {
+  const res = await fetch(url, { credentials: "omit", signal: AbortSignal.timeout(6000) });
+  if (!res.ok) throw new Error("Catalog unavailable");
+  const data = await res.json();
+  if (!Array.isArray(data[field])) throw new Error("Invalid public catalog");
+  return data[field];
+}
+
+async function requestChat(input: CustomerChatInput) {
+  try {
+    const res = await fetch("/api/customer-support/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(4000),
+      body: JSON.stringify(input),
+    });
+    if (res.ok && res.headers.get("content-type")?.includes("application/json")) {
+      const data = await res.json();
+      if (typeof data.response === "string" && Array.isArray(data.links) && "context" in data) return data;
+    }
+  } catch {
+    // Catalog answers remain available when the chat service cannot be reached.
+  }
+
+  return answerCustomerChat(input, {
+    kitchen: () => publicCatalog<KitchenProduct>("/api/kitchen/catalog", "products"),
+    merchandise: async () => includeDefaultMerchandiseOffers(
+      await publicCatalog<ChatShopProduct>("/api/merchandise/catalog", "products"),
+    ),
+  });
 }
 
 export default function VoiceChatWidget() {
@@ -60,7 +94,7 @@ export default function VoiceChatWidget() {
     }
   ]);
 
-  const chatContext = useRef<{ topic: string; item?: string } | null>(null);
+  const chatContext = useRef<CustomerChatInput["context"]>(null);
   const lastPage = useRef<string>("");
   const sending = useRef(false);
   const recognitionRef = useRef<any>(null);
@@ -127,15 +161,7 @@ export default function VoiceChatWidget() {
     setSessionStatus("Looking up your question…");
 
     try {
-      const res = await fetch("/api/customer-support/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(12000),
-        body: JSON.stringify({ session_id: sessionIdRef.current, message, page, context: chatContext.current }),
-      });
-      if (!res.ok) throw new Error("Chat unavailable");
-      const data = await res.json();
-      if (typeof data.response !== "string") throw new Error("Invalid chat response");
+      const data = await requestChat({ session_id: sessionIdRef.current, message, page, context: chatContext.current });
       chatContext.current = data.context ?? null;
       setMessages(previous => [...previous, {
         id: `bot-${turn}`, sender: "bot", text: data.response, timestamp: timestamp(), links: data.links,
