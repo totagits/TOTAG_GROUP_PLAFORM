@@ -124,10 +124,10 @@ export default function VoiceChatWidget() {
     setMessages(previous => [...previous, { id: `user-${turn}`, sender: "user", text: message, timestamp: timestamp() }]);
     setInputText("");
     setIsTyping(true);
-    setSessionStatus("Looking up your question.");
+    setSessionStatus("Looking up your question…");
 
     try {
-      const res = await fetch("/api/chat", {
+      const res = await fetch("/api/customer-support/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: AbortSignal.timeout(12000),
@@ -222,7 +222,7 @@ export default function VoiceChatWidget() {
               className="absolute bottom-16 right-0 mb-2 whitespace-nowrap bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-2xl border border-emerald-500/40 shadow-2xl flex items-center gap-2 cursor-pointer hover:bg-slate-800 transition-all group"
             >
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-              <span>Hello! ?? How may I assist you today?</span>
+              <span>Hello! 👋 How may I assist you today?</span>
               <button
                 onClick={(e) => {
                   e.stopPropagation();

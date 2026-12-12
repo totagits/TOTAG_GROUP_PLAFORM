@@ -2576,7 +2576,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
 
-  app.post("/api/chat", async (req, res) => {
+  app.post(["/api/customer-support/chat", "/api/chat"], async (req, res) => {
     res.set("Cache-Control", "no-store");
     const input = chatInput.safeParse(req.body);
     if (!input.success) {
