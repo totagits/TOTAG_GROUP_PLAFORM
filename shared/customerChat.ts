@@ -37,7 +37,8 @@ const link = (topic: Topic): Link => ({ label: topics[topic][0], url: topics[top
 const pathTopics = Object.fromEntries(topicNames.map(topic => [topics[topic][1], topic]));
 const text = (value: string) => value.toLowerCase().normalize("NFKC").replace(/[^a-z0-9]+/g, " ").trim()
   .replace(/\b(?:bbq|barbeque)\b/g, "barbecue").replace(/\bgrilled fish\b/g, "grill fish")
-  .replace(/\b(\d+)\s*(?:litre|liter)s?\b/g, "$1l").replace(/\b(\d+)\s+(ml|l)\b/g, "$1$2");
+  .replace(/\b(\d+)\s*(?:litres?|liters?|ltrs?|lt)\b/g, "$1l")
+  .replace(/\b(\d+)\s+(ml|l)\b/g, "$1$2").replace(/\b1000ml\b/g, "1l");
 const includesPhrase = (query: string, phrase: string) => !!phrase && (" " + query + " ").includes(" " + phrase + " ");
 const response = (message: string, links: Link[], topic?: Topic, item?: string) => ({
   response: message, links, context: topic ? { topic, item } : null,

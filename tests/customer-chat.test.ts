@@ -69,3 +69,13 @@ test("keeps service choices separate and validates malformed input", async () =>
   assert.equal(chatInput.safeParse({ message: "Hi", context: { topic: "internal-admin" } }).success, false);
 });
 
+
+test("answers the homepage watermelon question with the requested bottle price", async () => {
+  for (const size of ["1lt", "1 lt", "1L", "1 litre", "1000 ml"]) {
+    const reply = await answerCustomerChat({ message: "what is the price for " + size + " watermelon juice?", page: "/" }, catalogs);
+    assert.match(reply.response, /Watermelon Juice/);
+    assert.match(reply.response, /1 litre bottle . US\$10\.00/);
+    assert.doesNotMatch(reply.response, /US\$(?:5|35)\.00/);
+    assert.equal(reply.links[0].url, "/catering/kitchen");
+  }
+});
