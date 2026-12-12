@@ -79,3 +79,36 @@ test("answers the homepage watermelon question with the requested bottle price",
     assert.equal(reply.links[0].url, "/catering/kitchen");
   }
 });
+
+test("answers the reported company and IT questions from the homepage", async () => {
+  const reply = (message: string) => answerCustomerChat({ message, page: "/" }, catalogs);
+  const company = await reply("Can I ask any question about the company too?");
+  assert.match(company.response, /^Yes/);
+  assert.ok(company.links.some(link => link.url === "/#about"));
+  const overview = await reply("what TOTAG IT does?");
+  assert.match(overview.response, /custom software.*cloud infrastructure.*cybersecurity/);
+  const software = await reply("does TIS build custom software?");
+  assert.match(software.response, /^Yes.*builds custom/);
+  assert.equal(software.links[0].url, "/it-services/custom-software");
+});
+
+test("handles the reported juice typo using the current catalog and the requested size", async () => {
+  const message = "what is the price of 500ml of Oranfe juice?";
+  const orange = KITCHEN_CATALOG.find(product => product.id === "juice-orange")!;
+  const answer = await answerCustomerChat({ message, page: "/", context: { topic: "it" } }, {
+    ...catalogs,
+    kitchen: async () => [orange],
+  });
+  assert.match(answer.response, /If you meant Orange Juice/);
+  assert.match(answer.response, /500ml bottle . US\$5\.00/);
+  assert.doesNotMatch(answer.response, /US\$(?:10|35)\.00/);
+
+  const ambiguous = await answerCustomerChat({ message }, {
+    ...catalogs,
+    kitchen: async () => [orange, { ...orange, id: "oranve", name: "Oranve Juice" }],
+  });
+  assert.match(ambiguous.response, /^Which menu item/);
+  assert.doesNotMatch(ambiguous.response, /US\$/);
+  const missing = await answerCustomerChat({ message }, { ...catalogs, kitchen: async () => [] });
+  assert.doesNotMatch(missing.response, /US\$/);
+});

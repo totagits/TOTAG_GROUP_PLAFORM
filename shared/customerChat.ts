@@ -9,7 +9,7 @@ const topics = {
   construction: ["General Construction", "/construction", "General Construction offers civil works, infrastructure development and construction project management.", /\b(?:construction|civil works|road construction|renovation|building contractor)\b/],
   merchandise: ["General Merchandise", "/general-merchandise", "Browse current retail, wholesale and quote-only products in the General Merchandise storefront. Select an offer and choose Request a quote to send your requirements and follow the conversation in My Account.", /\b(?:merchandise|armchairs?|school benches|school uniforms?|embroidery|water pumps?|dryers?|wholesale)\b/],
   catering: ["Catering & Events", "/catering", "TOCEPS offers corporate catering, social celebrations and event planning. Select Request Service Quote on the catering page and include the event date, location and guest count.", /\b(?:toceps|catering|weddings?|banquet|buffet|event planning|conference|corporate event)\b/],
-  it: ["IT Services", "/it-services", "TOTAG IT Services offers custom software, cloud infrastructure, cybersecurity and technical training. The Enterprise SaaS page covers HRMIS and FIMS.", /\b(?:it services|totag it|software|school erp|school management system|hrmis|fims|saas|cloud|cybersecurity|cyber security|it training)\b/],
+  it: ["IT Services", "/it-services", "TOTAG IT Services offers custom software, cloud infrastructure, cybersecurity and technical training. The Enterprise SaaS page covers HRMIS and FIMS.", /\b(?:it services|totag it|tis|software|school erp|school management system|hrmis|fims|saas|cloud|cybersecurity|cyber security|it training)\b/],
   stationery: ["Stationery Supplies", "/stationery", "Stationery Supplies handles office and educational supplies for businesses, schools and institutions.", /\b(?:stationery|stationary|office supplies|school supplies|pens|notebooks|copy paper|printer paper|reams)\b/],
   solar: ["Solar Energy", "/solar", "Solar Energy handles solar PV and energy-storage projects, including supply, installation, commissioning and maintenance.", /\b(?:solar|inverters?|photovoltaic|battery storage|microgrids?|panels)\b/],
   kitchen: ["TOTAG Kitchen", "/catering/kitchen", "TOTAG Kitchen's menu lists meals, party trays and fresh juices. Choose your item and options there to order or request a quote where shown.", /\b(?:kitchen|food|menu|meal|meals|platter|platters|party tray|party trays|juices?|grill(?:ed)? fish|jollof|ribs)\b/],
@@ -64,6 +64,10 @@ const tracking = /\b(?:track(?:ing)? (?:my |an? |the )?(?:order|shipment|deliver
 const privateRequest = /\b(?:(?:my|our) (?:account|payment|invoice|quote|balance)|(?:payment|quote|refund) status|charged twice|payment failed|reset (?:my )?password|receipt|refund my)\b/;
 const terms = /\b(?:warranty|guarantee|refund|returns?|policy|bank account|account number|mobile money number|send money|pay to|tax|gst|discount|opening hours|hours|address|phone|email)\b/;
 const human = /\b(?:complaint|human agent|representative|speak to|contact|support ticket|escalate)\b/;
+const overviewQuestion = /\b(?:what (?:does|do|is|are)\b|what .+ (?:does|do|offers?)$|(?:tell me|learn|know) about|(?:overview|company profile|what kind of work)\b)/;
+const companyQuestion = /\b(?:totag group|the company|your company|company profile|about totag)\b/;
+const askPermission = /\b(?:can|could|may) i ask\b.*\b(?:question|questions|about)\b/;
+const customSoftware = /\b(?:custom software|bespoke software|software development|web apps?|mobile apps?|enterprise integrations?)\b/;
 const services = /\b(?:services|products|solutions|offers?|supply|sell|provide|help with|do you do|what do you|what does|what is|what can)\b/;
 const quote = /\b(?:quote|quotation|proforma|pricing|prices?|cost|how much|estimate)\b/;
 const otherSector = /\b(?:education|healthcare|hospital|clinic|admissions)\b/;
@@ -73,7 +77,8 @@ function contextTopic(query: string, page?: string, previous?: Topic) {
   const pageTopic = pathTopics[path] ?? (path.startsWith("/it-services/") || path === "/saas" ? "it"
     : path.startsWith("/farm/") ? "farm" : path.startsWith("/catering/kitchen/") ? "kitchen"
     : path.startsWith("/catering/") ? "catering" : undefined);
-  const explicit = topicNames.filter(topic => includesPhrase(query, text(topics[topic][0])));
+  const explicit = topicNames.filter(topic => includesPhrase(query, text(topics[topic][0])) ||
+    (topic === "it" && /\b(?:totag it|tis)\b/.test(query)));
   const hints = topicNames.filter(topic => topics[topic][3].test(query));
   const matches = explicit.length ? explicit : hints.filter(topic =>
     !(topic === "solar" && /\bsolar water pumps?\b/.test(query)) &&
@@ -100,6 +105,30 @@ function bestMatches<T extends { name: string }>(query: string, products: T[]) {
     includesPhrase(text(other.name), text(product.name)))).map(candidate => candidate.product);
 }
 
+function differsByOneEdit(expected: string, actual: string) {
+  if (expected === actual || Math.abs(expected.length - actual.length) > 1) return false;
+  const [shorter, longer] = expected.length > actual.length ? [actual, expected] : [expected, actual];
+  let firstDifference = 0;
+  while (firstDifference < shorter.length && shorter[firstDifference] === longer[firstDifference]) firstDifference++;
+  if (shorter.length !== longer.length) return shorter.slice(firstDifference) === longer.slice(firstDifference + 1);
+  if (shorter.slice(firstDifference + 1) === longer.slice(firstDifference + 1)) return true;
+  return shorter[firstDifference] === longer[firstDifference + 1] &&
+    shorter[firstDifference + 1] === longer[firstDifference] &&
+    shorter.slice(firstDifference + 2) === longer.slice(firstDifference + 2);
+}
+
+// Use the live category to restrict typo matches and require the other name words to match exactly.
+function kitchenTypoMatches(query: string, products: KitchenProduct[]) {
+  const queryWords = new Set(query.split(" "));
+  const possibleTypos = Array.from(queryWords).filter(word => /^[a-z]{4,}$/.test(word));
+  return products.filter(product => {
+    const words = text(product.name).split(" ").filter(word => !["juice", "tray", "with", "and"].includes(word));
+    const unmatched = words.filter(word => !queryWords.has(word));
+    return unmatched.length === 1 && unmatched[0].length >= 5 &&
+      possibleTypos.some(word => differsByOneEdit(unmatched[0], word));
+  });
+}
+
 async function kitchenAnswer(query: string, previousItem: string | undefined, load: Catalogs["kitchen"]) {
   const links = [link("kitchen")];
   if (/\b(?:allerg\w*|halal|gluten|vegan|ingredients|nutrition)\b/.test(query)) {
@@ -117,7 +146,9 @@ async function kitchenAnswer(query: string, previousItem: string | undefined, lo
   const candidates = category ? products.filter(product => product.category === category) : products;
   const dish = /\bplatter\b/.test(query)
     ? products.find(product => product.id === "meal-platter") : undefined;
-  const matched = dish ? [dish] : bestMatches(query, candidates);
+  const exact = dish ? [dish] : bestMatches(query, candidates);
+  const fuzzy = exact.length === 0 && category ? kitchenTypoMatches(query, candidates) : [];
+  const matched = exact.length ? exact : fuzzy;
   const followUp = /^(?:(?:and|what about|how about) )?(?:large|small|regular|1l|500ml|(?:1 )?gallon|how much|prices?|sizes?)\b/.test(query);
   const item = matched[0] ?? (followUp ? products.find(product => product.id === previousItem) : undefined);
   if (matched.length > 1) {
@@ -128,7 +159,8 @@ async function kitchenAnswer(query: string, previousItem: string | undefined, lo
       includesPhrase(query, text(option.id)) || (option.id === "gallon" && includesPhrase(query, "gal")));
     const options = (variants.length ? variants : item.variants).map(option => option.label + " — " +
       (option.priceCents === null ? "request a quote" : "US" + kitchenMoney(option.priceCents)));
-    return response([item.name, item.description, options.join("\n")].filter(Boolean).join("\n"), links, "kitchen", item.id);
+    const itemName = fuzzy.length === 1 ? "If you meant " + item.name + ":" : item.name;
+    return response([itemName, item.description, options.join("\n")].filter(Boolean).join("\n"), links, "kitchen", item.id);
   }
   if (category && candidates.length && !quote.test(query)) {
     return response("The current Kitchen menu lists " + candidates.slice(0, 8).map(product => product.name).join(", ") +
@@ -163,6 +195,15 @@ export async function answerCustomerChat(input: CustomerChatInput, catalogs: Cat
     const names = topicNames.filter(topic => topic !== "kitchen").map(topic => topics[topic][0]);
     return response("The public site lists " + names.join(", ") + ". TOTAG Kitchen is part of Catering & Events.",
       [{ label: "Explore TOTAG subsidiaries", url: "/#services" }]);
+  }
+
+  if (companyQuestion.test(query) && askPermission.test(query)) {
+    return response("Yes. You can ask about TOTAG Group, its subsidiaries, public services, or where to get support. Ask your company question here.",
+      [{ label: "About TOTAG Group", url: "/#about" }, contact]);
+  }
+  if (companyQuestion.test(query) && overviewQuestion.test(query) && !topicNames.some(name => topics[name][3].test(query))) {
+    return response("TOTAG Group of Companies Ltd is a Liberian business group. Its subsidiaries cover cargo, farming, petroleum, construction, merchandise, catering, IT, stationery and solar energy.",
+      [{ label: "About TOTAG Group", url: "/#about" }, { label: "Explore TOTAG subsidiaries", url: "/#services" }]);
   }
 
   const matches = contextTopic(query, input.page, input.context?.topic);
@@ -239,6 +280,10 @@ export async function answerCustomerChat(input: CustomerChatInput, catalogs: Cat
   if (topic === "stationery" && /\b(?:bulk|quote|procurement|buy|order|printing|supplies|supply|paper|toner)\b/.test(query)) {
     return response("The Stationery page lists office and school supplies and bulk procurement options. For a quote, send the item descriptions, quantities and delivery location.", [link(topic), contact], topic);
   }
+  if (topic === "it" && customSoftware.test(query) && !quote.test(query)) {
+    return response("Yes. TOTAG IT Services (TIS) builds custom web and mobile applications, enterprise software, and integrations with existing systems.",
+      [{ label: "Custom Software Development", url: "/it-services/custom-software" }, link(topic)], topic);
+  }
   if (topic === "it" && /\b(?:hrmis|fims|saas)\b/.test(query)) {
     return response("HRMIS covers human resources and FIMS covers financial management. See Enterprise SaaS for modules and subscription details.",
       [{ label: "Enterprise SaaS", url: "/saas" }, link(topic)], topic);
@@ -250,7 +295,7 @@ export async function answerCustomerChat(input: CustomerChatInput, catalogs: Cat
   if (quote.test(query) && topic !== "catering") {
     return response("For pricing or a project quotation, use the official service page or send your requirements through the contact form.", [link(topic), contact], topic);
   }
-  if (topic === "catering" || services.test(query) || query.split(" ").length <= 3) {
+  if (topic === "catering" || overviewQuestion.test(query) || services.test(query) || query.split(" ").length <= 3) {
     return response(topics[topic][2], [link(topic)], topic);
   }
   return response("I can help with " + topics[topic][0] + " services and point you to the right place. What service or detail would you like to check?", [link(topic), contact], topic);
