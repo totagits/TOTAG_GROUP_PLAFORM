@@ -124,7 +124,7 @@ export default function VoiceChatWidget() {
     setMessages(previous => [...previous, { id: `user-${turn}`, sender: "user", text: message, timestamp: timestamp() }]);
     setInputText("");
     setIsTyping(true);
-    setSessionStatus("Looking up your question…");
+    setSessionStatus("Looking up your question.");
 
     try {
       const res = await fetch("/api/chat", {
@@ -222,7 +222,7 @@ export default function VoiceChatWidget() {
               className="absolute bottom-16 right-0 mb-2 whitespace-nowrap bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-2xl border border-emerald-500/40 shadow-2xl flex items-center gap-2 cursor-pointer hover:bg-slate-800 transition-all group"
             >
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-              <span>Hello! 👋 How may I assist you today?</span>
+              <span>Hello! ?? How may I assist you today?</span>
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -256,9 +256,8 @@ export default function VoiceChatWidget() {
                   </div>
                   <div>
                     <h4 className="font-extrabold text-sm text-white flex items-center gap-1.5">
-                      TOTAG AI Customer Concierge
+                      TOTAG Customer Support
                     </h4>
-                    <p className="text-[11px] text-emerald-400 font-semibold">Antigravity ADK &amp; MCP Integration</p>
                   </div>
                 </div>
 
@@ -384,16 +383,17 @@ export default function VoiceChatWidget() {
                   <Input
                     type="text"
                     value={inputText}
-                      maxLength={1200}
-                      aria-label="Message TOTAG support"
+                    maxLength={1200}
+                    aria-label="Message TOTAG support"
                     onChange={(e) => setInputText(e.target.value)}
-                    placeholder="Type your inquiry or order ID (e.g. TOT-8891)..."
+                    placeholder="Ask about a TOTAG service or product"
                     className="glass-input rounded-xl text-xs flex-1"
                   />
 
                   <Button
                     type="submit"
-                    disabled={!inputText.trim()}
+                    aria-label="Send message"
+                    disabled={isTyping || !inputText.trim()}
                     className="w-10 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shrink-0 p-0"
                   >
                     <Send className="w-4 h-4" />
@@ -420,7 +420,9 @@ export default function VoiceChatWidget() {
               ? "bg-slate-900 text-white border-emerald-500 ring-4 ring-emerald-500/20"
               : "bg-slate-900 text-white border-emerald-400 ring-4 ring-emerald-500/30 hover:scale-105"
           }`}
-          title="TOTAG AI Customer Concierge"
+          title="TOTAG Customer Support"
+          aria-label={isOpen ? "Close TOTAG support chat" : "Open TOTAG support chat"}
+          aria-expanded={isOpen}
         >
           <img src="/images/totag-logo.png" alt="TOTAG Logo" className="w-full h-full object-contain" />
           <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center font-bold text-[10px] shadow-md border border-slate-900">
