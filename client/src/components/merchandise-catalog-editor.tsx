@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { merchandiseFeaturedOffers } from "./merchandise-storefront";
+import { merchandiseFeaturedOffers } from "@shared/merchandiseOffers";
 import { catalogImages, useMerchandiseRate, type CatalogProduct } from "./merchandise-product-view";
 
 export const catalogPublicationEndpoint="/api/admin/products/publication";

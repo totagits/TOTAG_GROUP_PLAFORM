@@ -12,42 +12,16 @@ import {
   Bot, 
   User, 
   ExternalLink,
-  CheckCircle2,
-  LifeBuoy,
   MessageSquare,
   ChevronRight,
-  Truck,
-  Package,
-  Wrench,
-  Sparkles
 } from "lucide-react";
-import { useLocation } from "wouter";
-import { ProformaInvoiceModal } from "./ProformaInvoiceModal";
 
 interface Message {
   id: string;
   sender: "user" | "bot";
   text: string;
   timestamp: string;
-  toolsUsed?: string[];
-  links?: { label: string; url?: string; isProformaModal?: boolean; isTicketForm?: boolean }[];
-  isGreeting?: boolean;
-  isTicketSuccess?: boolean;
-  ticketData?: {
-    id: string;
-    name: string;
-    email: string;
-    department: string;
-    subject: string;
-  };
-  orderData?: {
-    order_id: string;
-    item: string;
-    status: string;
-    carrier: string;
-    estimated_delivery: string;
-    milestone: string;
-  };
+  links?: { label: string; url: string }[];
 }
 
 export default function VoiceChatWidget() {
@@ -58,15 +32,7 @@ export default function VoiceChatWidget() {
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [inputText, setInputText] = useState("");
   const [sessionStatus, setSessionStatus] = useState<string>("Ready to assist");
-  const [showProformaModal, setShowProformaModal] = useState(false);
-  const [showTicketForm, setShowTicketForm] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
-
-  // Ticket Form Local State
-  const [ticketName, setTicketName] = useState("");
-  const [ticketEmail, setTicketEmail] = useState("");
-  const [ticketDept, setTicketDept] = useState("Managed IT & SaaS");
-  const [ticketSubject, setTicketSubject] = useState("");
 
   // Session ID stored in sessionStorage for context
   const sessionIdRef = useRef<string>("");
@@ -89,13 +55,14 @@ export default function VoiceChatWidget() {
     {
       id: "welcome-1",
       sender: "bot",
-      text: "Hello and welcome to TOTAG Group of Companies Ltd. How may I assist you today?",
-      timestamp: "Just now",
-      isGreeting: true
+      text: "Welcome to TOTAG Group. Ask about a subsidiary, a Kitchen item, a Merchandise quote, or order tracking.",
+      timestamp: "Just now"
     }
   ]);
 
-  const [_, setLocation] = useLocation();
+  const chatContext = useRef<{ topic: string; item?: string } | null>(null);
+  const lastPage = useRef<string>("");
+  const sending = useRef(false);
   const recognitionRef = useRef<any>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -105,7 +72,7 @@ export default function VoiceChatWidget() {
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages, isOpen, showTicketForm, isTyping]);
+  }, [messages, isOpen, isTyping]);
 
   const stopSpeaking = () => {
     if (window.speechSynthesis) {
@@ -142,103 +109,50 @@ export default function VoiceChatWidget() {
     window.speechSynthesis.speak(utterance);
   };
 
-  // Autonomous API Bridge & MCP Tool Execution (`POST /api/chat`)
   const handleUserSend = async (textToSend: string) => {
-    if (!textToSend.trim()) return;
+    const message = textToSend.trim().slice(0, 1200);
+    if (!message || sending.current) return;
+    sending.current = true;
+    const page = window.location.hash.startsWith("#/")
+      ? window.location.hash.slice(1).split(/[?#]/, 1)[0] : window.location.pathname;
+    if (lastPage.current !== page) chatContext.current = null;
+    lastPage.current = page;
 
     setShowAutoPill(false);
-    const timestamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    const userMsg: Message = {
-      id: `user-${Date.now()}`,
-      sender: "user",
-      text: textToSend,
-      timestamp
-    };
-
-    setMessages(prev => [...prev, userMsg]);
+    const timestamp = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const turn = Date.now();
+    setMessages(previous => [...previous, { id: `user-${turn}`, sender: "user", text: message, timestamp: timestamp() }]);
     setInputText("");
     setIsTyping(true);
-    setSessionStatus("Processing inquiry...");
+    setSessionStatus("Looking up your question…");
 
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          session_id: sessionIdRef.current,
-          message: textToSend
-        })
+        signal: AbortSignal.timeout(12000),
+        body: JSON.stringify({ session_id: sessionIdRef.current, message, page, context: chatContext.current }),
       });
-
+      if (!res.ok) throw new Error("Chat unavailable");
       const data = await res.json();
+      if (typeof data.response !== "string") throw new Error("Invalid chat response");
+      chatContext.current = data.context ?? null;
+      setMessages(previous => [...previous, {
+        id: `bot-${turn}`, sender: "bot", text: data.response, timestamp: timestamp(), links: data.links,
+      }]);
+      speakText(data.response);
+    } catch {
+      setMessages(previous => [...previous, {
+        id: `bot-${turn}`, sender: "bot", timestamp: timestamp(),
+        text: "Chat is temporarily unavailable. Please try again or contact TOTAG Group.",
+        links: [{ label: "Contact TOTAG Group", url: "/#contact" }],
+      }]);
+    } finally {
+      sending.current = false;
       setIsTyping(false);
       setSessionStatus("Ready to assist");
-
-      if (data && data.response) {
-        const botReply: Message = {
-          id: `bot-${Date.now()}`,
-          sender: "bot",
-          text: data.response,
-          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          toolsUsed: data.tools_used || [],
-          links: data.links,
-          orderData: data.orderData
-        };
-
-        setMessages(prev => [...prev, botReply]);
-        speakText(data.response);
-      } else {
-        const fallbackReply: Message = {
-          id: `bot-${Date.now()}`,
-          sender: "bot",
-          text: "Thank you for contacting TOTAG Group. How may I assist you with that inquiry?",
-          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-        };
-        setMessages(prev => [...prev, fallbackReply]);
-        speakText(fallbackReply.text);
-      }
-    } catch (err) {
-      setIsTyping(false);
-      setSessionStatus("Ready to assist");
-      const fallbackReply: Message = {
-        id: `bot-${Date.now()}`,
-        sender: "bot",
-        text: "Thank you for contacting TOTAG Group. How may I assist you today?",
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-      };
-      setMessages(prev => [...prev, fallbackReply]);
-      speakText(fallbackReply.text);
     }
   };
-
-  const handleTicketSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!ticketName || !ticketEmail || !ticketSubject) return;
-
-    const ticketId = `TOT-TKT-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-    const timestamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-    const ticketSuccessMsg: Message = {
-      id: `bot-${Date.now()}`,
-      sender: "bot",
-      text: `Support Ticket [${ticketId}] logged successfully for ${ticketName}! Our customer support team for ${ticketDept} will contact you at ${ticketEmail} within 2 business hours.`,
-      timestamp,
-      isTicketSuccess: true,
-      ticketData: {
-        id: ticketId,
-        name: ticketName,
-        email: ticketEmail,
-        department: ticketDept,
-        subject: ticketSubject
-      }
-    };
-
-    setMessages(prev => [...prev, ticketSuccessMsg]);
-    setShowTicketForm(false);
-    setTicketSubject("");
-    speakText(`Support Ticket ${ticketId} logged successfully. We will contact you at ${ticketEmail}.`);
-  };
-
   const toggleMic = () => {
     const SpeechClass = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechClass) {
@@ -378,7 +292,7 @@ export default function VoiceChatWidget() {
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
                   <span>{sessionStatus}</span>
                 </span>
-                <span className="text-[10px] text-slate-500">ISO/IEC Compliant Assistant</span>
+                <span className="text-[10px] text-slate-500">Customer support</span>
               </div>
 
               {/* Chat Scrollable Content */}
@@ -405,64 +319,11 @@ export default function VoiceChatWidget() {
                     >
                       <p className="whitespace-pre-line">{msg.text}</p>
 
-                      {/* Tool Execution Badge */}
-                      {msg.toolsUsed && msg.toolsUsed.length > 0 && (
-                        <div className="pt-1">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[10px] font-mono border border-emerald-500/30">
-                            <Wrench className="w-3 h-3 text-emerald-400" />
-                            MCP Tool: {msg.toolsUsed.join(", ")}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Order Data Card */}
-                      {msg.orderData && (
-                        <div className="p-3 rounded-xl bg-slate-950 border border-emerald-500/30 text-xs space-y-2">
-                          <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
-                            <span className="font-extrabold text-white flex items-center gap-1">
-                              <Truck className="w-4 h-4 text-emerald-400" /> Order #{msg.orderData.order_id}
-                            </span>
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
-                              {msg.orderData.status}
-                            </span>
-                          </div>
-                          <p className="text-slate-300 font-medium">{msg.orderData.item}</p>
-                          <div className="text-[11px] text-slate-400 space-y-0.5">
-                            <p><span className="text-slate-500">Carrier:</span> {msg.orderData.carrier}</p>
-                            <p><span className="text-slate-500">Est. Delivery:</span> {msg.orderData.estimated_delivery}</p>
-                            <p><span className="text-slate-500">Milestone:</span> {msg.orderData.milestone}</p>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Ticket Confirmation Card */}
-                      {msg.isTicketSuccess && msg.ticketData && (
-                        <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 space-y-1 font-mono text-[11px]">
-                          <p className="font-extrabold text-white flex items-center gap-1">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Ticket Logged #{msg.ticketData.id}
-                          </p>
-                          <p><span className="text-slate-400">Name:</span> {msg.ticketData.name}</p>
-                          <p><span className="text-slate-400">Dept:</span> {msg.ticketData.department}</p>
-                          <p><span className="text-slate-400">Email:</span> {msg.ticketData.email}</p>
-                        </div>
-                      )}
-
                       {/* Action Links & Buttons */}
                       {msg.links && msg.links.length > 0 && (
                         <div className="pt-2 border-t border-white/10 space-y-1.5">
                           {msg.links.map((link, idx) => (
-                            <button
-                              key={idx}
-                              onClick={() => {
-                                if (link.isProformaModal) {
-                                  setShowProformaModal(true);
-                                } else if (link.isTicketForm) {
-                                  setShowTicketForm(true);
-                                } else if (link.url && link.url.startsWith("/")) {
-                                  setLocation(link.url);
-                                  setIsOpen(false);
-                                }
-                              }}
+                            <a key={idx} href={link.url} onClick={() => setIsOpen(false)}
                               className="w-full text-left text-[11px] font-bold text-emerald-400 hover:text-emerald-300 flex items-center justify-between p-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 transition-all group"
                             >
                               <span className="flex items-center gap-1.5">
@@ -470,7 +331,7 @@ export default function VoiceChatWidget() {
                                 {link.label}
                               </span>
                               <ExternalLink className="w-3 h-3 opacity-60" />
-                            </button>
+                            </a>
                           ))}
                         </div>
                       )}
@@ -496,80 +357,6 @@ export default function VoiceChatWidget() {
                   </div>
                 )}
 
-                {/* Inline Support Ticket Form */}
-                {showTicketForm && (
-                  <form onSubmit={handleTicketSubmit} className="glass-card p-4 rounded-2xl border border-white/15 space-y-3 bg-slate-800/90 text-xs">
-                    <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                      <h5 className="font-extrabold text-white flex items-center gap-1.5">
-                        <LifeBuoy className="w-4 h-4 text-emerald-400" /> Create Customer Support Ticket
-                      </h5>
-                      <button type="button" onClick={() => setShowTicketForm(false)} className="text-slate-400 hover:text-white">
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="text-[10px] text-slate-400 font-semibold">Your Name</label>
-                        <input
-                          type="text"
-                          required
-                          value={ticketName}
-                          onChange={e => setTicketName(e.target.value)}
-                          placeholder="e.g. John Doe"
-                          className="w-full glass-input rounded-lg p-2 text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] text-slate-400 font-semibold">Your Email</label>
-                        <input
-                          type="email"
-                          required
-                          value={ticketEmail}
-                          onChange={e => setTicketEmail(e.target.value)}
-                          placeholder="john@example.com"
-                          className="w-full glass-input rounded-lg p-2 text-xs"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="text-[10px] text-slate-400 font-semibold">Subsidiary / Department</label>
-                      <select
-                        value={ticketDept}
-                        onChange={e => setTicketDept(e.target.value)}
-                        className="w-full glass-input rounded-lg p-2 text-xs bg-slate-950 text-white"
-                      >
-                        <option value="Managed IT & SaaS">Managed IT &amp; SaaS Solutions</option>
-                        <option value="Digital Farmer Registry">Digital Farmer Registry (FAO UN)</option>
-                        <option value="TOCEPS Catering">TOCEPS Catering Services</option>
-                        <option value="FIMS Payment & Proforma">FIMS Payment &amp; Billing</option>
-                        <option value="Cargo & Logistics">Cargo &amp; Freight Logistics</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="text-[10px] text-slate-400 font-semibold">Subject / Topic</label>
-                      <input
-                        type="text"
-                        required
-                        value={ticketSubject}
-                        onChange={e => setTicketSubject(e.target.value)}
-                        placeholder="Inquiry about platform services..."
-                        className="w-full glass-input rounded-lg p-2 text-xs"
-                      />
-                    </div>
-
-                    <div className="flex justify-end gap-2 pt-1">
-                      <Button type="button" variant="outline" onClick={() => setShowTicketForm(false)} className="h-8 text-xs border-white/10">
-                        Cancel
-                      </Button>
-                      <Button type="submit" className="h-8 text-xs bg-emerald-600 hover:bg-emerald-500 font-bold text-white">
-                        Submit Ticket
-                      </Button>
-                    </div>
-                  </form>
-                )}
 
                 <div ref={messagesEndRef} />
               </div>
@@ -597,6 +384,8 @@ export default function VoiceChatWidget() {
                   <Input
                     type="text"
                     value={inputText}
+                      maxLength={1200}
+                      aria-label="Message TOTAG support"
                     onChange={(e) => setInputText(e.target.value)}
                     placeholder="Type your inquiry or order ID (e.g. TOT-8891)..."
                     className="glass-input rounded-xl text-xs flex-1"
@@ -640,11 +429,6 @@ export default function VoiceChatWidget() {
         </button>
       </div>
 
-      {/* RENDER PROFORMA INVOICE MODAL DIRECTLY */}
-      <ProformaInvoiceModal
-        isOpen={showProformaModal}
-        onClose={() => setShowProformaModal(false)}
-      />
     </>
   );
 }
