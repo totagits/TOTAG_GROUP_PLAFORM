@@ -47,9 +47,16 @@ function ensureDriverInvites() {
 type Recipient = { id: number; email: string; phone: string; username: string };
 
 function smsConfiguration() {
+  const apiKey = process.env.TEXTBEE_API_KEY?.trim();
+  const deviceId = process.env.TEXTBEE_DEVICE_ID?.trim();
+  if (apiKey || deviceId) {
+    return apiKey && deviceId && /^[\da-f]{24}$/i.test(deviceId)
+      ? { provider: "textbee" as const, apiKey, deviceId }
+      : null;
+  }
   const { TWILIO_ACCOUNT_SID, TWILIO_API_KEY_SID, TWILIO_API_KEY_SECRET, TWILIO_MESSAGING_SERVICE_SID } = process.env;
   return TWILIO_ACCOUNT_SID && TWILIO_API_KEY_SID && TWILIO_API_KEY_SECRET && TWILIO_MESSAGING_SERVICE_SID
-    ? { TWILIO_ACCOUNT_SID, TWILIO_API_KEY_SID, TWILIO_API_KEY_SECRET, TWILIO_MESSAGING_SERVICE_SID }
+    ? { provider: "twilio" as const, TWILIO_ACCOUNT_SID, TWILIO_API_KEY_SID, TWILIO_API_KEY_SECRET, TWILIO_MESSAGING_SERVICE_SID }
     : null;
 }
 
@@ -60,6 +67,18 @@ export function canInviteBySms() {
 async function sendDriverSms(phone: string, body: string) {
   const config = smsConfiguration();
   if (!config) return "unconfigured" as const;
+  if (config.provider === "textbee") {
+    const response = await fetch("https://api.textbee.dev/api/v1/gateway/send-sms", {
+      method: "POST",
+      headers: { "x-api-key": config.apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ deviceId: config.deviceId, recipients: [phone], message: body }),
+      redirect: "error",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) return "failed" as const;
+    const result = await response.json() as { data?: { success?: boolean; smsBatchId?: string } };
+    return result?.data?.success === true && result.data.smsBatchId ? "submitted" as const : "failed" as const;
+  }
   const { TWILIO_ACCOUNT_SID, TWILIO_API_KEY_SID, TWILIO_API_KEY_SECRET, TWILIO_MESSAGING_SERVICE_SID } = config;
   const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(TWILIO_ACCOUNT_SID)}/Messages.json`, {
     method: "POST",

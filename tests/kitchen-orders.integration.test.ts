@@ -274,10 +274,13 @@ test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", asyn
       created_at timestamp NOT NULL DEFAULT now())`);
     const originalEmail = EmailService.sendEmail;
     const fetchBeforeDriverInvite = globalThis.fetch;
-    const messagingKeys = ["TWILIO_ACCOUNT_SID", "TWILIO_API_KEY_SID", "TWILIO_API_KEY_SECRET", "TWILIO_MESSAGING_SERVICE_SID"];
+    const twilioKeys = ["TWILIO_ACCOUNT_SID", "TWILIO_API_KEY_SID", "TWILIO_API_KEY_SECRET", "TWILIO_MESSAGING_SERVICE_SID"];
+    const messagingKeys = [...twilioKeys, "TEXTBEE_API_KEY", "TEXTBEE_DEVICE_ID"];
     const originalMessaging = messagingKeys.map(key => process.env[key]);
     const activationLinks: string[] = [];
     let smsBody: URLSearchParams | undefined;
+    let textbeeRequests = 0;
+    let textbeeAccepts = true;
     try {
       EmailService.sendEmail = async options => {
         const url = options.text?.match(/https:\/\/totaggroup\.com\/catering\/kitchen\/driver\/activate#invite=[\w-]+/);
@@ -285,12 +288,24 @@ test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", asyn
         activationLinks.push(url[0]);
         return true;
       };
-      for (const key of messagingKeys) process.env[key] = "test-only";
+      for (const key of twilioKeys) process.env[key] = "test-only";
+      delete process.env.TEXTBEE_API_KEY;
+      delete process.env.TEXTBEE_DEVICE_ID;
       globalThis.fetch = async (url, options) => {
         if (typeof url === "string" && url.startsWith("https://api.twilio.com/")) {
           assert.ok(options?.body instanceof URLSearchParams);
           smsBody = options.body;
           return new Response(null, { status: 201 });
+        }
+        if (url === "https://api.textbee.dev/api/v1/gateway/send-sms") {
+          textbeeRequests++;
+          assert.equal(new Headers(options?.headers).get("x-api-key"), "textbee-test-key");
+          assert.equal(typeof options?.body, "string");
+          const payload = JSON.parse(options?.body as string);
+          assert.equal(payload.deviceId, "a".repeat(24));
+          assert.deepEqual(payload.recipients, ["+231777000000"]);
+          assert.match(payload.message, /https:\/\/totaggroup\.com\/catering\/kitchen\/driver\/activate#invite=[\w-]+$/);
+          return Response.json({ data: { success: textbeeAccepts, smsBatchId: "test-batch" } });
         }
         return fetchBeforeDriverInvite(url, options);
       };
@@ -322,6 +337,14 @@ test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", asyn
       const smsToken = smsBody?.get("Body")?.match(/#invite=([\w-]+)$/)?.[1];
       assert.ok(smsToken);
       assert.equal((await redeemDriverInvite({ token: smsToken, password }))?.id, smsOnly?.staff.id);
+      process.env.TEXTBEE_API_KEY = "textbee-test-key";
+      process.env.TEXTBEE_DEVICE_ID = "a".repeat(24);
+      const textbee = await createDriverInvite({ ...details, username: details.username + "-textbee", email: "" });
+      assert.deepEqual(textbee?.invite, { email: "not_provided", sms: "submitted" });
+      textbeeAccepts = false;
+      const declined = await createDriverInvite({ ...details, username: details.username + "-declined", email: "" });
+      assert.equal(declined?.invite.sms, "failed");
+      assert.equal(textbeeRequests, 2);
     } finally {
       EmailService.sendEmail = originalEmail;
       globalThis.fetch = fetchBeforeDriverInvite;
