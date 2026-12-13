@@ -3,6 +3,10 @@ import { createCateringAuthenticator, type CateringAuthenticatedRequest as Cater
 import { issueCateringAccessToken } from "./core/accessTokens";
 import { authenticateStaff } from "./core/staffAuthentication";
 import { getRuntimeConfig } from "./core/config";
+import {
+  canInviteBySms, createDriverInvite, driverActivation, driverDetails, DRIVER_ROLE, pendingDriverInvites,
+  redeemDriverInvite, resendDriverInvite,
+} from "./kitchenDriverInvites";
 
 // Ensure catering_invoices table exists in Postgres
 import { pool } from "./db";
@@ -785,7 +789,10 @@ router.patch("/incidents/:id", authenticateCateringStaff, requireCateringRole("f
 router.get("/staff", authenticateCateringStaff, async (req: CateringAuthRequest, res: Response) => {
   try {
     const allStaff = await storage.getAllCateringStaff();
-    const safeStaff = allStaff.map(({ password, ...s }) => s);
+    const pending = req.staffUser?.role === "account_manager" ? await pendingDriverInvites() : new Set<number>();
+    const safeStaff = allStaff.map(({ password, ...s }) => ({
+      ...s, driverInvitePending: s.role === DRIVER_ROLE && !s.isActive && pending.has(s.id),
+    }));
     res.json({ success: true, staff: safeStaff });
   } catch {
     res.status(500).json({ success: false, error: "Failed to fetch staff" });
@@ -848,6 +855,18 @@ function buildStaffWelcomeEmailHtml(data: {
 router.post("/staff", authenticateCateringStaff, requireCateringRole("account_manager"), async (req: CateringAuthRequest, res: Response) => {
   try {
     const { username, password, email, firstName, lastName, phone, role } = req.body;
+    if (role === DRIVER_ROLE) {
+      const details = driverDetails.safeParse(req.body);
+      if (!details.success) {
+        return res.status(400).json({ success: false, error: "Enter the driver’s name, username and mobile number (for example, +231777000000). If provided, the email address must be valid." });
+      }
+      if (!details.data.email && !canInviteBySms()) {
+        return res.status(503).json({ success: false, error: "SMS must be configured before an invitation can be sent to a driver without email." });
+      }
+      const created = await createDriverInvite(details.data);
+      if (!created) return res.status(409).json({ success: false, error: "This username is already taken." });
+      return res.status(201).json({ success: true, ...created });
+    }
     if (!username || !password || !email || !firstName || !lastName || !role) {
       return res.status(400).json({ success: false, error: "Missing required fields (username, password, email, firstName, lastName, role)" });
     }
@@ -877,7 +896,6 @@ router.post("/staff", authenticateCateringStaff, requireCateringRole("account_ma
       food_safety_supervisor: "Food Safety & Quality Supervisor",
       team_lead: "Service Team Lead",
       logistics_coordinator: "Logistics & Transport Coordinator",
-      delivery_driver: "Delivery Driver",
       kitchen_finance: "Kitchen Finance Reviewer",
       kitchen_sales: "Kitchen Sales",
       kitchen_dispatcher: "Kitchen Dispatcher",
@@ -936,10 +954,49 @@ TOTAG Group of Companies Ltd`,
   }
 });
 
+router.post("/staff/:id/driver-invite", authenticateCateringStaff, requireCateringRole("account_manager"), async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) {
+    return res.status(400).json({ success: false, error: "Select a driver account." });
+  }
+  try {
+    const invite = await resendDriverInvite(id);
+    if (!invite) {
+      return res.status(409).json({ success: false, error: "This invitation is no longer pending or was sent less than a minute ago." });
+    }
+    return res.json({ success: true, invite });
+  } catch {
+    return res.status(503).json({ success: false, error: "The driver invitation service is unavailable. Try again later." });
+  }
+});
+
+router.post("/auth/activate-driver", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const input = driverActivation.safeParse(req.body);
+  if (!input.success) {
+    return res.status(400).json({ success: false, error: "Open the invitation link and use a password of at least 12 characters and at most 72 bytes." });
+  }
+  try {
+    if (Buffer.byteLength(JWT_SECRET || "", "utf8") < 32) throw new Error("Authentication is unavailable");
+    const ttl = getRuntimeConfig().ACCESS_TOKEN_TTL_SECONDS;
+    const user = await redeemDriverInvite(input.data);
+    if (!user) {
+      return res.status(410).json({ success: false, error: "This invitation has expired, was replaced, or was already used. Try signing in or ask Kitchen Ops for help." });
+    }
+    const token = issueCateringAccessToken({ ...user, staffId: user.id }, JWT_SECRET, ttl);
+    return res.json({ success: true, user, token });
+  } catch {
+    return res.status(503).json({ success: false, error: "Activation is temporarily unavailable. Try again later." });
+  }
+});
+
 router.patch("/staff/:id", authenticateCateringStaff, requireCateringRole("account_manager"), async (req: CateringAuthRequest, res: Response) => {
   try {
     const id = parseInt(req.params.id);
     const updates = { ...req.body };
+    if ((await pendingDriverInvites()).has(id)) {
+      return res.status(409).json({ success: false, error: "This driver needs to activate their account before editing its details." });
+    }
     if (updates.password) {
       updates.password = await bcrypt.hash(updates.password, 12);
     }

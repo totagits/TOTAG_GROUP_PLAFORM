@@ -581,7 +581,7 @@ router.get("/staff/dispatch-orders",staffAuth,allow(DISPATCH_ROLE),asyncRoute(as
     SELECT id,customer_name,phone,delivery_address,fulfillment,items,subtotal_cents,delivery_fee_cents,
       total_cents,status,payment_status,driver_staff_id,driver_name,created_at
     FROM kitchen_orders
-    WHERE fulfillment='delivery' AND payment_status='paid' AND status IN ('ready','dispatched','delivered')
+    WHERE fulfillment='delivery' AND payment_status='paid' AND status IN ('preparing','ready','dispatched','delivered')
     ORDER BY CASE WHEN status='delivered' THEN 1 ELSE 0 END, created_at DESC LIMIT 200
   `);
   res.set("Cache-Control","no-store");
@@ -605,23 +605,31 @@ router.patch("/staff/orders/:id/driver",staffAuth,allow(...MANAGERS,"logistics_c
           driver_phone=d.phone,updated_at=NOW()
       FROM catering_staff AS d
       WHERE o.id=$1 AND d.id=$2 AND d.is_active AND d.role=$4
-        AND o.fulfillment='delivery' AND o.payment_status='paid' AND o.status='ready'
+        AND o.fulfillment='delivery' AND o.payment_status='paid' AND o.status IN ('preparing','ready')
+        AND o.driver_staff_id IS DISTINCT FROM d.id
       RETURNING o.id
     )
     INSERT INTO kitchen_order_events(order_id,status,note,staff_id)
     SELECT id,'driver_assigned','Courier assigned',$3 FROM assigned RETURNING order_id
   `, [req.params.id,body.data.driverId,(req as StaffRequest).staff!.id,DRIVER_ROLE]);
-  if(!result.rowCount) return problem(res,409,"Select an active driver for a paid delivery that is ready");
+  if(!result.rowCount) return problem(res,409,"Select a different active driver for a paid delivery that is preparing or ready");
   return res.json({success:true});
 }));
 router.get("/driver/orders",staffAuth,allow(DRIVER_ROLE),asyncRoute(async(req,res)=>{
   await ensureDb();
   const {rows}=await pool.query(`
-    SELECT id, customer_name, phone, delivery_address, status
+    SELECT id, status, created_at,
+      CASE WHEN status IN ('ready','dispatched') THEN customer_name END AS customer_name,
+      CASE WHEN status IN ('ready','dispatched') THEN phone END AS phone,
+      CASE WHEN status IN ('ready','dispatched') THEN delivery_address END AS delivery_address
     FROM kitchen_orders WHERE driver_staff_id=$1 AND fulfillment='delivery'
-      AND payment_status='paid' AND status IN ('ready','dispatched')
-    ORDER BY created_at
+      AND payment_status='paid' AND (
+        status IN ('preparing','ready','dispatched')
+        OR (status='delivered' AND updated_at >= NOW() - interval '7 days')
+      )
+    ORDER BY CASE WHEN status='delivered' THEN 1 ELSE 0 END, created_at DESC
   `,[(req as StaffRequest).staff!.id]);
+  res.set("Cache-Control","no-store");
   return res.json({success:true,orders:rows});
 }));
 router.patch("/driver/orders/:id/status",staffAuth,allow(DRIVER_ROLE),asyncRoute(async(req,res)=>{

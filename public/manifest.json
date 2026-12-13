@@ -31,6 +31,12 @@
   ],
   "shortcuts": [
     {
+      "name": "Kitchen Driver Workspace",
+      "short_name": "Kitchen Driver",
+      "url": "/catering/kitchen/driver",
+      "icons": [{ "src": "/images/totag-logo.png", "sizes": "192x192" }]
+    },
+    {
       "name": "TOTAG FARM Outgrower",
       "short_name": "Farm",
       "description": "Farmer Enrollment, Weighbridge & Mechanization",
