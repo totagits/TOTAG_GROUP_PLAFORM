@@ -5871,6 +5871,27 @@ function StaffDirectory({ staff, onRefresh }: { staff: any[]; onRefresh?: () => 
   const [taskDueDate, setTaskDueDate] = useState("");
   const { toast } = useToast();
 
+  function showDriverInvite(invite: { email: string; sms: string }) {
+    const label: Record<string, string> = { submitted: "submitted to provider", failed: "submission failed", unconfigured: "provider not configured", not_provided: "no address provided" };
+    toast({
+      title: "Driver activation invitation",
+      description: `Email: ${label[invite.email]}. SMS: ${label[invite.sms]}. The account activates after the driver opens the link and sets a password.`,
+    });
+  }
+
+  async function resendInvite(id: number) {
+    setSubmitting(true);
+    try {
+      const result = await cateringFetch(`/api/catering/staff/${id}/driver-invite`, { method: "POST" });
+      if (!result?.success) throw new Error(result?.error ?? "Could not resend the driver invitation.");
+      showDriverInvite(result.invite);
+    } catch (error) {
+      toast({ title: "Could not resend invitation", description: error instanceof Error ? error.message : undefined, variant: "destructive" });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
@@ -5881,7 +5902,8 @@ function StaffDirectory({ staff, onRefresh }: { staff: any[]; onRefresh?: () => 
         body: JSON.stringify({ username, password, email, firstName, lastName, phone, role }),
       });
       if (res && res.success) {
-        toast({ title: "User Account Created", description: `Created user ${username} with role ${ROLE_LABELS[role] || role}` });
+        if (res.invite) showDriverInvite(res.invite);
+        else toast({ title: "User Account Created", description: `Created user ${username} with role ${ROLE_LABELS[role] || role}` });
         setCreateOpen(false);
         resetForm();
         if (onRefresh) onRefresh();
@@ -6021,16 +6043,18 @@ function StaffDirectory({ staff, onRefresh }: { staff: any[]; onRefresh?: () => 
                       </div>
                     </div>
                     <Badge className={s.isActive !== false ? "bg-emerald-500/20 text-emerald-500 text-[10px] font-bold" : "bg-red-500/20 text-red-500 text-[10px] font-bold"}>
-                      {s.isActive !== false ? "Active" : "Disabled"}
+                      {s.driverInvitePending ? "Awaiting activation" : s.isActive !== false ? "Active" : "Disabled"}
                     </Badge>
                   </div>
 
                   <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1 bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-xl border border-slate-100 dark:border-white/5">
-                    <p className="flex items-center gap-1.5"><Mail className="w-3.5 h-3.5 text-slate-400" /> {s.email}</p>
+                    {s.email && <p className="flex items-center gap-1.5"><Mail className="w-3.5 h-3.5 text-slate-400" /> {s.email}</p>}
                     {s.phone && <p className="flex items-center gap-1.5"><Phone className="w-3.5 h-3.5 text-slate-400" /> {s.phone}</p>}
                   </div>
 
                   <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-white/5">
+                    {s.driverInvitePending ? <Button size="sm" variant="outline" disabled={submitting}
+                      onClick={() => void resendInvite(s.id)}>Resend activation link</Button> : <>
                     <Button 
                       size="sm" 
                       variant="outline" 
@@ -6048,6 +6072,7 @@ function StaffDirectory({ staff, onRefresh }: { staff: any[]; onRefresh?: () => 
                       <ClipboardList className="w-3.5 h-3.5 mr-1" />
                       Assign Task
                     </Button>
+                    </>}
                   </div>
                 </CardContent>
               </Card>
@@ -6086,20 +6111,20 @@ function StaffDirectory({ staff, onRefresh }: { staff: any[]; onRefresh?: () => 
                 <Label className="text-xs font-bold text-slate-300">Username</Label>
                 <Input value={username} onChange={e => setUsername(e.target.value)} placeholder="e.g. s.flomo" className="bg-slate-800 border-white/10 text-xs rounded-xl mt-1" required />
               </div>
-              <div>
+              {role === "delivery_driver" ? <p className="self-center text-xs text-slate-300">The driver sets their password using the SMS invitation. A copy goes to their email if provided.</p> : <div>
                 <Label className="text-xs font-bold text-slate-300">Password</Label>
                 <Input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Set password" className="bg-slate-800 border-white/10 text-xs rounded-xl mt-1" required />
-              </div>
+              </div>}
             </div>
 
             <div>
-              <Label className="text-xs font-bold text-slate-300">Email Address</Label>
-              <Input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="user@totaggroup.com" className="bg-slate-800 border-white/10 text-xs rounded-xl mt-1" required />
+              <Label className="text-xs font-bold text-slate-300">Email Address{role === "delivery_driver" ? " (optional)" : ""}</Label>
+              <Input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="user@totaggroup.com" className="bg-slate-800 border-white/10 text-xs rounded-xl mt-1" required={role !== "delivery_driver"} />
             </div>
 
             <div>
               <Label className="text-xs font-bold text-slate-300">Phone Number</Label>
-              <Input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+231-777-000-000" className="bg-slate-800 border-white/10 text-xs rounded-xl mt-1" />
+              <Input type="tel" required={role === "delivery_driver"} value={phone} onChange={e => setPhone(e.target.value)} placeholder="+231-777-000-000" className="bg-slate-800 border-white/10 text-xs rounded-xl mt-1" />
             </div>
 
             <div>

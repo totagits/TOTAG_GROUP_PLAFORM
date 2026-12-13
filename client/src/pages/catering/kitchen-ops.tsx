@@ -56,7 +56,7 @@ export default function KitchenOperations({quotesOnly=false,dispatchOnly=false}:
     const status=kitchenDisplayStatus(o);
     if(tab==="payments") return ["awaiting_quote","awaiting_payment"].includes(status)||o.payment_status==="pending";
     if(tab==="kitchen") return ["paid","accepted","preparing","ready"].includes(status);
-    if(tab==="delivery") return o.fulfillment==="delivery" && o.payment_status==="paid" && ["ready","dispatched","delivered"].includes(status);
+    if(tab==="delivery") return o.fulfillment==="delivery" && o.payment_status==="paid" && ["preparing","ready","dispatched","delivered"].includes(status);
     return filter==="all" || status===filter;
   });
   const gross=orders.filter(o=>o.payment_status==="paid").reduce((n,o)=>n+(o.total_cents||0),0);
@@ -92,14 +92,16 @@ export default function KitchenOperations({quotesOnly=false,dispatchOnly=false}:
       if(manual)setRefreshing(false);
     }
   }
-  useEffect(()=>{reload();const t=setInterval(reload,20000);return()=>clearInterval(t);},[]);
+  useEffect(()=>{reload();const t=setInterval(()=>void reload(),20000);return()=>clearInterval(t);},[]);
+  const canAssignDriver = active?.fulfillment==="delivery" && active.payment_status==="paid" &&
+    ["preparing","ready"].includes(active.status);
   useEffect(()=>{
-    if(quotesOnly || !active || active.fulfillment!=="delivery" || active.status!=="ready") return;
+    if(quotesOnly || !canAssignDriver) return;
     let current=true;
     secured("/staff/drivers").then(data=>{if(current)setDrivers(data.drivers);})
       .catch(()=>{if(current)setDrivers([]);});
     return ()=>{current=false;};
-  },[active?.id,active?.status,quotesOnly,refreshedAt]);
+  },[active?.id,canAssignDriver,quotesOnly,refreshedAt]);
 
   async function run(path:string,body:any){
     setBusy(true);setMessage("");
@@ -207,17 +209,17 @@ export default function KitchenOperations({quotesOnly=false,dispatchOnly=false}:
                 <button disabled={busy || (nextStatus==="dispatched" && !active.driver_staff_id && (!active.driver_name || !active.driver_phone))} className="bg-orange-600 text-white px-5 py-3 rounded-xl font-extrabold disabled:opacity-40"
                   onClick={()=>run("/staff/orders/"+active.id+"/status",{status:nextStatus})}>{actionLabels[nextStatus]}</button>
               </div>}
-              {!quotesOnly&&active.fulfillment==="delivery"&&["ready","dispatched","delivered"].includes(active.status)&&<div className="border p-4 rounded-xl space-y-2">
+              {!quotesOnly&&active.fulfillment==="delivery"&&["preparing","ready","dispatched","delivered"].includes(active.status)&&<div className="border p-4 rounded-xl space-y-2">
                 <h3 className="font-bold">Delivery assignment</h3>
                 {active.driver_name && <p className="text-sm">Assigned to {active.driver_name}</p>}
                 {active.delivery_address && <a className="text-sm font-semibold text-green-800 underline" href={"https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(active.delivery_address)} target="_blank" rel="noreferrer">Open delivery directions</a>}
-                {active.status==="ready" && <><label className="block text-sm">Driver
+                {canAssignDriver && <><label className="block text-sm">Driver
                   <select className="mt-1 w-full rounded-lg border p-2" value={driverChoices[active.id]??String(active.driver_staff_id??"")} onChange={e=>setDriverChoices(s=>({...s,[active.id]:e.target.value}))}>
                     <option value="">Select an active delivery driver</option>
                     {drivers.map(driver=><option key={driver.id} value={driver.id}>{driver.name}</option>)}
                   </select>
                 </label>
-                <button disabled={busy || !driverChoices[active.id]} className="border border-green-800 text-green-800 rounded-lg px-4 py-2 disabled:opacity-50" onClick={()=>run("/staff/orders/"+active.id+"/driver",{driverId:Number(driverChoices[active.id])})}>Assign driver</button></>}
+                <button disabled={busy || !driverChoices[active.id] || Number(driverChoices[active.id])===active.driver_staff_id} className="border border-green-800 text-green-800 rounded-lg px-4 py-2 disabled:opacity-50" onClick={()=>run("/staff/orders/"+active.id+"/driver",{driverId:Number(driverChoices[active.id])})}>Assign driver</button></>}
               </div>}
             </div>}
         </section>

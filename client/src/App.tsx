@@ -33,6 +33,7 @@ import KitchenInventory from "@/pages/catering/kitchen-inventory";
 import KitchenMenuManagement from "@/pages/catering/kitchen-menu";
 import KitchenFinance from "@/pages/catering/kitchen-finance";
 import KitchenDriver from "@/pages/catering/kitchen-driver";
+import KitchenDriverActivation from "@/pages/catering/kitchen-driver-activation";
 import KitchenStaffWorkspace from "@/pages/catering/kitchen-staff";
 import CorporateCateringPage from "@/pages/catering/corporate-catering";
 import EventPlanningPage from "@/pages/catering/event-planning";
@@ -116,6 +117,9 @@ const useHybridLocation = () => {
   const getPath = () => {
     if (typeof window === "undefined") return "/";
     const rawHash = window.location.hash;
+    if (window.location.pathname === "/catering/kitchen/driver/activate" && rawHash.startsWith("#invite=")) {
+      return window.location.pathname;
+    }
     
     // Check if hash is an in-page anchor (e.g. #contact, #about, #services)
     if (rawHash && !rawHash.startsWith("#/")) {
@@ -209,6 +213,7 @@ function Router() {
         <Route path="/catering/kitchen/dispatch" component={KitchenDispatch} />
         <Route path="/catering/kitchen/sales" component={KitchenSales} />
         <Route path="/catering/kitchen/finance" component={KitchenFinance} />
+        <Route path="/catering/kitchen/driver/activate" component={KitchenDriverActivation} />
         <Route path="/catering/kitchen/driver" component={KitchenDriver} />
         <Route path="/catering/kitchen/ops" component={KitchenOperations} />
         <Route path="/catering/corporate-catering" component={CorporateCateringPage} />

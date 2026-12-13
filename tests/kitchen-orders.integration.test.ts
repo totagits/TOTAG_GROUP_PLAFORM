@@ -6,6 +6,8 @@ import { createHmac } from "node:crypto";
 import { storage } from "../server/storage";
 import kitchenRoutes, { kitchenSoxaraTestWebhook } from "../server/kitchenRoutes";
 import { pool } from "../server/db";
+import { EmailService } from "../server/emailService";
+import { createDriverInvite, driverDetails, redeemDriverInvite, resendDriverInvite } from "../server/kitchenDriverInvites";
 
 test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", async () => {
   assert.ok(process.env.DATABASE_URL, "A disposable test PostgreSQL database is required");
@@ -270,6 +272,66 @@ test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", asyn
       email text NOT NULL, first_name text NOT NULL, last_name text NOT NULL, phone text,
       role text NOT NULL, is_active boolean NOT NULL DEFAULT true,
       created_at timestamp NOT NULL DEFAULT now())`);
+    const originalEmail = EmailService.sendEmail;
+    const fetchBeforeDriverInvite = globalThis.fetch;
+    const messagingKeys = ["TWILIO_ACCOUNT_SID", "TWILIO_API_KEY_SID", "TWILIO_API_KEY_SECRET", "TWILIO_MESSAGING_SERVICE_SID"];
+    const originalMessaging = messagingKeys.map(key => process.env[key]);
+    const activationLinks: string[] = [];
+    let smsBody: URLSearchParams | undefined;
+    try {
+      EmailService.sendEmail = async options => {
+        const url = options.text?.match(/https:\/\/totaggroup\.com\/catering\/kitchen\/driver\/activate#invite=[\w-]+/);
+        assert.ok(url);
+        activationLinks.push(url[0]);
+        return true;
+      };
+      for (const key of messagingKeys) process.env[key] = "test-only";
+      globalThis.fetch = async (url, options) => {
+        if (typeof url === "string" && url.startsWith("https://api.twilio.com/")) {
+          assert.ok(options?.body instanceof URLSearchParams);
+          smsBody = options.body;
+          return new Response(null, { status: 201 });
+        }
+        return fetchBeforeDriverInvite(url, options);
+      };
+      const details = driverDetails.parse({
+        username: "invite-driver-" + crypto.randomUUID(),
+        firstName: "Test", lastName: "Driver", email: "driver@example.invalid", phone: "0777 000 000",
+      });
+      const created = await createDriverInvite(details);
+      assert.ok(created);
+      assert.deepEqual(created.invite, { email: "submitted", sms: "submitted" });
+      assert.equal(smsBody?.get("To"), "+231777000000");
+      assert.ok(smsBody?.get("Body")?.includes(activationLinks[0]));
+      assert.equal((await storage.getCateringStaffById(created.staff.id))?.isActive, false);
+      assert.equal(await createDriverInvite(details), null);
+      assert.equal(await resendDriverInvite(created.staff.id), null);
+      const tokenFromLink = (link: string) => new URLSearchParams(new URL(link).hash.slice(1)).get("invite")!;
+      const password = "test-password-only";
+      await pool.query("UPDATE kitchen_driver_invites SET issued_at = NOW() - interval '49 hours', expires_at = NOW() - interval '1 hour' WHERE staff_id=$1", [created.staff.id]);
+      assert.equal(await redeemDriverInvite({ token: tokenFromLink(activationLinks[0]), password }), null);
+      assert.deepEqual(await resendDriverInvite(created.staff.id), { email: "submitted", sms: "submitted" });
+      assert.equal(await redeemDriverInvite({ token: tokenFromLink(activationLinks[0]), password }), null);
+      const token = tokenFromLink(activationLinks[1]);
+      const attempts = await Promise.all([redeemDriverInvite({ token, password }), redeemDriverInvite({ token, password })]);
+      assert.equal(attempts.filter(Boolean).length, 1);
+      assert.equal(attempts.find(Boolean)?.id, created.staff.id);
+      assert.equal(await resendDriverInvite(created.staff.id), null);
+      const smsOnly = await createDriverInvite(driverDetails.parse({ ...details, username: details.username + "-sms", email: "" }));
+      assert.deepEqual(smsOnly?.invite, { email: "not_provided", sms: "submitted" });
+      const smsToken = smsBody?.get("Body")?.match(/#invite=([\w-]+)$/)?.[1];
+      assert.ok(smsToken);
+      assert.equal((await redeemDriverInvite({ token: smsToken, password }))?.id, smsOnly?.staff.id);
+    } finally {
+      EmailService.sendEmail = originalEmail;
+      globalThis.fetch = fetchBeforeDriverInvite;
+      for (const [index, key] of messagingKeys.entries()) {
+        const value = originalMessaging[index];
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+
     const { rows: driverRows } = await pool.query(`
       INSERT INTO catering_staff(username,password,email,first_name,last_name,role)
       SELECT 'test-driver-' || g,'unused','driver@example.invalid','Synthetic','Driver','delivery_driver'
@@ -285,8 +347,8 @@ test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", asyn
     }));
     assert.equal(driverDelivery.status,201);
     const deliveryId = driverDelivery.body.id;
-    // Seed the paid/ready prerequisite. The payment workflow is exercised separately above.
-    await pool.query("UPDATE kitchen_orders SET status='ready',payment_status='paid' WHERE id=$1",[deliveryId]);
+    // Seed a confirmed payment and let the dispatcher assign while the kitchen prepares the order.
+    await pool.query("UPDATE kitchen_orders SET status='preparing',payment_status='paid' WHERE id=$1",[deliveryId]);
     storage.getCateringStaffById = async staffId => ({
       id:staffId,isActive:true,role:staffId===999999?"account_manager":staffId===999998?"kitchen_dispatcher":"delivery_driver",
     }) as Awaited<ReturnType<typeof originalLookup>>;
@@ -310,12 +372,18 @@ test("TOTAG Kitchen PostgreSQL public order/quote/tracking security smoke", asyn
       assert.equal((await request("/staff/team/shifts",{headers:staff(driver.id)})).status,403);
       const mine = await request("/driver/orders",{headers:staff(driver.id)});
       assert.deepEqual(mine.body.orders.map((order:{id:string})=>order.id),[deliveryId]);
+      assert.equal(mine.body.orders[0].status,"preparing");
+      assert.equal(mine.body.orders[0].phone,null);
       const theirs = await request("/driver/orders",{headers:staff(otherDriver.id)});
       assert.deepEqual(theirs.body.orders,[]);
       assert.equal((await request(advance,patch(otherDriver.id,{status:"dispatched"}))).status,404);
       assert.equal((await request(advance,patch(driver.id,{status:"delivered"}))).status,404);
+      assert.equal((await request(advance,patch(driver.id,{status:"dispatched"}))).status,404);
+      assert.equal((await request("/staff/orders/"+deliveryId+"/status",patch(999999,{status:"ready"}))).status,200);
       assert.equal((await request(advance,patch(driver.id,{status:"dispatched"}))).status,200);
       assert.equal((await request(advance,patch(driver.id,{status:"delivered"}))).status,200);
+      const completed = await request("/driver/orders",{headers:staff(driver.id)});
+      assert.equal(completed.body.orders.find((order:{id:string})=>order.id===deliveryId).status,"delivered");
       const trackedDelivery=await request("/orders/"+deliveryId+"/track?token="+driverDelivery.body.trackingToken);
       assert.equal(trackedDelivery.body.order.status,"delivered");
     } finally {
