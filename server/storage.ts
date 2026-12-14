@@ -143,7 +143,7 @@ import {
   type InsertCateringAuditLog,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, inArray, sql } from "drizzle-orm";
+import { eq, and, desc, inArray, or, sql } from "drizzle-orm";
 
 interface OrderTrackingStatus {
   order: { orderNumber: string; status: string; estimatedDelivery: Date | null };
@@ -284,7 +284,7 @@ export interface IStorage {
   // Catering Operations Management
   getCateringStaffByUsername(username: string): Promise<CateringStaff | undefined>;
   getCateringStaffById(id: number): Promise<CateringStaff | undefined>;
-  getAllCateringStaff(): Promise<CateringStaff[]>;
+  getAllCateringStaff(pendingDriverIds?: number[]): Promise<CateringStaff[]>;
   createCateringStaff(staff: InsertCateringStaff): Promise<CateringStaff>;
   updateCateringStaff(id: number, updates: Partial<CateringStaff>): Promise<CateringStaff | undefined>;
   createCateringRequest(request: InsertCateringRequest): Promise<CateringRequest>;
@@ -1332,8 +1332,12 @@ export class DatabaseStorage implements IStorage {
     return staff || undefined;
   }
 
-  async getAllCateringStaff(): Promise<CateringStaff[]> {
-    return await db.select().from(cateringStaff).where(eq(cateringStaff.isActive, true));
+  async getAllCateringStaff(pendingDriverIds: number[] = []): Promise<CateringStaff[]> {
+    const activeStaff = eq(cateringStaff.isActive, true);
+    const visibleStaff = pendingDriverIds.length
+      ? or(activeStaff, and(eq(cateringStaff.role, "delivery_driver"), inArray(cateringStaff.id, pendingDriverIds)))
+      : activeStaff;
+    return await db.select().from(cateringStaff).where(visibleStaff);
   }
 
   async createCateringStaff(staff: InsertCateringStaff): Promise<CateringStaff> {
