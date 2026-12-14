@@ -788,8 +788,8 @@ router.patch("/incidents/:id", authenticateCateringStaff, requireCateringRole("f
 // ===== STAFF MANAGEMENT (Admin / Account Manager) =====
 router.get("/staff", authenticateCateringStaff, async (req: CateringAuthRequest, res: Response) => {
   try {
-    const allStaff = await storage.getAllCateringStaff();
     const pending = req.staffUser?.role === "account_manager" ? await pendingDriverInvites() : new Set<number>();
+    const allStaff = await storage.getAllCateringStaff([...pending]);
     const safeStaff = allStaff.map(({ password, ...s }) => ({
       ...s, driverInvitePending: s.role === DRIVER_ROLE && !s.isActive && pending.has(s.id),
     }));
