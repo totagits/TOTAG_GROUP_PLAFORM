@@ -1,3 +1,4 @@
+import { mountParking } from './cargo/rooms.mjs';
 try {
   await import("dotenv/config");
 } catch (e) {}
@@ -132,6 +133,9 @@ app.post("/api/payments/soxara/webhook",
 // Apply JSON middleware AFTER webhook route
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: false, limit: '10mb' }));
+
+// Keep private training codes outside the response logger.
+mountParking(app);
 
 app.use((req, res, next) => {
   const start = Date.now();

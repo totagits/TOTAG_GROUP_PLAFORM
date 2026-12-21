@@ -1742,6 +1742,17 @@ export default function CargoPage() {
           }}
         />
 
+        <aside className="container mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-slate-900 p-5 text-white">
+            <div>
+              <p className="text-xs uppercase tracking-widest text-teal-300">Staff training · Simulated payments</p>
+              <h2 className="text-xl font-semibold">Bo Waterside Border Parking</h2>
+              <p className="text-sm text-slate-200">Practice vehicle entry, fee collection, release and reconciliation.</p>
+            </div>
+            <a href="/cargo/parking" className="rounded-lg bg-teal-300 px-5 py-3 font-semibold text-slate-950 hover:bg-teal-200">Open parking workspaces →</a>
+          </div>
+        </aside>
+
         {/* Core Multi-Tenant Platform Workspace */}
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 mt-6">
           <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-8">
