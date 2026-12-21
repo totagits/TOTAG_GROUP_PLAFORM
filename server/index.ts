@@ -1,3 +1,4 @@
+import { parkingPilot } from "./parkingPilot";
 import { getRuntimeConfig } from "./core/config";
 try {
   await import("dotenv/config");
@@ -146,6 +147,7 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  parkingPilot(app);
   const server = await registerRoutes(app);
 
 
