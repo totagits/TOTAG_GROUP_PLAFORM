@@ -44,9 +44,9 @@ export function training(input,now=Date.now()) {
 }
 export function mountParking(app) {
   app.get('/cargo/parking',(_req,res)=>res.sendFile('parking-test.html',{root:'dist/public'}))
-  app.post('/api/cargo/parking/practice',(req,res)=>{
+  app.post('/cargo/parking/practice',(req,res)=>{
     res.set('Cache-Control','no-store')
-    if(req.get('sec-fetch-site')!=='same-origin'||!req.is('application/json'))return res.sendStatus(403)
+    if(!req.is('application/json') || (req.get('sec-fetch-site')!=='same-origin' && req.get('origin')!=='https://'+req.get('host')))return res.status(403).json({error:'Open practice directly on the Cargo website.'})
     try {res.json(training(req.body))}
     catch(error){res.status(400).json({error:error.message})}
   })

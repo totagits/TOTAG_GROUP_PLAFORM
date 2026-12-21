@@ -1,12 +1,19 @@
-import {training} from './rooms.mjs'
+import {training,mountParking} from './rooms.mjs'
 import vm from 'node:vm'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
+const routes={}
+mountParking({get(){},post(path,handler){routes[path]=handler}})
 const nodes={}
 const scope=vm.createContext({
  sessionStorage:{getItem:()=>'',setItem(){}},
  document:{getElementById:k=>nodes[k]??={},addEventListener(){}},
- fetch:async(_,opts)=>({ok:true,json:async()=>training(JSON.parse(opts.body))})
+ fetch:async(path,opts)=>{
+  assert.equal(opts.method,'POST')
+  let payload
+  routes[path]({body:JSON.parse(opts.body),is:t=>opts.headers['Content-Type']===t,get:k=>k==='sec-fetch-site'?'same-origin':''},{set(){},json(data){payload=data}})
+  return {ok:true,json:async()=>payload}
+ }
 })
 const run=s=>vm.runInContext(s,scope)
 run(readFileSync(new URL('../../client/public/parking-test.html',import.meta.url),'utf8').split('<script>')[1].split('</script>')[0])

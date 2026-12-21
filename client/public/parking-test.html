@@ -1293,7 +1293,8 @@ async function sync(action,start=false){
  if(busy)return
  busy=true
  try{
- const r=await fetch('/api/cargo/parking/practice',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify({start,code:token,role,version:events.length,action})})
+ const r=await fetch('/cargo/parking/practice',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({start,code:token,role,version:events.length,action})})
+ if(r.headers && !r.headers.get('content-type')?.includes('application/json'))throw Error('Training service unavailable (HTTP '+r.status+'). Refresh and try again.')
  const result=await r.json()
  if(!r.ok)throw Error(result.error||'Could not open room')
  token=result.code;sessionStorage.setItem('cargoPractice',token)
