@@ -2,11 +2,11 @@ import { randomBytes } from 'node:crypto'
 import { record } from './ledger.mjs'
 
 // Volatile training data only. No storage, staff sessions, or provider imports.
-const roles = {
+export const roles = {
   Gate: ['Entry','Survey'],
   Finance: ['Payment'],
-  Security: ['Count','Exit'],
-  Owner: ['Credit']
+  Security: ['Count','Exit','Hold'],
+  Owner: ['Credit','Clear']
 }
 const rooms = new Map()
 const makeCode = () => randomBytes(18).toString('hex')
@@ -40,10 +40,10 @@ export function training(input,now=Date.now()) {
     room.bytes+=size
     events.push(next)
   }
-  return {role,code,events,until,codes:access==='Trainer'?room.codes:undefined}
+  return {role,code,events,until,now,capacity:24,codes:access==='Trainer'?room.codes:undefined}
 }
 export function mountParking(app) {
-  app.get('/cargo/parking',(_req,res)=>res.sendFile('parking-test.html',{root:'dist/public'}))
+  app.get('/cargo/parking',(_req,res)=>res.set('Cache-Control','no-store').sendFile('parking-test.html',{root:'dist/public'}))
   app.post('/cargo/parking/practice',(req,res)=>{
     res.set('Cache-Control','no-store')
     if(!req.is('application/json') || (req.get('sec-fetch-site')!=='same-origin' && req.get('origin')!=='https://'+req.get('host')))return res.status(403).json({error:'Open practice directly on the Cargo website.'})
@@ -51,3 +51,4 @@ export function mountParking(app) {
     catch(error){res.status(400).json({error:error.message})}
   })
 }
+
