@@ -7,7 +7,7 @@ import { verifyPassword } from './core/passwords';
 import { db } from './db';
 import { storage } from './storage';
 
-type Subsidiary = 'farm' | 'merchandise';
+type Subsidiary = 'cargo' | 'farm' | 'merchandise';
 
 const farmRoles = ['admin', 'manager', 'staff'];
 const merchandiseRoles = [
@@ -20,7 +20,7 @@ const merchandiseTitles: Record<string, string> = {
   delivery_staff: 'Delivery Staff',
   sales_team: 'Sales Team',
 };
-const workspaces = z.enum(['farm', 'merchant', 'tgm']);
+const workspaces = z.enum(['cargo','farm', 'merchant', 'tgm']);
 const loginInput = z.object({
   username: z.string().trim().min(1).max(128),
   password: z.string().min(1).refine(value => Buffer.byteLength(value, 'utf8') <= 72),
@@ -60,6 +60,7 @@ function normalize(value: string | null) {
 function scopeFor(staff: Staff): Subsidiary | null {
   const department = normalize(staff.department);
   const role = normalize(staff.role);
+  if (process.env.CARGO_PARKING_MODE === 'staff' && department === 'cargo' && ['parking_gate','parking_finance','parking_security','parking_owner'].includes(role)) return 'cargo';
   if (['farm', 'totag_farm'].includes(department) && farmRoles.includes(role)) return 'farm';
   if (['tgm', 'merchandise', 'general_merchandise'].includes(department) && merchandiseRoles.includes(role)) {
     return 'merchandise';
@@ -70,6 +71,7 @@ function scopeFor(staff: Staff): Subsidiary | null {
 function compatibleWorkspace(staff: Staff, workspace: z.infer<typeof workspaces>) {
   const role = normalize(staff.role);
   const scope = scopeFor(staff);
+  if (workspace === 'cargo') return scope === 'cargo';
   if (workspace === 'farm') return scope === 'farm';
   if (workspace === 'merchant') return scope === 'merchandise' && Object.hasOwn(merchandiseTitles, role);
   return scope === 'merchandise';
@@ -113,6 +115,11 @@ async function sessionStaff(req: Request): Promise<Staff | null> {
 }
 
 async function authenticateOperations(username: string, password: string, workspace: z.infer<typeof workspaces>) {
+  if (workspace === 'cargo') {
+    if (process.env.CARGO_PARKING_MODE !== 'staff') return null;
+    const staff = await storage.validateLogin(username, password);
+    return staff && compatibleWorkspace(staff, workspace) ? staff : null;
+  }
   const subsidiary = workspace === 'farm' ? 'farm' : 'merchandise';
   const [linked] = await db.select({
     ...staffFields, username: cateringStaff.username, sourceActive: cateringStaff.isActive,
@@ -253,3 +260,4 @@ export function registerOperationsSessions(app: Express) {
     }
   });
 }
+

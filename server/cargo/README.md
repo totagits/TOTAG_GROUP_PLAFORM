@@ -1,0 +1,10 @@
+# Bo Waterside parking
+
+The public /cargo/parking page opens isolated simulation rooms. Role codes are bearer access to fictional data for one process and expire after eight hours or a restart. A trainer can switch roles. Use synthetic plates and photos only. The 24 bays are illustrative. Click Team to join on another device.
+
+## Staff commissioning
+Staff mode defaults off. In a disposable PostgreSQL staging copy, run schema.sql as the schema owner. Grant only schema USAGE, SELECT and INSERT on cargo_parking.events and sequence USAGE to the application account. Test backup restoration before activation. Assign valid named TOTAG users department cargo and individual roles parking_gate, parking_finance, parking_security or parking_owner. No public registration or inherited Kitchen permissions. Configure CARGO_PARKING_MODE=staff and CARGO_PARKING_BAYS as the confirmed usable count (1–500). Restart. Verify the staff sign-in, logout, role separation, duplicate reference rejection, account deactivation, cross-device updates and persistence through a restart. Do not mix training codes and staff credentials.
+
+Confirm the USD rates in ledger.mjs and matching UI before operational use. A started day is 24 hours from admission with a one-day minimum. Finance records a manually confirmed company account reference only after checking payment externally. No provider call, offline payment or automatic settlement is enabled. Security matches the vehicle and authorized collector, and may block release. Owner must give a reason for hold removal or credit. Treat QR codes as ticket lookup IDs only. Verify any disputed result by refreshing the ticket before retrying. Review exports as confidential. Approve a photo retention schedule before storing customer photographs.
+
+Disabling CARGO_PARKING_MODE stops the staff API while preserving data. The initial staff ledger replays all metadata on writes. Load test the intended transaction volume before commissioning. Test with node --test server/cargo/{test,screens,staff.test}.mjs in bash. The inline rates, balance and apply functions in the page mirror ledger.mjs.

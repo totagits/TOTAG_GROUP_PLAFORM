@@ -1,3 +1,6 @@
+import { mountStaffParking } from './cargo/staff.mjs';
+import { requireOperationsAccess } from './operationsSessions';
+import { pool as parkingPool } from './db';
 import { mountParking } from './cargo/rooms.mjs';
 try {
   await import("dotenv/config");
@@ -136,6 +139,7 @@ app.use(express.urlencoded({ extended: false, limit: '10mb' }));
 
 // Keep private training codes outside the response logger.
 mountParking(app);
+mountStaffParking(app, parkingPool, requireOperationsAccess('cargo'));
 
 app.use((req, res, next) => {
   const start = Date.now();
@@ -207,4 +211,5 @@ app.use((req, res, next) => {
     log(`serving on port ${port}`);
   });
 })();
+
 

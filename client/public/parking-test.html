@@ -1,8 +1,15 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Bo Waterside • TOTAG</title>
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bo Waterside Parking · TOTAG Cargo</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f2f5f5;color:#102d3a;font:15px/1.5 system-ui}header{background:#0b2939;color:white}main,.wrap{width:min(1080px,94%);margin:auto;padding:20px 0}h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(24px,4vw,35px);letter-spacing:-1px}h2{font-size:20px}small,label{font-size:13px;font-weight:600}small{color:#55717a}header small{color:#83dfce;letter-spacing:2px}.flex,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.flex{justify-content:space-between}.grid,.stats{display:grid;grid-template-columns:1fr 1.6fr;gap:16px;align-items:start}.stats{grid-template-columns:repeat(4,1fr);margin-bottom:16px}section{background:white;border:1px solid #dce5e5;padding:20px;border-radius:16px;min-width:0;margin-bottom:14px}strong{display:block;font-size:25px}button,select,input{border:1px solid #c8d6d9;border-radius:9px;background:white;font:inherit;color:inherit;padding:11px;max-width:100%}input,select{display:block;width:100%;margin:5px 0 14px;font-size:16px}button{cursor:pointer;font-weight:650}button:hover{border-color:#0c8273}.on,form button{background:#087363;color:white;border-color:transparent}nav button{color:#d2e7e8;background:transparent;border:0}header select{color:#102d3a;width:auto;margin:0}header button{color:#102d3a}.row{border-top:1px solid #e0e9ea;padding:12px 0;overflow-wrap:anywhere}.tag,#notice{background:#fff0c8;color:#734508;border-radius:6px;padding:6px 10px;font-size:13px}#notice{position:sticky;top:0;z-index:1}#notice:empty{display:none}svg{width:138px;display:block}img{max-width:100%;max-height:170px}.stats section{margin:0;border-top:4px solid #22ab95}b{font-size:16px}form button{width:100%}summary{cursor:pointer} @media(max-width:730px){.grid{display:block}.stats{grid-template-columns:1fr 1fr;gap:8px}section{padding:14px}nav{gap:0}nav button{padding:9px}strong{font-size:21px}}@media print{header,#notice,.hide,.stats,nav{display:none!important}body{background:white}section{border:0}}
-</style><header><div class=wrap><div class=flex><div><small><a style="color:inherit" href="/cargo">← TOTAG CARGO</a> &nbsp; / &nbsp; BORDER PARKING</small><h1>Bo Waterside</h1></div><div class=flex id=mode></div></div><nav id=nav></nav></div></header>
-<div id=notice role=status></div><main id=app></main><script>
+:root{--ink:#122e30;--sub:#647877;--line:#dae4e0;--green:#007358;--mint:#d9f7e9;--gold:#f4b345;--dark:#102e30}
+*{box-sizing:border-box}body{margin:0;background:#f3f6f5;color:var(--ink);font:14px/1.5 Inter,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}a{color:inherit;text-decoration:none}button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:10px;background:white;min-height:42px;padding:9px 13px;max-width:100%}button,.button{font-weight:600;cursor:pointer;display:inline-flex;justify-content:center;align-items:center;gap:8px;transition:.16s}button:hover{background:#e8f5f0;border-color:#8bb4a9}button:active{transform:translateY(1px)}button:disabled{opacity:.55;cursor:wait}input,select{width:100%;display:block;margin-top:6px;font-size:16px;font-weight:400}input[type=checkbox]{width:18px;min-height:18px;margin:0;display:inline-block}label{display:block;font-weight:600;font-size:13px;margin:14px 0}form button{width:100%}button.primary{background:var(--green);color:white;border-color:transparent}button.primary:hover{background:#005941}.warn{background:#fff3dc;color:#955000;border-color:#ffdfab}.red{background:#fff0ee;color:#ae3f36}.ok{background:var(--mint);color:#00674b}.plain{background:transparent;border:0}button:focus-visible,input:focus,select:focus,a:focus-visible{outline:3px solid #23bb95;outline-offset:2px}h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,3vw,34px);letter-spacing:-1.2px;line-height:1.18}h2{font-size:18px;letter-spacing:-.45px}h3{font-size:15px}p,small,.muted{color:var(--sub)}small{font-size:12px}b{font-weight:650}svg.ico{width:19px;height:19px;flex-shrink:0}.row,.between,.brand{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.between{justify-content:space-between}.brand{font-size:21px;letter-spacing:1px;font-weight:800;line-height:1.1}.brand small{display:block;font-size:10px;letter-spacing:2.2px;color:inherit;opacity:.75;margin-top:5px}.logo{display:grid;place-items:center;width:39px;height:39px;background:#a2f1cd;border-radius:12px;color:#123d35;font-weight:900;font-size:26px}.eyebrow{font-size:11px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase}.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:4px 10px;border-radius:18px;white-space:nowrap;font-weight:650}.pill:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}.welcome{max-width:1170px;margin:auto;padding:30px 5%}.hero{margin:7vh 0 24px;display:grid;grid-template-columns:1.15fr 1fr;align-items:center;gap:4vw}.hero h1{font-size:clamp(42px,5.6vw,76px);line-height:1.02;letter-spacing:-2.7px;margin:20px 0}.hero p{font-size:17px;max-width:440px;margin-bottom:24px}.hero button{padding:13px 21px}.illustration{border-radius:26px;background:var(--dark);padding:26px;color:white;box-shadow:0 20px 40px #082f2812}.illustration>svg{display:block;width:100%;margin:16px auto}.illustration small{color:#b6d4cb}.rail{position:fixed;left:0;top:0;bottom:0;width:222px;background:var(--dark);color:white;display:flex;flex-direction:column;padding:25px 15px;overflow:auto;z-index:4}.rail .brand{padding:0 10px 24px}.rail .eyebrow{color:#8daea8;margin:22px 12px 9px}.rail button,.rail a.link{display:flex;justify-content:flex-start;align-items:center;gap:12px;background:none;border:none;text-align:left;color:#bed2cf;width:100%;padding:11px 14px;margin-bottom:3px;font-weight:500;border-radius:9px}.rail button.on,.rail button:hover,.rail a.link:hover{color:white;background:#23534d}.rail button.on{box-shadow:inset 3px 0 #90f3c6}.rail .site{margin-top:auto;padding-top:22px}.site div{padding:14px;border:1px solid #ffffff26;border-radius:13px;margin-bottom:12px}.site small{color:#a9ccc4}.shell{margin-left:222px}header{padding:15px 3.3%;background:white;border-bottom:1px solid var(--line)}header select{width:auto;font-size:14px;margin:0;min-height:38px}main{max-width:1520px;margin:auto;padding:28px 3.3% 48px}.title{margin-bottom:22px}.title p{margin-top:6px}.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin:18px 0}.card{background:white;border-radius:17px;border:1px solid var(--line);padding:20px;min-width:0;box-shadow:0 3px 5px #12372d03}.kpi{display:block;text-align:left;width:100%;font-weight:500}.value{display:block;font-size:clamp(22px,2.2vw,32px);letter-spacing:-1px;font-weight:700;margin:10px 0 3px}.kpi:first-child{background:#006b55;color:white;border-color:#006b55}.kpi:first-child small{color:#c1ecdc}.tile{display:grid;place-items:center;background:#edf5f1;border-radius:10px;width:35px;height:35px;color:#166950;flex-shrink:0}.kpi:first-child .tile{background:#ffffff23;color:white}.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(275px,1fr);gap:18px;margin-bottom:18px}.grid.equal{grid-template-columns:1fr 1fr}.line{border-top:1px solid #e6ece9;margin-top:13px;padding-top:13px;overflow-wrap:anywhere}.stack{display:grid;gap:16px;align-content:start}.item{padding:13px 0;border:0;border-top:1px solid #e8eeeb;display:flex;justify-content:space-between;width:100%;text-align:left;align-items:center;gap:10px;border-radius:0}.item:first-of-type{margin-top:12px}.item>div{flex:1;min-width:0}.item small{display:block;font-weight:400}.chip{border:1px solid #cad8d4;display:inline-block;border-radius:5px;padding:3px 7px;font:700 14px ui-monospace,monospace;letter-spacing:.4px;background:#f8faf9}.tools{display:flex;flex-wrap:wrap;gap:9px;margin:16px 0}.tools input{flex:1;min-width:160px}.tools select{width:auto}.tools input,.tools select{margin:0;font-size:14px}.table{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}th{background:#f4f7f6;font-weight:600;color:var(--sub);font-size:12px}th,td{padding:12px 10px;border-bottom:1px solid #edf1ef}td small{display:block}tbody tr:hover{background:#f8fbf9}td button{min-height:32px;padding:5px 10px}.yard{padding:16px;background:#edf3f1;border-radius:13px;margin:14px 0}.bays{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.bay{width:100%;display:flex;flex-direction:column;gap:3px;font-size:11px;padding:6px 0;border:1px dashed #a9c1b9;min-height:56px;color:#61817a;border-radius:7px}.bay svg{width:24px;height:32px}.bay.taken{background:#d0eae1;color:#006953;border:1px solid #98c8b6}.bay.held{color:#b94736;background:#ffe3dd;border-color:#edb6ab}.lane{text-align:center;color:#718781;letter-spacing:3px;font-size:10px;margin:7px 0}.bar{height:8px;border-radius:8px;background:#edf2f0;overflow:hidden;margin:7px 0 15px}.bar span{display:block;height:100%;background:#13a681;border-radius:10px}.empty{text-align:center;padding:30px 10px;color:var(--sub)}dialog{border:0;border-radius:19px;padding:24px;max-width:min(520px,96vw);width:100%;max-height:91dvh;color:var(--ink);box-shadow:0 20px 80px #071f2555}dialog::backdrop{background:#08222288;backdrop-filter:blur(3px)}dialog h2{font-size:22px}.qr svg{width:100px;display:block}img{max-width:100%;max-height:190px;border-radius:10px}#toast{background:#103b36;color:white;position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:10;border-radius:12px;padding:12px 20px;max-width:91vw;width:max-content;box-shadow:0 6px 25px #17353133}#toast:empty,#error:empty{display:none}#error{padding:12px;margin-top:12px;border-radius:10px}.mobile{display:none}.foot{padding:18px 0;font-size:12px;color:var(--sub)}.hint{background:#eff7f4;padding:14px;border-radius:11px;margin:14px 0;color:#25574c}.wrap{overflow-wrap:anywhere}.code{font-family:monospace;font-size:13px}details summary{cursor:pointer;padding:10px 0}#shade{display:none}
+@media(max-width:1080px){.strip{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}.rail{width:195px}.shell{margin-left:195px}.card{padding:16px}}
+@media(max-width:800px){.rail{display:none}.rail.open{display:flex;width:235px}.rail.open+#shade{display:block;background:#102e3077;position:fixed;inset:0;z-index:3}.shell{margin:0}.mobile{display:inline-flex}.hero,.grid.equal{grid-template-columns:1fr}.hero{margin:40px 0 20px}.welcome{padding:18px 5%}.desktop{display:none}.title{gap:14px}.strip{gap:9px}.card{padding:13px}.kpi .between{gap:5px;font-size:13px}.kpi .tile{width:26px;height:26px}.kpi small{font-size:11px}.bay{font-size:10px}.yard{padding:9px}.bays{gap:4px}.row{gap:7px}main{padding-top:18px}dialog{padding:18px}.tools select{flex:1}header{padding:10px 3%}header select{max-width:112px}.table table,.table tbody{display:block}.table thead{display:none}.table tr{display:grid;grid-template-columns:1fr 1fr;align-items:center;border-top:1px solid var(--line);padding:10px 0}.table td{padding:4px;border:0;white-space:normal;overflow-wrap:anywhere}.table td:nth-child(even){text-align:right}.table td:before{content:attr(data-name);display:block;font-size:11px;color:var(--sub)}}
+@media print{#root,#toast,dialog .hide,#error{display:none!important}dialog[open]{display:block;position:static;max-height:none;box-shadow:none;overflow:visible;width:100%;margin:0}body{background:white}dialog::backdrop{background:white}}
+</style>
+<body><div id="root"></div><dialog id="modal"></dialog><div id="toast" role="status"></div>
+<script>
 const QR=(()=>{let m={},cache={};function require(n){if(!cache[n]){let module=cache[n]={exports:{}};m[n](module)}return cache[n].exports}
 m['./QR8bitByte']=function(module){
 var QRMode = require('./QRMode');
@@ -1273,6 +1280,8 @@ function apply(events){
     if(a.kind==='Entry') tickets[a.id]={...a,paid:0,credit:0}
     if(a.kind==='Payment') tickets[a.id].paid+=a.amount
     if(a.kind==='Credit') tickets[a.id].credit+=a.amount
+    if(a.kind==='Hold') tickets[a.id].hold=a.reason
+    if(a.kind==='Clear') delete tickets[a.id].hold
     if(a.kind==='Exit') tickets[a.id].exit=a.at
     if(a.kind==='Count') counts.push(a)
     if(a.kind==='Survey') survey.push(a)
@@ -1280,82 +1289,280 @@ function apply(events){
   const active=Object.values(tickets).filter(t=>!t.exit)
   return {tickets,counts,survey,active}
 }
-
-const $=id=>document.getElementById(id),money=n=>'$'+(n/100).toFixed(2),stamp=n=>new Date(n).toISOString().slice(0,16).replace('T',' ')+' GMT',esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-let events=[],role='Gate',page='Gate',focusId='',busy=false,codes,until
-let token=sessionStorage.getItem('cargoPractice')||''
-function landing(){
- $('mode').innerHTML='<span class=tag>Training only</span>'
- $('nav').innerHTML=''
- $('app').innerHTML='<div class=grid><section><small>TOTAG CARGO HANDLING & LOGISTICS</small><h2>Run a parking exercise</h2><p>Start with three fictional vehicles. Switch workspaces yourself or share role codes for a team test.</p><button class=on onclick="sync(null,true)">Start practice</button><p></p><small>Use fictional data only. No money moves. Rooms expire after eight hours or a server restart.</small></section><section><h2>Join a team exercise</h2><form><label>Workspace code<input name=key autocomplete=off required maxlength=36></label><button>Join workspace</button></form><p></p><small>Gate issues tickets · Finance simulates collection · Security verifies release · Owner reviews the audit.</small></section></div>'
-}
-async function sync(action,start=false){
- if(busy)return
- busy=true
- try{
- const r=await fetch('/cargo/parking/practice',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({start,code:token,role,version:events.length,action})})
- if(r.headers && !r.headers.get('content-type')?.includes('application/json'))throw Error('Training service unavailable (HTTP '+r.status+'). Refresh and try again.')
- const result=await r.json()
- if(!r.ok)throw Error(result.error||'Could not open room')
- token=result.code;sessionStorage.setItem('cargoPractice',token)
- events=result.events;codes=result.codes;until=result.until
- if(role!==result.role){page=result.role;focusId=''}
- role=result.role
- const e=events.at(-1)
- if(action?.kind==='Entry')focusId=e.id
- render()
- $('notice').textContent=action?(e.kind==='Blocked exit'?'Release blocked • '+money(e.due)+' outstanding':e.kind+' recorded • simulation only'):''
- }catch(e){$('notice').textContent=e.message}
- finally{busy=false}
-}
-function switchRole(r){if(!codes||busy)return;role=r;page=r;render();sync()}
-function leave(){sessionStorage.removeItem('cargoPractice');location.reload()}
-function go(p,id=''){page=p;focusId=id;$('notice').textContent='';render()}
 function qr(id){
  const q=new QR(1,1);q.addData(id);q.make()
  let path=''
  q.modules.forEach((r,y)=>r.forEach((v,x)=>{if(v)path+='M'+x+' '+y+'h1v1h-1z'}))
  return '<svg viewBox="-4 -4 29 29" shape-rendering="crispEdges"><path d="'+path+'"/></svg>'
 }
-function fields(){return '<label>Vehicle • USD per started 24 hours<select name=type>'+Object.entries(rates).map(([k,n])=>'<option value="'+k+'" '+(k==='Sedan'?'selected':'')+'>'+k+' · '+money(n)+'</option>').join('')+'</select></label><label>Purpose<select name=segment><option>Private crossing</option><option>Commercial</option><option>Other</option></select></label>'}
-function list(ts){return ts.map(t=>'<div class="row flex" data-find="'+t.id+' '+t.plate+'"><div><b>'+esc(t.plate)+'</b> · '+t.type+'<br><small>'+t.id+' · '+stamp(t.at)+'</small></div><button onclick="go(role,\''+t.id+'\')">'+(t.exit?'Receipt':money(balance(t,Date.now()).due)+' due')+' →</button></div>').join('')||'No tickets yet'}
-function stat(k,v){return '<section><small>'+k+'</small><strong>'+v+'</strong></section>'}
-function render(){
- const {tickets,active,survey,counts}=apply(events),now=Date.now(),all=Object.values(tickets).reverse()
- $('mode').innerHTML='<span class=tag>TEST · '+role+'</span><button onclick="leave()">Leave</button>'
- const pages={Gate:['Gate','Survey'],Finance:['Finance'],Security:['Security','Count'],Owner:['Owner','Audit']}
- $('nav').innerHTML=pages[role].map(p=>'<button class="'+(p===page?'on':'')+'" onclick="go(\''+p+'\')">'+p+'</button>').join('')+'<button onclick="sync()">↻ Refresh</button>'
- let html=''
- if(focusId){
- const t=tickets[focusId],{days,due}=balance(t,now)
- html='<button class=hide onclick="go(role)">← All tickets</button><p></p><div class=grid><section><small>TOTAG • BO WATERSIDE</small><h2>'+(due?'Parking ticket':'Payment receipt')+' · TEST</h2><b>'+t.id+'</b>'+qr(t.id)+'<strong>'+esc(t.plate)+'</strong>'+t.type+' · '+t.segment+'<p>In '+stamp(t.at)+'<br>'+(t.exit?'Out '+stamp(t.exit):'On site')+'</p>'+(t.photo?'<img src="'+esc(t.photo)+'">':'')+'<div class=row>'+days+' day(s) × '+money(t.rate)+'<br>Credit '+money(t.credit)+'<br>Simulated paid '+money(t.paid)+'<br>'+events.filter(e=>e.id===t.id&&e.reference).map(e=>e.reference+' · '+stamp(e.at)).join('<br>')+'</div><strong>Due '+money(due)+'</strong><small>USD · No funds received</small></section><section class=hide><h2>Ticket actions</h2><div class=flex><button onclick="print()">Print / PDF</button>'+(t.exit?'Released':(role==='Finance'&&due?'<button class=on onclick="sync({kind:\'Payment\',id:focusId,amount:'+due+'})">Simulate payment</button>':'')+(role==='Security'?'<button onclick="sync({kind:\'Exit\',id:focusId})">Release vehicle</button>':''))+'</div><p></p>'+(role==='Owner'&&due?'<form data-kind=Credit><label>Owner credit (USD)<input required type=number name=amount min=.01 step=.01 max="'+due/100+'"></label><label>Reason<input name=reason required minlength=4 maxlength=100></label><button>Approve credit</button></form>':'')+'</section></div>'
- }else if(page==='Security'||page==='Finance'){
- html='<section><h2>'+page+' · '+active.length+' on site</h2><p>'+(role==='Security'?'Match the plate and ticket before release. Unpaid exits are blocked.':'Select a ticket to simulate payment and print a receipt.')+'</p><input placeholder="Find plate or ticket" oninput="filterRows(this.value)">'+list(active.reverse())+'<details><summary>Released vehicles</summary>'+list(all.filter(t=>t.exit))+'</details></section>'
- }else if(page==='Gate'){
- html='<div class=grid><section><h2>New arrival</h2><form data-kind=Entry><label>Plate number<input required name=plate placeholder="TEST 123" maxlength=18></label>'+fields()+'<label>Sample photo (optional)<input type=file accept="image/*" capture=environment name=photo></label><button>Issue ticket →</button></form><p></p><small>Use fictional records only. Charges start at entry.</small></section><section><h2>On site · '+active.length+'</h2><input placeholder="Find plate or ticket" oninput="filterRows(this.value)">'+list(active.reverse())+'<details><summary>Released vehicles</summary>'+list(all.filter(t=>t.exit))+'</details></section></div>'
- }else if(page==='Count'){
- html='<div class=grid><section><h2>Physical count</h2><form data-kind=Count><label>Vehicles seen on site<input required type=number min=0 name=count></label><button>Compare with tickets</button></form></section><section><h2>Count history</h2>'+counts.slice().reverse().map(e=>'<div class=row>'+stamp(e.at)+'<br>'+e.count+' seen · '+e.expected+' tickets · <b>Gap '+(e.count-e.expected)+'</b></div>').join('')+'</section></div>'
- }else if(page==='Survey'){
- html='<div class=grid><section><h2>14-day demand study</h2><form data-kind=Survey>'+fields()+'<label>Expected billable days<input name=days type=number min=1 max=365 required value=1></label><label>Would pay the quoted rate?<select name=answer><option>Yes</option><option>No</option><option>Unsure</option></select></label><button>Record response</button></form></section><section><h2>Last 14 days</h2><p>One interview per driver. No names or plates.</p>'+['Private crossing','Commercial','Other'].map(s=>{let a=survey.filter(e=>e.segment===s&&now-e.at<14*day);return '<div class=row><b>'+s+'</b><br>'+a.length+' surveyed · '+a.filter(e=>e.answer==='Yes').length+' willing</div>'}).join('')+'</section></div>'
- }else if(page==='Owner'){
- const sum=a=>a.reduce((n,e)=>n+e.amount,0),paid=n=>money(sum(events.filter(e=>e.kind==='Payment'&&e.at>=Math.floor(now/day)*day-(n-1)*day)))
- html='<h2>Owner overview · simulated USD</h2><div class=stats>'+stat('On site',active.length)+stat('Today',paid(1))+stat('Last 7 days',paid(7))+stat('Last 30 days',paid(30))+'</div><div class=grid><section>'+stat('Outstanding',money(active.reduce((n,t)=>n+balance(t,now).due,0)))+stat('Over 48 hours',active.filter(t=>now-t.at>2*day).length)+stat('Blocked exits',events.filter(e=>e.kind==='Blocked exit').length)+stat('Count mismatches',counts.filter(e=>e.count!==e.expected).length)+'</section><section><h2>Vehicle register</h2>'+list(all)+'</section></div>'
- }else html='<section><div class=flex><h2>Activity log</h2><button onclick="downloadLog()">Export JSON</button></div>'+events.slice().reverse().map(({kind,at,role,photo,...data})=>'<div class=row><b>'+kind+'</b> · '+role+' · '+stamp(at)+'<br><small>'+esc(JSON.stringify(data))+'</small></div>').join('')+'</section>'
- const panel=codes?'<section class=hide><small>TRAINER · SWITCH WORKSPACE</small><div class=flex>'+Object.keys(pages).map(r=>'<button class="'+(role===r?'on':'')+'" onclick="switchRole(\''+r+'\')">'+r+'</button>').join('')+'</div><details><summary>Team codes · expires '+stamp(until)+'</summary><p>Open this page on another device and enter only the assigned code. Keep Trainer private to resume this room.</p>'+Object.entries(codes).map(([name,c])=>'<div class=row>'+name+'<input readonly onclick="this.select()" value="'+c+'"></div>').join('')+'</details></section>':''
- $('app').innerHTML=panel+html+'<small class=hide>FR-11 &nbsp; / &nbsp; Proposed rates · USD · GMT · Monetary values in audit exports use cents.</small>'
+
+
+const $=id=>document.getElementById(id),root=$('root'),modal=$('modal')
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
+const money=n=>'$'+(n/100).toFixed(2),date=n=>new Date(n).toISOString().slice(0,10),stamp=n=>new Date(n).toLocaleString('en-GB',{timeZone:'UTC',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
+const icons={overview:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',car:'M3 16v-4l3-7h12l3 7v5H3zM4 11h16M6 14h2m8 0h2M5 17v3m14-3v3',plus:'M12 4v16M4 12h16',right:'M4 12h16m-6-6 6 6-6 6',map:'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16',money:'M3 5h18v14H3zM8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0M5 12h.5m13 0h.5',clock:'M12 2a10 10 0 1 0 .01 0M12 6v6l4 2',alert:'M12 3 2 21h20zM12 9v5m0 3v.2',audit:'M5 3h14v18H5zM8 8h8M8 12h8M8 16h5',check:'M3 13l6 6L21 5',shield:'M12 2 3 6v6q1 7 9 10 8-3 9-10V6zM8 12l3 3 5-6',refresh:'M20 11a8 8 0 1 0-2 7M20 4v7h-7',menu:'M3 6h18M3 12h18M3 18h18',close:'M6 6l12 12M18 6 6 18',team:'M8 3a4 4 0 1 0 .01 0M1 21v-2q0-5 7-5t7 5v2M16 4q6 4 0 7m2 4q5 1 4 6',exit:'M9 4H3v16h6M8 12h13l-5-5m5 5-5 5',report:'M4 20V8m6 12V4m6 16v-7m5 7V6',download:'M12 3v12l5-5m-5 5-5-5M3 16v5h18v-5'}
+function icon(i){return `<svg class="ico" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" viewBox="0 0 24 24"><path d="${icons[i]}"/></svg>`}
+function btn(title,act,i='',css=''){return `<button type="button" class="${css}" data-act="${act}">${i?icon(i):''}${title}</button>`}
+const brand=`<a class="brand" href="/cargo"><span class="logo">T</span><span>TOTAG<small>CARGO LOGISTICS</small></span></a>`
+const badge=(s,c='ok')=>`<span class="pill ${c}">${s}</span>`
+const line=(k,v)=>`<div class="between line"><span class="muted">${k}</span><b>${v}</b></div>`
+function car(color='currentColor'){return `<svg viewBox="0 0 32 56" aria-hidden="true"><rect x="3" y="1" width="26" height="54" rx="9" fill="${color}"/><path fill="#142f34" d="M6 13Q16 9 26 13L23 21H9zM9 38H23L26 44Q16 48 6 44zM5 17l3 6v13l-3 5zM27 17l-3 6v13l3 5z"/><path stroke="white" d="M7 5h5m0 0m8 0h5" stroke-width="2"/><path stroke="#e77862" d="M6 50h6m8 0h6" stroke-width="2"/><rect x="10" y="22" width="12" height="15" rx="3" fill="white" opacity=".14"/></svg>`}
+function lot(){
+ let rows=''
+ for(let j=0;j<2;j++)for(let i=0;i<6;i++){
+ const x=15+i*55,y=12+j*133,k=i+j*6
+ rows+=`<path d="M${x} ${y+79}v-79h51v79" fill="none" stroke="#789a92" stroke-width="1.4"/>`
+ if([1,4,9].includes(k))rows+=`<text x="${x+26}" y="${y+44}" text-anchor="middle" font-size="12" fill="#a9cec2">P</text>`
+ else rows+=car(['#8de3bf','#fff','#f3b344','#e3eee8'][k%4]).replace('<svg ',`<svg x="${x+7}" y="${y+6}" width="37" height="65" `)
+ }
+ return `<svg viewBox="0 0 360 236" role="img" aria-label="Illustration of parking rows"><rect width="360" height="236" rx="14" fill="#23484a"/>${rows}<path stroke="#c1dad0" stroke-dasharray="13 9" d="M12 117h126m84 0h126"/><path d="M156 117h45l-10-8m10 8-10 8" stroke="#a2f1cd" stroke-width="3" fill="none"/></svg>`
 }
-function filterRows(v){document.querySelectorAll('[data-find]').forEach(r=>r.style.display=r.dataset.find.replaceAll('-','').includes(v.toUpperCase().replace(/[ -]/g,''))?'':'none')}
-function downloadLog(){let a=document.createElement('a');a.download='FR11-test.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(events.map(({photo,...e})=>e),null,2)]));a.click()}
+let role='Gate',page='Overview',events=[],codes=null,capacity=24,until,offset=0,busy=false,filter='All',query='',focusId='',staff=false,staffEnabled=false,token=sessionStorage.getItem('cargoPractice')||'',last=0,timer
+const now=()=>Date.now()+offset,state=()=>apply(events),due=t=>balance(t,now()).due
+const status=t=>t.exit?'Released':t.hold?'On hold':due(t)?'Unpaid':'Paid'
+const tag=t=>badge(status(t),t.hold?'red':due(t)?'warn':'ok')
+function home(){
+ root.innerHTML=`<div class="welcome"><div class="between">${brand}<a class="row" href="/cargo">Back to Cargo ${icon('right')}</a></div><div class="hero"><div><div class="eyebrow">Grand Cape Mount · Liberia</div><h1>Bo Waterside<br><span style="color:var(--green)">Parking</span></h1><p>Manage arrivals, confirm parking fees and clear vehicles for departure from one shared register.</p>
+ <div class="row">${staffEnabled?btn('Staff sign in','login','shield','primary'):''}${btn('Start practice','start','right',staffEnabled?'':'primary')}${btn('Join workspace','join','team')}</div><div class="foot">Practice uses fictional records and simulated payments.<br>Rooms last up to eight hours or until the server restarts.</div></div>
+ <div class="illustration"><div class="between"><span class="eyebrow">Bo Waterside · Yard plan</span>${badge('Illustration')}</div>${lot()}<div class="between"><small>ENTRY &nbsp; →</small><small>PRIVATE & COMMERCIAL</small><small>→ &nbsp; EXIT</small></div></div></div>
+ <div class="strip">${['Gate','Finance','Security','Owner'].map((r,i)=>`<div class="card"><div class="row"><span class="tile">${icon(['car','money','shield','report'][i])}</span><h3>${r}</h3></div><p style="margin-top:12px">${['Assign bays and issue QR tickets.','Review balances and print receipts.','Check release holds and count vehicles.','Track collections and audit changes.'][i]}</p></div>`).join('')}</div></div>`
+}
+function notify(s,fail=false){
+ let el=fail&&modal.open?$('error'):$('toast');el.textContent=s
+ if(el===$('toast')){clearTimeout(timer);timer=setTimeout(()=>el.textContent='',5500)}
+}
+function pop(title,body){modal.innerHTML=`<div class="between hide"><h2>${title}</h2>${btn('Close','close','close','plain')}</div><div id="error" role="alert" class="red"></div>${body}`;if(!modal.open)modal.showModal()}
+async function post(path,data){
+ const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(15000),redirect:'error'})
+ if(!r.headers.get('content-type')?.includes('application/json'))throw Error('Service unavailable. Refresh before retrying.')
+ const result=await r.json()
+ if(!r.ok){if(staff&&[401,403].includes(r.status)){events=[];staff=false;last=0;modal.close();home()}throw Error(result.error||result.message||'Request failed')}
+ return result
+}
+async function sync(action=null,start=false,quiet=false){
+ if(busy)return
+ busy=true
+ try{
+ const result=await post('/cargo/parking/'+(staff?'ledger':'practice'),{code:token,role,version:events.length,since:events.length,requestId:crypto.randomUUID(),action,start})
+ if(!staff){token=result.code;sessionStorage.setItem('cargoPractice',token)}
+ const old=events.length
+ events=result.offset?events.concat(result.events):result.events
+ codes=result.codes;role=result.role;until=result.until;capacity=result.capacity;offset=result.now-Date.now();last=now()
+ if(quiet&&modal.open){if(old!==events.length){modal.close();render();notify('Register updated. Check the ticket before continuing.')}return}
+ if(quiet&&old===events.length&&$('syncTime')&&page!=='Overview'&&page!=='Vehicles'&&page!=='Collections'){$('syncTime').textContent=stamp(last);return}
+ if(!quiet)modal.close()
+ render()
+ if(action){
+ const e=events.at(-1)
+ if(e.id)ticket(e.id)
+ if(e.kind==='Blocked exit')notify('Release blocked · '+(e.held?'active hold':money(e.due)+' outstanding'),true)
+ else if(modal.open)$('error').innerHTML=badge(e.kind+' recorded')
+ else notify(e.kind+' recorded')
+ }
+ }catch(e){if(!last){staff=false;home()}notify(e.message,true);if($('syncTime'))$('syncTime').textContent='Refresh required'}
+ finally{busy=false}
+}
+const menu={Overview:'overview',Vehicles:'car','Bay map':'map',Collections:'money',Exceptions:'alert','Yard counts':'shield','Demand survey':'report','Audit log':'audit',Rates:'clock'}
+const pages=()=>Object.keys(menu).filter(p=>({Collections:['Owner','Finance'],Exceptions:['Owner','Security'],'Yard counts':['Owner','Security'],'Demand survey':['Owner','Gate'],'Audit log':['Owner']}[p]||[role]).includes(role))
+function go(p,f='All'){if(!pages().includes(p))p='Overview';page=p;filter=f;query='';modal.close();render();window.scrollTo(0,0)}
+function render(){
+ if(!pages().includes(page))page='Overview'
+ root.innerHTML=`<aside class="rail" id="rail">${brand}<div class="eyebrow">Operations</div>${pages().map(p=>btn(p,'go:'+p,menu[p],p===page?'on':'')).join('')}<div class="site"><div><b>Bo Waterside</b><br><small>Grand Cape Mount · LR</small></div><a class="link" href="/cargo">${icon('exit')} Cargo home</a>${btn(staff?'Sign out':'Leave room','leave','exit')}</div></aside><div id="shade" data-act="menu"></div>
+ <div class="shell"><header class="between"><div class="row"><button class="mobile plain" data-act="menu" aria-label="Menu">${icon('menu')}</button><b class="desktop">Bo Waterside Parking</b>${badge(staff?'Operations':'Practice','warn')}</div><div class="row">${codes?`<select aria-label="Switch workspace" id="roles">${['Gate','Finance','Security','Owner'].map(r=>`<option ${r===role?'selected':''}>${r}</option>`).join('')}</select>${btn('Team','team','team')}`:`<b>${role}</b>`}<button data-act="refresh" aria-label="Refresh" title="Refresh">${icon('refresh')}</button></div></header>
+ <main><div class="between title"><div><h1>${page}</h1><p>${role} workspace · <span id="syncTime">${stamp(last)}</span> GMT</p></div><div class="row">${role==='Gate'?btn('New arrival','new','plus','primary'):role==='Security'?btn('Record count','count','check','primary'):role==='Owner'?btn('Export register','export','download','primary'):btn('Unpaid tickets','filter:Unpaid','money','primary')}</div></div>
+ <div id="body"></div><div class="foot">TOTAG Cargo Handling & Logistics · ${staff?'Staff access':'Training only · No real funds or personal data'} · USD</div></main></div>`
+ const body=$('body')
+ if(page==='Overview')body.innerHTML=stats()+`<div class="grid"><div class="card">${yard(true)}</div><div class="card"><h2>Recent activity</h2>${activity(events.slice(-4).reverse())}</div></div>`+register(true)
+ if(page==='Vehicles')body.innerHTML=register(false)
+ if(page==='Bay map')body.innerHTML=`<div class="card">${yard(false)}</div>`
+ if(page==='Collections')body.innerHTML=stats()+collections()
+ if(page==='Exceptions')body.innerHTML=exceptions()
+ if(page==='Audit log')body.innerHTML=`<div class="card"><div class="between"><h2>Event history</h2>${btn('Export audit','audit','download')}</div><div class="tools"><input id="find" placeholder="Search ticket, action, staff or reference" aria-label="Search events"></div><div id="results">${activity(events.slice().reverse())}</div></div>`
+ if(page==='Yard counts')body.innerHTML=counts()
+ if(page==='Demand survey')body.innerHTML=survey()
+ if(page==='Rates')body.innerHTML=`<div class="card"><h2>Parking rates · USD</h2><p>One day minimum. Each started 24-hour period is billed at the entry rate.</p>${Object.entries(rates).map(([k,v])=>line(k,money(v))).join('')}</div>`
+}
+
+
+const total=a=>a.reduce((n,e)=>n+e.amount,0),paid=()=>events.filter(e=>e.kind==='Payment'),empty=s=>`<div class="empty">${s}</div>`
+function stats(){
+ const {active}=state(),unpaid=active.filter(due),payments=paid().filter(e=>date(e.at)===date(now())),holds=active.filter(t=>t.hold)
+ const data=[['On site',active.length,capacity-active.length+' bays free','car','filter:On site'],['Outstanding',money(unpaid.reduce((n,t)=>n+due(t),0)),unpaid.length+' open balances','clock','filter:Unpaid'],['Release holds',holds.length,'Review flagged vehicles','shield','filter:On hold']]
+ if(['Owner','Finance'].includes(role))data.splice(1,0,['Collected today',money(total(payments)),payments.length+' payments','money','go:Collections'])
+ else data.splice(1,0,['Ready to leave',active.filter(t=>!due(t)&&!t.hold).length,'Paid and clear','check','filter:Paid'])
+ return `<div class="strip">${data.map(([k,v,n,i,a])=>btn(`<div class="between">${k}<span class="tile">${icon(i)}</span></div><strong class="value">${v}</strong><small>${n}</small>`,a,'','card kpi')).join('')}</div>`
+}
+const bays=()=>Array.from({length:capacity},(_,i)=>'B'+String(i+1).padStart(2,'0'))
+function yard(short){
+ const {active}=state(),list=short?bays().slice(0,12):bays()
+ let html=''
+ for(let i=0;i<list.length;i+=6){
+ html+=`<div class="bays">${list.slice(i,i+6).map(b=>{
+ const t=active.find(t=>t.bay===b)
+ return `<button class="bay ${t?t.hold?'held':'taken':''}" data-act="${t?'ticket:'+t.id:'new:'+b}" aria-label="${b} ${t?t.plate:'free'}">${t?car():icon('plus')}${b}</button>`
+ }).join('')}</div>`
+ if(i+6<list.length)html+='<div class="lane">→ &nbsp; DRIVE AISLE &nbsp; →</div>'
+ }
+ return `<div class="between"><h2>Yard occupancy</h2>${short?btn('All bays','go:Bay map','map','plain'):badge(active.length+' / '+capacity+' occupied')}</div><p>${Math.round(active.length/capacity*100)}% occupied · ${short?'First '+list.length+' bays':capacity+' bays'}</p><div class="yard">${html}</div><div class="row">${badge('Occupied')}${badge('On hold','red')}<small>+ Available</small></div>`
+}
+function activity(list){
+ const {tickets}=state()
+ return list.map(e=>{
+ const t=tickets[e.id]
+ const label=e.kind==='Count'?e.count+' seen / '+e.expected+' expected':e.kind==='Survey'?e.type+' · '+e.answer:t?.plate||''
+ const detail=[e.reference,e.reason,e.kind==='Blocked exit'?(e.held?'Hold':money(e.due)+' due'):''].filter(Boolean).map(esc).join(' · ')
+ return `<button class="item" data-act="${t?'ticket:'+e.id:e.kind==='Survey'?'go:Demand survey':'go:Yard counts'}"><span class="tile">${icon(({Payment:'money',Entry:'car',Exit:'exit','Blocked exit':'alert',Hold:'alert'})[e.kind]||'audit')}</span><div class="wrap">${e.kind} · ${label}<small>${e.role} ${page==='Audit log'?esc(e.actor):''} · ${stamp(e.at)}</small>${detail?'<small>'+detail+'</small>':''}</div>${e.amount?money(e.amount):icon('right')}</button>`
+ }).join('')||empty('No activity yet')
+}
+function register(short){
+ return `<div class="card"><div class="between"><h2>${short?'Vehicles on site':'Vehicle register'}</h2>${short?btn('View all','go:Vehicles','right','plain'):''}</div>
+ ${short?'':`<div class="tools"><input id="find" placeholder="Plate, ticket or bay" value="${esc(query)}" aria-label="Search register"><select id="filter" aria-label="Ticket status">${['All','On site','Unpaid','Paid','On hold','Released','Over 48h'].map(x=>`<option ${x===filter?'selected':''}>${x}</option>`).join('')}</select></div>`}
+ <div id="results">${rows(short)}</div></div>`
+}
+function rows(short){
+ let list=Object.values(state().tickets).reverse()
+ if(short)list=list.filter(t=>!t.exit).slice(0,6)
+ else list=list.filter(t=>(filter==='All'||(filter==='On site'&&!t.exit)||(filter==='Over 48h'&&!t.exit&&now()-t.at>2*day)||(filter==='Unpaid'&&!t.exit&&due(t)>0)||status(t)===filter)&&[t.id,t.plate,t.bay,t.type].some(s=>s.toUpperCase().replace(/[ -]/g,'').includes(query.toUpperCase().replace(/[ -]/g,''))))
+ return table(list)
+}
+function table(list){
+ if(!list.length)return empty('No matching vehicles')
+ return `<div class="table"><table><thead><tr><th>Vehicle</th><th>Bay</th><th>Arrival · GMT</th><th>Status</th><th>Balance</th><th>Ticket</th></tr></thead><tbody>${list.map(t=>`<tr><td><b class="chip">${t.plate}</b><small>${t.type}</small></td><td>${t.bay}</td><td data-name="Arrival">${stamp(t.at)}<small>${t.id}</small></td><td>${tag(t)}</td><td data-name="Balance"><b>${money(due(t))}</b></td><td>${btn('Open','ticket:'+t.id,'right')}</td></tr>`).join('')}</tbody></table></div>`
+}
+function collections(){
+ const p=paid(),series=Array.from({length:7},(_,i)=>{let d=date(now()-(6-i)*day);return [d,total(p.filter(e=>date(e.at)===d))]})
+ const max=Math.max(1,...series.map(s=>s[1]))
+ return `<div class="grid equal"><div class="card"><h2>Collections · 7 days</h2><strong class="value">${money(series.reduce((n,s)=>n+s[1],0))}</strong>${series.map(([d,v])=>`<div class="between"><small>${d}</small><b>${money(v)}</b></div><div class="bar"><span style="width:${v/max*100}%"></span></div>`).join('')}</div><div class="card"><h2>Payment history</h2>${activity(p.reverse())}</div></div>`
+}
+function exceptions(){
+ const a=state().active
+ return `<div class="stack"><div class="card"><h2>Release holds</h2>${table(a.filter(t=>t.hold))}</div><div class="card"><h2>Stays over 48 hours</h2>${table(a.filter(t=>now()-t.at>2*day))}</div><div class="card"><h2>Blocked attempts and count discrepancies</h2>${activity(events.filter(e=>e.kind==='Blocked exit'||e.kind==='Count'&&e.expected!==e.count).reverse())}</div></div>`
+}
+function counts(){
+ return `<div class="card"><h2>Physical count history</h2><p>Compare an independent yard count with the open tickets.</p>${state().counts.reverse().map(e=>line(stamp(e.at)+' · '+e.count+' seen / '+e.expected+' tickets',badge('Gap '+(e.count-e.expected),e.count===e.expected?'ok':'red'))).join('')||empty('No counts yet')}</div>`
+}
+function survey(){
+ const a=state().survey.filter(e=>now()-e.at<14*day)
+ return `<div class="card"><div class="between"><h2>Last 14 days</h2>${role==='Gate'?btn('New response','survey','plus','primary'):''}</div><p>Willingness to pay at the quoted rate. Excluded from collections.</p>${['Private crossing','Commercial','Other'].map(k=>{let b=a.filter(e=>e.segment===k);return line(k,b.filter(e=>e.answer==='Yes').length+' willing / '+b.length+' surveyed')}).join('')}${activity(a.reverse())}</div>`
+}
+function form(kind,fields,submit){return `<form data-kind="${kind}">${fields}<button class="primary" type="submit">${submit}</button></form>`}
+const input=(k,n,props='')=>`<label>${k}<input name="${n}" required ${props}></label>`
+function arrival(bay='',survey=false){
+ if(role!=='Gate')return notify('Free bay · Gate staff can assign this space.')
+ const free=bays().filter(b=>!state().active.some(t=>t.bay===b))
+ if(!survey&&!free.length)return notify('No bays available.')
+ const fields=`<label>Vehicle class · USD per started day<select name="type">${Object.entries(rates).map(([k,v])=>`<option value="${k}" ${k==='Sedan'?'selected':''}>${k} · ${money(v)}</option>`).join('')}</select></label><label>Purpose<select name="segment"><option>Private crossing</option><option>Commercial</option><option>Other</option></select></label>`
+ if(survey)return pop('Demand survey',form('Survey',fields+input('Expected days','days','type="number" min="1" max="365"')+'<label>Willing to pay?<select name="answer"><option>Yes</option><option>No</option><option>Unsure</option></select></label>','Save response'))
+ pop('New arrival',form('Entry',input('Plate number','plate','maxlength="18" placeholder="TEST 123"')+fields+`<label>Bay<select name="bay">${free.map(b=>`<option ${b===bay?'selected':''}>${b}</option>`).join('')}</select></label><label>Vehicle photo · optional<input type="file" accept="image/*" name="photo" capture="environment"></label><p class="hint">${staff?'Check the vehicle and bay before issuing a ticket.':'Fictional plates and sample images only.'}</p>`,'Issue ticket'))
+}
+function ticket(id){
+ const t=state().tickets[id];if(!t)return
+ focusId=id
+ const {days,due:d}=balance(t,now()),hist=events.filter(e=>e.id===id)
+ let actions=''
+ if(!t.exit){
+ if(role==='Finance'&&d)actions=btn(staff?'Verify payment':'Simulate payment','pay','money','primary')
+ if(role==='Security')actions=btn('Release vehicle','release','exit','primary')+(!t.hold?btn('Place hold','hold','shield','warn'):'')
+ if(role==='Owner')actions=(d?btn('Apply credit','credit','money'):'')+(t.hold?btn('Clear hold','clear','check','primary'):'')
+ }
+ pop('Ticket details',`<div class="between line"><div><div class="eyebrow">TOTAG · Bo Waterside</div><h2>${d?'Parking ticket':'Parking receipt'} ${staff?'':'· TEST'}</h2><p>${id}</p></div><div class="qr">${qr(id)}</div></div>
+ <div class="between"><span class="chip">${t.plate}</span>${tag(t)}</div><p>${t.type} · ${t.segment} · Bay ${t.bay}</p>
+ ${t.hold?'<p class="hint red">Hold · '+esc(t.hold)+'</p>':''}
+ ${line('Arrival',stamp(t.at)+' GMT')}${t.exit?line('Departure',stamp(t.exit)+' GMT'):''}
+ ${line(days+' day(s) × '+money(t.rate),money(days*t.rate))}${line('Credits',money(t.credit))}${line(staff?'Paid':'Simulated paid',money(t.paid))}
+ ${hist.filter(e=>e.kind==='Payment').map(e=>line(esc(e.reference),stamp(e.at))).join('')}
+ <div class="between line"><h3>Due · USD</h3><strong class="value">${money(d)}</strong></div>
+ ${staff?'':'<small>Practice receipt · No funds received</small>'}<div class="hide">
+ <div class="row line">${actions}${btn('Print / PDF','print')}</div>
+ ${t.photo?`<img alt="Arrival photo" src="${esc(t.photo)}">`:t.hasPhoto?btn('View photo','photo'):''}
+ <details><summary>Ticket timeline</summary>${hist.map(e=>line(e.kind+' · '+e.role,stamp(e.at)+' '+esc(e.reason))).join('')}</details></div>`)
+}
+
+
+function exportFile(audit){
+ const csv=['Ticket,Plate,Class,Bay,In UTC,Out UTC,Rate USD,Paid USD,Credit USD,Balance USD,Status',...Object.values(state().tickets).map(t=>[t.id,t.plate,t.type,t.bay,new Date(t.at).toISOString(),t.exit?new Date(t.exit).toISOString():'',t.rate/100,t.paid/100,t.credit/100,due(t)/100,status(t)].join(','))].join('\r\n')
+ const data=audit?JSON.stringify(events.map(({photo,...e})=>e),null,2):csv
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([data],{type:audit?'application/json':'text/csv'}))
+ a.download='Bo-Waterside-'+(staff?'':'TEST-')+date(now())+(audit?'-audit.json':'.csv')
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+document.addEventListener('click',async e=>{
+ const control=e.target.closest('[data-act]')
+ if(!control)return
+ const [a,k]=control.dataset.act.split(':')
+ if(a==='close')return modal.close()
+ if(a==='menu')return $('rail').classList.toggle('open')
+ if(busy)return notify('Updating records. Try again in a moment.',true)
+ if(a==='start'){staff=false;return sync(null,true)}
+ if(a==='join')return pop('Join workspace',form('join',input('Workspace code','code','maxlength="36" autocomplete="off"'),'Join workspace'))
+ if(a==='login')return pop('Staff sign in',form('login',input('Username','username','autocomplete="username"')+input('Password','password','type="password" autocomplete="current-password"'),'Sign in'))
+ if(a==='leave'){
+ if(staff)try{await post('/api/auth/logout',{})}catch{return notify('Could not sign out. Retry.')}
+ sessionStorage.removeItem('cargoPractice');location.reload();return
+ }
+ if(a==='refresh')return sync()
+ if(a==='team')return pop('Team access',`<p class="hint">Use Join workspace on another device. Send each participant only their role code. Keep Trainer private.</p>${Object.entries(codes).map(([r,c])=>`<label>${r}<input class="code" readonly value="${esc(c)}" onclick="this.select()"></label>`).join('')}<small>Expires ${stamp(until)} GMT or on server restart.</small>`)
+ if(a==='go')return go(k)
+ if(a==='filter')return go('Vehicles',k)
+ if(a==='ticket')return ticket(k)
+ if(a==='new')return arrival(k)
+ if(a==='survey')return arrival('',true)
+ if(a==='count')return pop('Physical count',form('Count',input('Vehicles seen on site','count','type="number" min="0" max="9999"'),'Compare with tickets'))
+ if(a==='audit'||a==='export')return exportFile(a==='audit')
+ if(a==='print')return window.print()
+ const t=state().tickets[focusId]
+ if(!t)return
+ if(a==='photo'){try{const r=await post('/cargo/parking/ledger',{photoId:t.id});if(r.photo&&modal.open&&focusId===t.id)control.outerHTML=`<img alt="Arrival photo" src="${esc(r.photo)}">`}catch{notify('Photo unavailable',true)}return}
+ const hint=`<div class="hint">${t.plate} · ${t.bay} · ${t.id}<h2>${money(due(t))} due</h2></div>`
+ if(a==='release')return pop('Confirm departure',form('Exit',hint+'<p class="hint">Match the ticket, vehicle and authorized driver before release.</p>',due(t)||t.hold?'Check release restrictions':'Confirm release'))
+ if(a==='pay')return pop('Confirm payment',form('Payment',hint+(staff?input('Company transaction reference','reference','minlength="6" maxlength="40"')+'<label><input type="checkbox" name="confirmed" required> I verified this amount in the TOTAG account.</label>':'<p class="hint">Simulation only. No money moves.</p>')+`<input type="hidden" name="amount" value="${due(t)}">`,staff?'Record verified payment':'Confirm simulation'))
+ if(['credit','hold','clear'].includes(a)){
+ const kind={credit:'Credit',hold:'Hold',clear:'Clear'}[a]
+ pop({credit:'Owner credit',hold:'Place release hold',clear:'Clear release hold'}[a],form(kind,hint+(a==='credit'?input('Credit (USD)','amount',`type="number" min="0.01" step="0.01" max="${due(t)/100}"`):'')+input('Reason','reason','minlength="4" maxlength="100"'),'Confirm '+kind.toLowerCase()))
+ }
+})
+document.addEventListener('change',e=>{
+ if(e.target.id==='roles'&&codes){role=e.target.value;go('Overview')}
+ if(e.target.id==='filter'){filter=e.target.value;$('results').innerHTML=rows(false)}
+})
+document.addEventListener('input',e=>{
+ if(e.target.id!=='find')return
+ query=e.target.value
+ $('results').innerHTML=page==='Vehicles'?rows(false):activity(events.filter(({photo,...r})=>JSON.stringify(r).toLowerCase().includes(query.toLowerCase())).reverse())
+})
 document.addEventListener('submit',async e=>{
  e.preventDefault()
- let f=e.target,a=Object.fromEntries(new FormData(f));a.kind=f.dataset.kind
- if(a.kind===undefined&&a.key){token=a.key;return sync()}
- if(a.photo){
- let file=a.photo;a.photo=''
- if(file.size)try{let im=await createImageBitmap(file),c=document.createElement('canvas'),s=Math.min(1,400/Math.max(im.width,im.height));c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);a.photo=c.toDataURL('image/jpeg',.65)}catch{$('notice').textContent='Choose a supported image';return}
+ if(busy)return
+ const f=e.target,kind=f.dataset.kind,a=Object.fromEntries(new FormData(f))
+ try{
+ if(kind==='join'){token=a.code.trim();staff=false;return await sync()}
+ if(kind==='login'){await post('/api/auth/login',{...a,workspace:'cargo'});staff=true;token='';events=[];return await sync()}
+ a.kind=kind
+ if(['Payment','Credit','Hold','Clear','Exit'].includes(kind))a.id=focusId
+ if(kind==='Credit')a.amount=Math.round(Number(a.amount)*100)
+ if(kind==='Payment'){a.amount=Number(a.amount);a.confirmed=a.confirmed==='on'}
+ if(kind==='Count')a.count=Number(a.count)
+ if(kind==='Survey')a.days=Number(a.days)
+ if(kind==='Entry'){
+ const file=a.photo;a.photo=''
+ if(file?.size){
+ if(file.size>12000000)throw Error('Choose an image under 12 MB.')
+ const im=await createImageBitmap(file),c=document.createElement('canvas'),scale=Math.min(1,560/Math.max(im.width,im.height))
+ c.width=im.width*scale;c.height=im.height*scale;c.getContext('2d').drawImage(im,0,0,c.width,c.height);im.close()
+ a.photo=c.toDataURL('image/jpeg',.62)
+ if(!modal.open||!f.isConnected)return
  }
- if(a.kind==='Credit'){a.id=focusId;a.amount=Math.round(Number(a.amount)*100)}
- for(let k of ['days','count'])if(k in a)a[k]=Number(a[k])
- sync(a)
+ }
+ await sync(a)
+ }catch(err){notify(err.message,true)}
 })
-landing();if(token)sync()</script></html>
+async function init(){
+ home()
+ if(token)await sync()
+ try{staffEnabled=(await (await fetch('/cargo/parking/status',{cache:'no-store'})).json()).enabled;if(!last&&!busy)home()}catch{}
+}
+init()
+setInterval(()=>{if(last&&!document.hidden&&!modal.open&&!busy&&!query&&!$('rail')?.classList.contains('open'))sync(null,false,true)},20000)
+</script></body></html>
+
