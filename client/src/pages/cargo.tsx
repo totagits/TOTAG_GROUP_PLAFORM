@@ -1749,7 +1749,7 @@ export default function CargoPage() {
               <h2 className="text-xl font-semibold">Bo Waterside Border Parking</h2>
               <p className="text-sm text-slate-200">Practice vehicle entry, fee collection, release and reconciliation.</p>
             </div>
-            <a href="/cargo/parking" className="rounded-lg bg-teal-300 px-5 py-3 font-semibold text-slate-950 hover:bg-teal-200">Open parking workspaces →</a>
+            <a href="/cargo/parking?workspace=3" className="rounded-lg bg-teal-300 px-5 py-3 font-semibold text-slate-950 hover:bg-teal-200">Open parking workspaces →</a>
           </div>
         </aside>
 
