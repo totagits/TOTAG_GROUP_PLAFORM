@@ -131,6 +131,13 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
   };
   await req("/orders", undefined, 401);
   await req("/auth", acc);
+  assert.equal((await req("/orders")).readiness,undefined);
+  const desk = (await req("/orders",undefined,200,"director")).readiness;
+  assert.deepEqual(desk.map(s=>s.area).sort(),["diaspora","digital","training"]);
+  assert.ok(desk.every(s=>s.connected));
+  assert.equal(desk.find(s=>s.area==="training").lessons,7);
+  assert.deepEqual((await req("/orders",undefined,200,"digital")).readiness,
+    [{area:"digital",connected:true,lessons:null}]);
   const u =
     "/orders/" + (await req("/orders", { sku: "practical", cents: 1 })).id;
   await req("/orders", { sku: "practical" }, 409);
