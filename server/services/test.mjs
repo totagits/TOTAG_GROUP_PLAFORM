@@ -216,6 +216,31 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
     await req(u + "/answer", { step, choice: item[6] }, 409);
   }
   assert.equal((await req(u + "/lesson")).complete, true);
+  const free="/orders/"+(await req("/orders",{sku:"basics"})).id;
+  const grant={action:"grant",reason:"Test enrollment"};
+  await req(free+"/action",grant,403);
+  await req(free+"/action",grant,403,"training");
+  await req(u+"/action",grant,409,"director");
+  await req(free+"/action",grant,200,"director");
+  await req(free+"/action",grant,409,"director");
+  await req(free+"/pay",{},409);
+  const sampleGrant=(await req("/orders")).rows.find(row=>row.sku==="basics");
+  assert.equal(sampleGrant.complimentary,true);
+  assert.equal(sampleGrant.payable,false);
+  assert.notEqual(sampleGrant.status,"paid");
+  assert.ok((await req(free+"/history",undefined,200,"director")).some(e=>e.action.includes(grant.reason)));
+  await req(free+"/action",{action:"suspend"},200,"director");
+  await req(free+"/lesson",undefined,403);
+  await req(free+"/action",{action:"restore"},200,"director");
+  for(const [step,item] of course("basics").entries()){
+    assert.equal((await req(free+"/lesson")).step,step);
+    await req(free+"/answer",{step,choice:item[6]});
+  }
+  assert.equal((await req(free+"/lesson")).complete,true);
+  await pool.query("UPDATE service_orders SET link='late',wallet='wallet' WHERE sku='basics'");
+  assert.equal(await settle({id:"p-late",amount:1500,payment_link_id:"late"}),204);
+  assert.equal((await req(free+"/lesson")).complete,true);
+  assert.ok((await req(free+"/history",undefined,200,"director")).some(e=>e.action.includes("refund")));
   const d =
     "/orders/" + (await req("/orders", { sku: "cv", brief: "Sample role" })).id;
   await req(d + "/files", Buffer.from("badxxx"), 400);
@@ -331,4 +356,29 @@ test("one-time director setup, no duplicate invite or replay",{skip:!process.env
  assert.equal(await activate(db,login,key,"short"),null);
  assert.ok((await activate(db,login,key,password)).id);
  assert.equal(await activate(db,login,key,password),null);
+});
+
+import {simulate,sandboxNotice} from "./sandbox.mjs";
+test("isolated simulation rejects live credentials and authenticates callbacks", async t=>{
+  const pool=await database(t);
+  const env=process.env;
+  try {
+    env.SERVICE_SOXARA_TEST_KEY="sxm_live_fixture";
+    await assert.rejects(simulate(pool,"fixture",()=>assert.fail()));
+    env.SERVICE_SOXARA_TEST_KEY="sxm_test_fixture";
+    let seq=0;
+    await simulate(pool,"fixture",async(url,options)=>{
+      const {outcome}=JSON.parse(options.body);
+      return Response.json({success:true,data:outcome?{environment:"test",payment_link_id:"t"+seq,status:outcome}:{id:"t"+(++seq),amount:1500,currency:"USD"}});
+    });
+    for(const [n,status] of ["failed","completed"].entries()){
+      const id="t"+(n+1);
+      const raw=Buffer.from(JSON.stringify({type:"payment."+status,data:{link:{id},payment:{payment_link_id:id,amount:1500,currency:"USD",environment:"test",status}}}));
+      const now=Math.floor(Date.now()/1000),sig="t="+now+",v1="+createHmac("sha256","sample").update(now+".").update(raw).digest("hex");
+      await assert.rejects(sandboxNotice(pool,raw,"","sample"));
+      assert.ok(await sandboxNotice(pool,raw,sig,"sample"));
+    }
+    assert.equal((await pool.query("SELECT * FROM service_simulations WHERE result=signed_result")).rows.length,2);
+    assert.equal((await pool.query("SELECT * FROM service_orders")).rows.length,0);
+  } finally {delete env.SERVICE_SOXARA_TEST_KEY}
 });

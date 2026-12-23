@@ -20,6 +20,7 @@ let catalog,
   poll,
   reg = false,
   selected = new URLSearchParams(location.search).get("order"),
+  director=false, sandbox=null,
   readiness = [],
   serviceArea = "",
   filter = "";
@@ -154,7 +155,9 @@ function controls(o) {
       html +=
         go("approve", "Approve for checkout") + go("decline", "Decline", true);
     if (o.booking === "requested") html += go("confirm", "Confirm appointment");
-    if (paid && u.course)
+    if (director && u.course && o.stage==="approved" && !paid && !o.complimentary) html+=
+      '<details><summary>Complimentary enrollment</summary><form data-form="grant"><p>Grant course access without recording a payment. Any previous checkout link must not be used.</p><label>Reason for grant<input name="reason" minlength="5" maxlength="220" required></label><label><input type="checkbox" required> I authorize free access for this learner.</label><button>Grant complimentary access</button></form></details>';
+    if ((paid || (director && o.complimentary)) && u.course)
       html += go(
         o.suspended ? "restore" : "suspend",
         o.suspended ? "Restore course" : "Suspend course",
@@ -178,7 +181,7 @@ function controls(o) {
       html +=
         "<p>Awaiting staff review. Check back for your approval and checkout link.</p>";
     if (o.stage === "delivered") html += go("accept", "Accept delivery");
-    if (paid && u.course && !o.suspended)
+    if ((paid || o.complimentary) && u.course && !o.suspended)
       html += go(
         "learn",
         o.completed
@@ -230,6 +233,7 @@ function dashboard() {
       '<label>Service<select id="service-area"><option value="">All services</option>' +
       readiness.map(s=>'<option value="'+esc(s.area)+'" '+(s.area===serviceArea?'selected':'')+'>'+esc(catalog.areas[s.area][0])+'</option>').join('') +
       '</select></label>' : '') +
+    (director && sandbox ? '<details><summary>Payment sandbox · No real money</summary><p>Simulate one failed and one successful US$15 mobile money payment. Tests are separate from orders and revenue.</p>'+go("rehearse","Run payment tests",true) + sandbox.map(t=>'<p>'+date(t.created)+' · Expected '+esc(t.expected)+' · API '+esc(t.result || "waiting")+' · Signed callback '+esc(t.signed_result||"waiting")+'</p>').join("")+'</details>':'')+
     (x
       ? "<section><h2>" +
         x.name +
@@ -252,11 +256,12 @@ function dashboard() {
     (rows.length === 1 ? ' order' : ' orders') +
     '</span><span class="pill">' +
     rows.filter((o) => o.status === "paid").length +
-    ' paid</span><span class="pill">' +
+    ' paid</span><span class="pill">' + rows.filter(o=>o.complimentary).length + ' complimentary</span><span class="pill">' +
     rows.filter((o) => o.booking === "requested").length +
     ' appointment requests</span></div><label>Show<select id="filter">' +
     [
       "",
+      "complimentary",
       "pending",
       "failed",
       "paid",
@@ -282,7 +287,7 @@ function dashboard() {
     "</select></label>" +
     (rows
       .filter(o => !serviceArea || o.area === serviceArea)
-      .filter((o) => !filter || [o.stage, o.booking, o.status].includes(filter))
+      .filter((o) => !filter || [o.stage, o.booking, o.complimentary ? "complimentary" : o.status].includes(filter))
       .map(
         (o) =>
           '<article data-id="' +
@@ -294,18 +299,19 @@ function dashboard() {
           "</div><h2>" +
           esc(offer(o.sku)?.name) +
           " · " +
-          price(o.cents) +
+          (o.complimentary ? "Complimentary · US$0.00 due" : price(o.cents)) +
           "</h2><small>Reference " +
           o.id +
           "</small>" +
           (admin ? "<p>" + esc(o.name) + " · " + esc(o.email) + "</p>" : "") +
           "<p>" +
           esc(o.brief) +
-          '</p><div class="pill">Payment ' +
-          esc(o.status) +
+          '</p><div class="pill">' +
+          (o.complimentary ? "Complimentary enrollment" : "Payment "+esc(o.status)) +
           " · " +
           esc(o.stage) +
           "</div>" +
+          (o.granted_at ? "<p>Granted "+date(o.granted_at)+(o.complimentary ? ". Do not pay an earlier checkout link." : ". Payment received after grant. Contact TOTAG for review.")+"</p>" : "") +
           (o.paid_at
             ? "<p>Payment confirmed " + date(o.paid_at) + "</p>"
             : "") +
@@ -340,6 +346,8 @@ async function refresh() {
   clearInterval(poll);
   try {
     const data = await request(api + "/orders");
+    director=data.director;
+    sandbox=data.sandbox;
     readiness = data.readiness || [];
     user = data.user;
     rows = data.rows;
@@ -445,6 +453,7 @@ async function run(el, a, b = {}, file) {
   const id = el.closest("article")?.dataset.id,
     o = rows?.find((x) => x.id === id),
     base = api + "/orders/" + id;
+  if (a === "rehearse") {await request(api+"/rehearsal",{}); await refresh(); return notify("Tests submitted. Refresh to check signed callbacks.");}
   if (a === "activate" && setupKey) {
     if(b.password!==b.repeat) return notify("The passwords do not match.");
     await request(root+"/activate",{token:setupKey,password:b.password});
