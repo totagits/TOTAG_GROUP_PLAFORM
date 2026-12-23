@@ -1,3 +1,4 @@
+import { readCourses } from "./private.mjs";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { resolve } from "node:path";
 import express from "express";
@@ -51,13 +52,10 @@ const staffArea = {
   service_diaspora: "diaspora",
   service_director: "all",
 };
+// All three desks settle through TOTAG IT Services. Never fall back to Kitchen.
 function route(config, area) {
-  const key = process.env["SERVICE_SETTLEMENT_" + area.toUpperCase()];
-  return key &&
-    config &&
-    Object.hasOwn(config.wallets, key) &&
-    config.wallets[key]
-    ? key
+  return Object.hasOwn(areas, area) && config?.wallets?.["it-services"]
+    ? "it-services"
     : null;
 }
 // Called only after the existing live webhook has authenticated the raw payload.
@@ -110,9 +108,14 @@ export function mountServices(
   pool,
   staffGuard,
   rejectOrigin,
-  provider = { config: liveSoxaraConfig, checkout: createLiveSoxaraLink },
+  provider = {
+    config: () =>
+      process.env.SERVICE_CHECKOUT === "live" ? liveSoxaraConfig() : null,
+    checkout: createLiveSoxaraLink,
+  },
 ) {
   if (process.env.SERVICE_PORTAL !== "on") return;
+  const bank = provider.courses ?? readCourses();
   const pub = resolve("server/services/public");
   app.get(
     [
@@ -320,7 +323,8 @@ export function mountServices(
       ).rows;
       const config = provider.config();
       for (const o of rows) {
-        o.payable = !!route(config, o.area);
+        o.payable =
+          !!route(config, o.area) && (!course(o.sku).length || !!bank);
         o.total = course(o.sku).length;
       }
       return { user: r.customer || { name: r.scope + " operations" }, rows };
@@ -427,7 +431,11 @@ export function mountServices(
       );
       const config = provider.config(),
         key = route(config, o.area);
-      guard(key, "Checkout is not enabled for this service.", 503);
+      guard(
+        key && (!course(o.sku).length || bank),
+        "Checkout is not enabled for this service.",
+        503,
+      );
       const wallet = config.wallets[key];
       if (o.link) {
         guard(wallet === o.wallet, "Settlement changed. Contact support.", 409);
@@ -478,7 +486,12 @@ export function mountServices(
         "Complete earlier lessons first.",
         403,
       );
-      return lesson(o.sku, n);
+      guard(
+        bank,
+        "Lessons temporarily unavailable. Please contact TOTAG.",
+        503,
+      );
+      return lesson(o.sku, n, bank[o.sku]);
     }),
   );
   api.post(
@@ -491,7 +504,12 @@ export function mountServices(
           r.params.id,
         );
         access(r, o);
-        const list = course(o.sku),
+        guard(
+          bank,
+          "Lessons temporarily unavailable. Please contact TOTAG.",
+          503,
+        );
+        const list = bank[o.sku],
           item = list[o.progress];
         guard(
           item && r.body.step === o.progress,

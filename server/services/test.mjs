@@ -54,7 +54,7 @@ async function database(t) {
 }
 test("customer, staff, checkout, settlement, coursework, documents and appointments", async (t) => {
   process.env.SERVICE_PORTAL = "on";
-  process.env.SERVICE_SETTLEMENT_TRAINING = "it-services";
+  const wallets = { "it-services": "wallet", catering: "other-wallet" };
   const pool = await database(t),
     app = express();
   // This fake is only attached to this test process, never to the production router.
@@ -65,12 +65,20 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
   };
   const checkout = async (_, q) => {
     assert.equal(q.currency, "USD");
+    assert.equal(q.subsidiary, "it-services");
+    if (q.amount === 2500 || q.amount === 4000)
+      return {
+        id: "link" + q.amount,
+        code: "PL-" + q.amount,
+        ownerId: "owner",
+      };
     assert.equal(q.amount, 3000);
     return { id: "link1", code: "PL-abc", ownerId: "owner" };
   };
   mountServices(app, pool, guard, () => false, {
+    courses: { basics: course("basics"), practical: course("practical") },
     checkout,
-    config: () => ({ wallets: { "it-services": "wallet" } }),
+    config: () => ({ wallets }),
   });
   const srv = app.listen(0, "127.0.0.1");
   t.after(() => srv.close());
@@ -203,7 +211,19 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
   await req(f, undefined, 404, "training");
   await req(d + "/pay", {}, 409);
   await req(d + "/action", { action: "approve" }, 200, "digital");
+  delete wallets["it-services"];
   await req(d + "/pay", {}, 503);
+  wallets["it-services"] = "wallet";
+  assert.match((await req(d + "/pay", {})).url, /PL-2500$/);
+  assert.equal(
+    await settle({ payment_link_id: "link2500", amount: 2500 }),
+    409,
+  );
+  assert.equal(
+    await settle({ payment_link_id: "link2500", amount: 2500, id: "p2" }),
+    204,
+  );
+
   const slot = new Date(
     Math.ceil(Date.now() / 3600000) * 3600000 + 86400000,
   ).toISOString();
@@ -214,6 +234,8 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
   const b =
     "/orders/" +
     (await req("/orders", { sku: "compare", brief: "Two quotes" })).id;
+  await req(b + "/action", { action: "approve" }, 200, "diaspora");
+  assert.match((await req(b + "/pay", {})).url, /PL-4000$/);
   await req(b + "/action", { action: "request", slot }, 409);
   await req(f, undefined, 404);
   await req(u + "/lesson", undefined, 404);

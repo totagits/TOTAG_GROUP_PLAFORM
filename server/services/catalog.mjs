@@ -88,6 +88,7 @@ export const offers = [
   detail,
   course: ["basics", "practical"].includes(sku),
 }));
+// Fictional preview and test fixtures only. The API loads its own private content.
 const lessons = [
   [
     "Give a useful brief",
@@ -155,8 +156,7 @@ export function course(sku) {
       ? lessons
       : [];
 }
-export function lesson(sku, step) {
-  const list = course(sku);
+export function lesson(sku, step, list = course(sku)) {
   if (!list.length || step < 0 || step > list.length)
     throw Error("Invalid lesson");
   if (step === list.length) return { complete: true, total: step };
