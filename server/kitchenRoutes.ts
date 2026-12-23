@@ -5,6 +5,7 @@ import jwt from "jsonwebtoken";
 import Stripe from "stripe";
 import { z } from "zod";
 import { pool } from "./db";
+import { settleService } from "./services/orders.mjs";
 import { storage } from "./storage";
 import { canManageKitchenMenu, KITCHEN_MENU_ROLES, KITCHEN_SIDES } from "../shared/kitchenCatalog";
 import { decodeKitchenMenuPhoto, kitchenMenuId, kitchenMenuInput, readKitchenMenu, readKitchenMenuPhoto, saveKitchenMenuItem } from "./kitchenMenu";
@@ -839,7 +840,13 @@ export const liveSoxaraWebhook = asyncRoute(async (req, res) => {
   `, [payment.payment_link_id]);
   const order = match.rows[0];
   // Other SoXara dashboard links can deliver events to the same endpoint.
-  if (!order) return res.sendStatus(204);
+  if (!order) {
+    if (process.env.SERVICE_PORTAL === 'on' || process.env.SERVICE_WEBHOOK_ONLY === 'on') {
+      const result = await settleService(pool, notification);
+      if (result !== null) return res.sendStatus(result);
+    }
+    return res.sendStatus(204);
+  }
   return res.sendStatus(await applyLiveSoxaraPayment(order, notification));
 });
 

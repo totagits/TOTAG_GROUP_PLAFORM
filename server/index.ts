@@ -1,5 +1,6 @@
+import { mountServices } from './services/orders.mjs';
 import { mountStaffParking } from './cargo/staff.mjs';
-import { requireOperationsAccess } from './operationsSessions';
+import { requireOperationsAccess, rejectOrigin } from './operationsSessions';
 import { pool as parkingPool } from './db';
 import { mountParking } from './cargo/rooms.mjs';
 try {
@@ -92,6 +93,12 @@ app.post(
     }
   }
 );
+
+// Private service requests must terminate before the shared response logger.
+mountServices(app, parkingPool, requireOperationsAccess('services'), rejectOrigin);
+app.get('/api/service-availability', (_req, res) => {
+  res.set('Cache-Control','no-store').json({enabled:process.env.SERVICE_PORTAL === 'on'});
+});
 
 // Add CORS headers for production domain support
 app.use((req, res, next) => {
@@ -211,5 +218,3 @@ app.use((req, res, next) => {
     log(`serving on port ${port}`);
   });
 })();
-
-
