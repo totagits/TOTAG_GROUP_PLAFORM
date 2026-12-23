@@ -91,6 +91,11 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
   const root = "http://127.0.0.1:" + srv.address().port;
   for (let path of ["digital", "training", "diaspora", "admin", "account"])
     assert.equal((await fetch(root + "/services/" + path)).status, 200);
+  const html = await (await fetch(root + "/services/training")).text();
+  const catalog = JSON.parse(Buffer.from(html.match(/data-offers="([^"]+)"/)[1],"base64").toString());
+  assert.equal(catalog.offers.length,9);
+  assert.deepEqual(catalog, await (await fetch(root+"/services/requests/catalog")).json());
+  assert.equal((await fetch(root+"/services/requests/orders")).status,401);
   let cookie = "";
   async function req(path, body, code = 200, role) {
     const file = Buffer.isBuffer(body);
@@ -295,4 +300,12 @@ test("failed schema setup rolls back and releases the connection", async () => {
   }) }));
   assert.deepEqual(calls.slice(-2), ["ROLLBACK","release"]);
   assert.equal(isServiceDirector({id:1,isActive:true}),false);
+});
+
+test("wrapped station directory, disabled and ambiguous IDs",async()=>{
+  const verify = row => verifiedStation({key:"fixture",wallets:{}},async()=> Response.json({success:true,data:[row]}));
+  const row = {merchant_name:"TOTAG IT Services", id:"station1"};
+  assert.equal((await verify(row)).wallets["it-services"],row.id);
+  assert.equal(await verify({...row,active:false}),null);
+  assert.equal(await verify({...row,sub_merchant_id:"station2"}),null);
 });

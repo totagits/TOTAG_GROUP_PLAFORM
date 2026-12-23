@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id),
   main = $("main"),
-  root = "/api/service-desk",
+  root = "/services/requests",
   path = location.pathname.replace(/\/$/, "").split("/")[2] || "",
   admin = path === "admin",
   api = root + (admin ? "/staff" : "");
@@ -51,7 +51,7 @@ async function request(url, body, file) {
   const v = await r.json().catch(() => null);
   if (!r.ok || !v)
     throw Object.assign(
-      Error(v?.message || "Unable to complete this request."),
+      Error(v?.message || "Request failed (HTTP " + r.status + "). Please refresh or contact TOTAG."),
       { code: r.status },
     );
   return v;
@@ -522,7 +522,9 @@ main.onsubmit = (e) => {
   let data = Object.fromEntries(new FormData(e.target));
   act(e.target, e.submitter?.value || e.target.dataset.form, data, data.file);
 };
-request(root + "/catalog")
+Promise.resolve().then(() => JSON.parse(new TextDecoder().decode(
+  Uint8Array.from(atob(document.body.dataset.offers), ch => ch.charCodeAt(0))
+)))
   .then((d) => {
     catalog = d;
     return admin || path === "account" ? refresh() : landing();
