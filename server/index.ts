@@ -1,3 +1,4 @@
+import { prepareServices } from './services/release.mjs';
 import { mountServices } from './services/orders.mjs';
 import { mountStaffParking } from './cargo/staff.mjs';
 import { requireOperationsAccess, rejectOrigin } from './operationsSessions';
@@ -95,6 +96,7 @@ app.post(
 );
 
 // Private service requests must terminate before the shared response logger.
+await prepareServices(parkingPool);
 mountServices(app, parkingPool, requireOperationsAccess('services'), rejectOrigin);
 app.get('/api/service-availability', (_req, res) => {
   res.set('Cache-Control','no-store').json({enabled:process.env.SERVICE_PORTAL === 'on'});

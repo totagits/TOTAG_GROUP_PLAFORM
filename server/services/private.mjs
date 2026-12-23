@@ -15,9 +15,12 @@ const schema = z.object({
   basics: z.array(row).length(2),
   practical: z.array(row).length(5),
 });
+let runtimeCourses;
+export function validatedCourses(input) { return runtimeCourses = schema.parse(input); }
 export function readCourses(path = process.env.SERVICE_COURSE_FILE) {
-  if (!path) return null;
   try {
+    if (runtimeCourses) return runtimeCourses;
+    if (!path) return null;
     return schema.parse(JSON.parse(readFileSync(path, "utf8")));
   } catch {
     console.error(
