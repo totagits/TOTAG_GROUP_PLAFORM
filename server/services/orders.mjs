@@ -1,3 +1,5 @@
+import { serviceConfig, bindDirector } from "./release.mjs";
+import { activate } from "./invite.mjs";
 import { readFileSync } from "node:fs";
 import { verifiedStation } from "./station.mjs";
 import { readCourses } from "./private.mjs";
@@ -7,7 +9,7 @@ import express from "express";
 import { areas, offers, course, lesson } from "./catalog.mjs";
 import { hashPassword, verifyPassword } from "../core/passwords.ts";
 import {
-  merchantCredentials,
+  readLiveSoxaraNotification,
   createLiveSoxaraLink,
   soxaraCheckoutUrl,
   matchesSoxaraOrderAmount,
@@ -112,10 +114,20 @@ export function mountServices(
   rejectOrigin,
   provider = {
     config: () =>
-      process.env.SERVICE_CHECKOUT === "live" ? verifiedStation(merchantCredentials()) : null,
+      process.env.SERVICE_CHECKOUT === "live" ? verifiedStation(serviceConfig()) : null,
     checkout: createLiveSoxaraLink,
   },
 ) {
+  app.post("/services/soxara/webhook",express.raw({type:"application/json",limit:"64kb"}),async(req,res)=>{
+    const config=serviceConfig();
+    if (!config || (process.env.SERVICE_PORTAL!=="on" && process.env.SERVICE_WEBHOOK_ONLY!=="on")) return res.sendStatus(404);
+    let notice;
+    try {
+      notice=readLiveSoxaraNotification(req.body,req.get("Soxara-Signature")??"",config.secret,Math.floor(Date.now()/1000));
+    } catch {return res.sendStatus(400);}
+    try {return res.sendStatus((await settleService(pool,notice))??204);}
+    catch {return res.sendStatus(503);}
+  });
   if (process.env.SERVICE_PORTAL !== "on") return;
   const bank = provider.courses ?? readCourses();
   const pub = resolve("server/services/public");
@@ -192,6 +204,13 @@ export function mountServices(
       429,
     );
   }
+  api.post("/activate",wrap(async r=>{
+    throttle("setup:"+r.ip,10);
+    const user=await activate(pool,process.env.SERVICE_DIRECTOR_LOGIN,r.body?.token,r.body?.password);
+    guard(user,"Setup link invalid or expired. Use a password of 14 to 72 bytes.",400);
+    bindDirector(user);
+    return {ok:true};
+  }));
   api.get(
     "/catalog",
     wrap(() => ({ areas, offers })),

@@ -1,3 +1,17 @@
+import { invite } from "./invite.mjs";
+let ready=false;
+export function serviceConfig() {
+  return merchantCredentials({
+    APP_ENV:process.env.APP_ENV, SOXARA_LIVE_ENABLED:"true",
+    SOXARA_LIVE_API_KEY:process.env.SERVICE_SOXARA_KEY,
+    SOXARA_LIVE_WEBHOOK_SECRET:process.env.SERVICE_SOXARA_SECRET
+  });
+}
+export function bindDirector(user) {
+  directorId=user.id;
+  directorUsername=user.username;
+  if (ready) process.env.SERVICE_CHECKOUT="live";
+}
 import { readFileSync } from "node:fs";
 import { verifiedStation } from "./station.mjs";
 import { merchantCredentials } from "../soxaraPayments.ts";
@@ -35,19 +49,23 @@ export async function prepareServices(pool) {
     if (release.portal !== true || !validatedCourses(release.courses)) throw Error();
     await provision(pool);
     process.env.SERVICE_PORTAL = "on";
+    const login = process.env.SERVICE_DIRECTOR_LOGIN;
     const { rows } = await pool.query(
-      "SELECT id, username FROM users WHERE (lower(username)=lower($1) OR lower(email)=lower($1)) AND is_active=true AND created_at < $2 AND role IN ('admin','super_admin','general_manager','director','ceo','service_director')",
-      [process.env.SERVICE_DIRECTOR_LOGIN || release.director, "2026-12-23 00:00:00"]);
-    directorId = rows.length === 1 ? rows[0].id : undefined;
-    directorUsername = directorId ? rows[0].username : undefined;
+      "SELECT u.id,u.username FROM service_director_invite i JOIN users u ON i.staff_id=u.id WHERE i.login=$1 AND u.is_active=true AND u.role='service_director' AND u.department='services'",[login]);
+    if (rows.length===1) bindDirector(rows[0]);
+    else if (process.env.NODE_ENV==="production" && process.env.APP_ENV!=="codex-staging" && login==="info@totaggroup.com") {
+      void import("../emailService.ts").then(({sendSaaSEmail}) => invite(pool,login,sendSaaSEmail))
+        .catch(()=>console.warn("[services] invitation unavailable"));
+    }
     console.info("[services] schema ready, 7 lessons validated, director " + (directorId ? "matched" : "unmatched"));
-    const config = merchantCredentials();
+    const config = serviceConfig();
     const wallet = config && await verifiedStation(config, async (...args) => {
       const reply = await fetch(...args);
       console.info("[services] directory HTTP " + reply.status);
       return reply;
     });
-    const enabled = !!(release.checkout === true && wallet && directorId && process.env.SERVICE_CHECKOUT !== "off");
+    ready = !!(release.checkout === true && wallet && process.env.SERVICE_CHECKOUT !== "off");
+    const enabled = ready && directorId;
     process.env.SERVICE_CHECKOUT = enabled ? "live" : "off";
     console.info("[services] station " + (!config ? "configuration incomplete" : wallet ? "verified" : "unverified") + ", checkout " + (enabled ? "enabled" : "paused"));
   } catch {
