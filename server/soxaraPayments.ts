@@ -36,7 +36,7 @@ const eventSchema = z.object({
   data: z.object({ payment: paymentSchema, link: linkSchema.pick({ id: true, sub_merchant_id: true, user_id: true }) }),
 });
 
-export function liveSoxaraConfig(env = process.env) {
+export function merchantCredentials(env = process.env) {
   const key = env.SOXARA_LIVE_API_KEY ?? "";
   const secret = env.SOXARA_LIVE_WEBHOOK_SECRET;
   if (env.APP_ENV === "codex-staging" || env.SOXARA_LIVE_ENABLED !== "true" ||
@@ -44,14 +44,20 @@ export function liveSoxaraConfig(env = process.env) {
   try {
     const wallets = walletSchema.parse(JSON.parse(env.SOXARA_LIVE_SUB_MERCHANT_IDS ?? "{}"));
     const ids = Object.values(wallets);
-    if (!wallets.catering || new Set(ids).size !== ids.length) return null;
-    return { key, secret, wallets: { ...wallets, catering: wallets.catering } };
+    if (new Set(ids).size !== ids.length) return null;
+    return { key, secret, wallets };
   } catch {
     return null;
   }
 }
 
-type Config = NonNullable<ReturnType<typeof liveSoxaraConfig>>;
+export function liveSoxaraConfig(env = process.env) {
+  const config = merchantCredentials(env);
+  if (!config?.wallets.catering) return null;
+  return { ...config, wallets: { ...config.wallets, catering: config.wallets.catering } };
+}
+
+type Config = NonNullable<ReturnType<typeof merchantCredentials>>;
 
 export class SoxaraCheckoutError extends Error {
   constructor(public readonly category: string, message: string) {

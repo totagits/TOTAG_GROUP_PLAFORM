@@ -1,3 +1,4 @@
+import { verifiedStation } from "./station.mjs";
 import { readCourses } from "./private.mjs";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { resolve } from "node:path";
@@ -5,7 +6,7 @@ import express from "express";
 import { areas, offers, course, lesson } from "./catalog.mjs";
 import { hashPassword, verifyPassword } from "../core/passwords.ts";
 import {
-  liveSoxaraConfig,
+  merchantCredentials,
   createLiveSoxaraLink,
   soxaraCheckoutUrl,
   matchesSoxaraOrderAmount,
@@ -110,7 +111,7 @@ export function mountServices(
   rejectOrigin,
   provider = {
     config: () =>
-      process.env.SERVICE_CHECKOUT === "live" ? liveSoxaraConfig() : null,
+      process.env.SERVICE_CHECKOUT === "live" ? verifiedStation(merchantCredentials()) : null,
     checkout: createLiveSoxaraLink,
   },
 ) {
@@ -321,7 +322,7 @@ export function mountServices(
           params,
         )
       ).rows;
-      const config = provider.config();
+      const config = await provider.config();
       for (const o of rows) {
         o.payable =
           !!route(config, o.area) && (!course(o.sku).length || !!bank);
@@ -429,7 +430,7 @@ export function mountServices(
         "Payment unavailable.",
         409,
       );
-      const config = provider.config(),
+      const config = await provider.config(),
         key = route(config, o.area);
       guard(
         key && (!course(o.sku).length || bank),

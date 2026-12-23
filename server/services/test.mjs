@@ -262,3 +262,22 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
   await req("/auth", { ...acc, mode: "login" });
   assert.equal((await req(u + "/lesson")).complete, true);
 });
+
+import { verifiedStation } from "./station.mjs";
+import { liveSoxaraConfig, merchantCredentials } from "../soxaraPayments.ts";
+test("IT station requires one verified match, independently of Kitchen", async () => {
+  const env = { SOXARA_LIVE_ENABLED:"true", SOXARA_LIVE_API_KEY:"sxm_live_fixture",
+    SOXARA_LIVE_WEBHOOK_SECRET:"fixture", APP_ENV:"production" };
+  assert.equal(liveSoxaraConfig(env), null);
+  const config = merchantCredentials(env);
+  const station = { merchant_name:"TOTAG IT Services", id:"test_it" };
+  const reply = (...sub_merchants) => async () => Response.json({sub_merchants});
+  assert.equal((await verifiedStation(config,reply(station))).wallets["it-services"],station.id);
+  for (const rows of [[], [station,station], [{...station,merchant_name:"TOTAG Kitchen"}]]) {
+    assert.equal(await verifiedStation(config,reply(...rows)),null);
+  }
+  for (const wallets of [{catering:station.id},{"it-services":"different"}]) {
+    assert.equal(await verifiedStation({...config,wallets},reply(station)),null);
+  }
+  assert.equal(await verifiedStation(config,async()=>new Response(null,{status:403})),null);
+});
