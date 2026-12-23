@@ -1,0 +1,261 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  --tone: #075c55;
+  --pale: #d8f4e9;
+  background: #f5f6f4;
+  color: #132c40;
+  margin: 0;
+  font: 16px/1.55 system-ui;
+}
+body.training {
+  --tone: #45347e;
+  --pale: #ece7ff;
+}
+body.diaspora {
+  --tone: #863e24;
+  --pale: #ffe9ce;
+}
+nav,
+main,
+footer {
+  max-width: 1160px;
+  margin: auto;
+  padding: 22px 5%;
+}
+header {
+  background: white;
+  border-bottom: 1px solid #dfe5e2;
+}
+nav,
+.bar {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.brand {
+  margin-right: auto;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: -1px;
+}
+.brand small,
+.tag {
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+a {
+  color: var(--tone);
+  font-weight: 650;
+  text-underline-offset: 4px;
+}
+nav a {
+  text-decoration: none;
+  font-size: 14px;
+}
+nav a:hover {
+  text-decoration: underline;
+}
+section,
+article {
+  background: white;
+  border: 1px solid #dbe4e2;
+  border-radius: 20px;
+  padding: clamp(18px, 3vw, 32px);
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.hero {
+  color: white;
+  background: var(--tone);
+  border: 0;
+  padding: clamp(25px, 5vw, 64px);
+  background-image: radial-gradient(
+    circle at 108% 0%,
+    transparent 20%,
+    #ffffff15 20% 31%,
+    transparent 31% 40%,
+    #ffffff0c 40% 50%,
+    transparent 50%
+  );
+}
+.hero p {
+  max-width: 640px;
+  font-size: 18px;
+}
+.hero .tag {
+  color: var(--pale);
+}
+h1,
+h2,
+h3 {
+  line-height: 1.14;
+  letter-spacing: -0.035em;
+  margin: 14px 0;
+}
+h1 {
+  font-size: clamp(32px, 5vw, 60px);
+  max-width: 760px;
+}
+h2 {
+  font-size: 26px;
+}
+h3 {
+  font-size: 20px;
+}
+p {
+  margin: 12px 0 18px;
+  white-space: pre-line;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  gap: 16px;
+}
+.grid article {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+.grid article a:last-child {
+  margin-top: auto;
+}
+.pill,
+.hint {
+  display: inline-block;
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: var(--pale);
+  color: var(--tone);
+  font-weight: 650;
+}
+.hint {
+  display: block;
+  margin: 14px 0;
+  font-weight: 500;
+  white-space: pre-line;
+}
+.price {
+  color: var(--tone);
+  font-size: 27px;
+  font-weight: 750;
+}
+button,
+.btn {
+  font: inherit;
+  display: inline-block;
+  cursor: pointer;
+  padding: 12px 17px;
+  border-radius: 10px;
+  border: 0;
+  color: white;
+  background: var(--tone);
+  font-weight: 650;
+  text-decoration: none;
+  margin: 5px 4px 5px 0;
+  text-align: center;
+}
+button:hover,
+.btn:hover {
+  filter: brightness(1.12);
+}
+button:disabled {
+  opacity: 0.65;
+}
+button.alt {
+  background: var(--pale);
+  color: var(--tone);
+}
+details {
+  margin: 14px 0;
+}
+summary {
+  cursor: pointer;
+  color: var(--tone);
+  font-weight: bold;
+}
+label {
+  display: block;
+  font-weight: 650;
+  margin: 12px 0;
+}
+input,
+select,
+textarea {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #a7b9b9;
+  background: white;
+  font: inherit;
+  color: inherit;
+  border-radius: 9px;
+  margin: 6px 0;
+}
+textarea {
+  min-height: 90px;
+}
+input[type="radio"] {
+  display: inline;
+  width: auto;
+  margin-right: 8px;
+}
+form {
+  max-width: 680px;
+}
+small {
+  color: #435d71;
+}
+progress {
+  width: 100%;
+  accent-color: var(--tone);
+}
+#notice {
+  position: fixed;
+  bottom: 15px;
+  left: 5%;
+  right: 5%;
+  max-width: 720px;
+  background: #112d40;
+  color: white;
+  padding: 18px;
+  border-radius: 12px;
+  box-shadow: 0 4px 18px #0002;
+}
+footer {
+  font-size: 14px;
+  margin-top: 32px;
+}
+hr {
+  border: 0;
+  border-top: 1px solid #dde5e5;
+  margin: 20px 0;
+}
+@media (max-width: 540px) {
+  .brand {
+    width: 100%;
+  }
+  nav {
+    padding-block: 12px;
+    gap: 7px 20px;
+  }
+  section,
+  article {
+    border-radius: 14px;
+  }
+  .btn {
+    width: 100%;
+  }
+}
+@media print {
+  header,
+  footer,
+  button,
+  #notice {
+    display: none;
+  }
+}

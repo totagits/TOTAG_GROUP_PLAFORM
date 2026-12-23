@@ -5,6 +5,7 @@ import jwt from "jsonwebtoken";
 import Stripe from "stripe";
 import { z } from "zod";
 import { pool } from "./db";
+import { settleService } from "./services/orders.mjs";
 import { storage } from "./storage";
 import { canManageKitchenMenu, KITCHEN_MENU_ROLES, KITCHEN_SIDES } from "../shared/kitchenCatalog";
 import { decodeKitchenMenuPhoto, kitchenMenuId, kitchenMenuInput, readKitchenMenu, readKitchenMenuPhoto, saveKitchenMenuItem } from "./kitchenMenu";
@@ -13,7 +14,7 @@ import kitchenInventoryRoutes from "./kitchenInventoryRoutes";
 import kitchenStaffRoutes from "./kitchenStaffRoutes";
 import { createSoxaraTestLink, readSoxaraTestNotification } from "../scripts/soxara-kitchen-sandbox";
 
-import { createLiveSoxaraLink, liveSoxaraConfig, lookupLiveSoxaraPayment, matchesSoxaraOrderAmount, matchesSoxaraSettlement, readLiveSoxaraNotification, soxaraCheckoutUrl, SoxaraCheckoutError } from "./soxaraPayments";
+import { createLiveSoxaraLink, merchantCredentials, liveSoxaraConfig, lookupLiveSoxaraPayment, matchesSoxaraOrderAmount, matchesSoxaraSettlement, readLiveSoxaraNotification, soxaraCheckoutUrl, SoxaraCheckoutError } from "./soxaraPayments";
 
 const router = Router();
 const DRIVER_ROLE = "delivery_driver";
@@ -820,7 +821,9 @@ export const kitchenSoxaraTestWebhook = asyncRoute(async (req, res) => {
 
 
 export const liveSoxaraWebhook = asyncRoute(async (req, res) => {
-  const config = liveSoxaraConfig();
+  const kitchen = liveSoxaraConfig();
+  const services = process.env.SERVICE_PORTAL === 'on' || process.env.SERVICE_WEBHOOK_ONLY === 'on';
+  const config = kitchen ?? (services ? merchantCredentials() : null);
   if (!config) return res.sendStatus(404);
   if (!Buffer.isBuffer(req.body)) return res.sendStatus(415);
   let notification;
@@ -831,6 +834,7 @@ export const liveSoxaraWebhook = asyncRoute(async (req, res) => {
     return res.sendStatus(400);
   }
 
+  if (!kitchen) return res.sendStatus((await settleService(pool, notification)) ?? 204);
   const { payment } = notification;
   await ensureDb();
   const match = await pool.query(`
@@ -839,7 +843,13 @@ export const liveSoxaraWebhook = asyncRoute(async (req, res) => {
   `, [payment.payment_link_id]);
   const order = match.rows[0];
   // Other SoXara dashboard links can deliver events to the same endpoint.
-  if (!order) return res.sendStatus(204);
+  if (!order) {
+    if (process.env.SERVICE_PORTAL === 'on' || process.env.SERVICE_WEBHOOK_ONLY === 'on') {
+      const result = await settleService(pool, notification);
+      if (result !== null) return res.sendStatus(result);
+    }
+    return res.sendStatus(204);
+  }
   return res.sendStatus(await applyLiveSoxaraPayment(order, notification));
 });
 

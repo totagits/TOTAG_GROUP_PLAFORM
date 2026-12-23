@@ -1,0 +1,532 @@
+const $ = (id) => document.getElementById(id),
+  main = $("main"),
+  root = "/api/service-desk",
+  path = location.pathname.replace(/\/$/, "").split("/")[2] || "",
+  admin = path === "admin",
+  api = root + (admin ? "/staff" : "");
+const esc = (x) =>
+  String(x ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+const price = (c) => "US$" + (c / 100).toFixed(2),
+  date = (v) =>
+    new Date(/^\d+$/.test(v) ? Number(v) : v).toLocaleString("en-GB", {
+      timeZone: "Africa/Monrovia",
+      dateStyle: "medium",
+      timeStyle: "short",
+    }) + " GMT";
+let catalog,
+  user,
+  rows = [],
+  timer,
+  poll,
+  reg = false,
+  selected = new URLSearchParams(location.search).get("order"),
+  filter = "";
+const offer = (sku) => catalog.offers.find((x) => x.sku === sku);
+const notify = (msg) => {
+  clearTimeout(timer);
+  $("notice").textContent = msg;
+  $("notice").hidden = false;
+  timer = setTimeout(() => ($("notice").hidden = true), 6500);
+};
+const go = (a, label, alt = false) =>
+  '<button type="button" data-action="' +
+  a +
+  '" class="' +
+  (alt ? "alt" : "") +
+  '">' +
+  esc(label) +
+  "</button>";
+async function request(url, body, file) {
+  const headers = { "X-Service-Request": "1" };
+  if (file) {
+    headers["Content-Type"] = "application/octet-stream";
+    headers["X-File-Name"] = file.name.replace(/[^a-zA-Z0-9 _.-]/g, "_");
+  } else if (body) headers["Content-Type"] = "application/json";
+  const r = await fetch(url, {
+    method: body || file ? "POST" : "GET",
+    headers,
+    body: file || (body ? JSON.stringify(body) : undefined),
+    cache: "no-store",
+  });
+  const v = await r.json().catch(() => null);
+  if (!r.ok || !v)
+    throw Object.assign(
+      Error(v?.message || "Unable to complete this request."),
+      { code: r.status },
+    );
+  return v;
+}
+function landing() {
+  const group = catalog.areas[path];
+  const [label, title, desc] = group || [
+    "TOTAG • Liberia",
+    "What do you need today?",
+    "Get help with a document, learn practical AI skills or follow up on a project in Liberia. Use one service account for your orders, appointments and learning.",
+  ];
+  document.title = label + " | TOTAG";
+  document.body.className = group ? path : "";
+  main.innerHTML =
+    '<section class="hero"><div class="tag">' +
+    label +
+    "</div><h1>" +
+    title +
+    "</h1><p>" +
+    desc +
+    '</p></section><div class="grid">' +
+    (group
+      ? catalog.offers
+          .filter((x) => x.area === path)
+          .map(
+            (x) =>
+              '<article><div class="price">' +
+              price(x.cents) +
+              "</div><h2>" +
+              x.name +
+              "</h2><p>" +
+              x.detail +
+              '</p><a class="btn" href="/services/account?order=' +
+              x.sku +
+              '">' +
+              (x.course ? "Enrol" : "Request service") +
+              "</a></article>",
+          )
+      : Object.entries(catalog.areas).map(
+          ([k, a], i) =>
+            '<article><div class="tag">0' +
+            (i + 1) +
+            "</div><h2>" +
+            a[0] +
+            "</h2><p>" +
+            a[2] +
+            '</p><a class="btn" href="/services/' +
+            k +
+            '">Explore services →</a></article>',
+        )
+    ).join("") +
+    "</div><section><h3>How it works</h3><p>Sign in, choose your service and follow the instructions in your workspace. We review personal requests before checkout. Self-paced lessons open automatically after Soxara confirms full payment.</p><small>For individual work, confirm scope, timing and cancellation terms before paying. Do not send account passwords, PINs or original identity documents.</small></section>";
+}
+function login() {
+  main.innerHTML =
+    '<section><div class="tag">' +
+    (admin ? "Staff access" : "Customer account") +
+    "</div><h1>" +
+    (reg ? "Create an account" : "Sign in") +
+    "</h1><p>" +
+    esc(offer(selected)?.name || "TOTAG services") +
+    '</p><form data-form="login">' +
+    (reg
+      ? '<label>Full name<input name="name" required minlength="2" maxlength="100"></label>'
+      : "") +
+    "<label>" +
+    (admin ? "Staff username" : "Email") +
+    '<input name="email" type="' +
+    (admin ? "text" : "email") +
+    '" autocomplete="username" required></label><label>Password<input type="password" autocomplete="' +
+    (reg ? "new" : "current") +
+    '-password" required name="password" minlength="' +
+    (admin ? 1 : 12) +
+    '"></label><button>' +
+    (reg ? "Register" : "Sign in") +
+    "</button>" +
+    (admin
+      ? ""
+      : go("switch", reg ? "Use existing account" : "Create account", true)) +
+    "</form><p><small>" +
+    (admin
+      ? "Use your assigned operations credentials."
+      : "Use at least 12 characters. This account covers all three services.") +
+    "</small></p></section>";
+}
+function controls(o) {
+  const u = offer(o.sku),
+    paid = o.status === "paid",
+    open = !["declined", "closed"].includes(o.stage);
+  let html = "";
+  if (admin) {
+    if (o.stage === "review")
+      html +=
+        go("approve", "Approve for checkout") + go("decline", "Decline", true);
+    if (o.booking === "requested") html += go("confirm", "Confirm appointment");
+    if (paid && u.course)
+      html += go(
+        o.suspended ? "restore" : "suspend",
+        o.suspended ? "Restore course" : "Suspend course",
+        true,
+      );
+    html +=
+      '<form data-form="note"><label>Customer update<textarea name="feedback" maxlength="1200" required>' +
+      esc(o.feedback) +
+      "</textarea></label><button>Save update</button>" +
+      (!u.course && o.stage === "working"
+        ? '<button value="deliver">Mark delivered</button>'
+        : "") +
+      "</form>" +
+      go("history", "View activity", true);
+  } else {
+    if (o.stage === "approved")
+      html += o.payable
+        ? go("pay", "Pay " + price(o.cents) + " with Soxara")
+        : "<p>Payment is currently unavailable. Please contact TOTAG.</p>";
+    if (o.stage === "review")
+      html +=
+        "<p>Awaiting staff review. Check back for your approval and checkout link.</p>";
+    if (o.stage === "delivered") html += go("accept", "Accept delivery");
+    if (paid && u.course && !o.suspended)
+      html += go(
+        "learn",
+        o.completed
+          ? "Completion record"
+          : o.progress
+            ? "Resume learning"
+            : "Begin lesson",
+      );
+    if (o.suspended) html += "<p>Access paused. Contact TOTAG.</p>";
+    if (!u.course && open && !o.slot && o.stage !== "delivered")
+      html +=
+        '<details><summary>Request an appointment</summary><form data-form="request"><label>Start time in Liberia (GMT) • choose a whole hour<input name="slot" type="datetime-local" step="3600" required></label><small>Choose a time in the next 90 days. Wait for staff confirmation.</small><br><button>Request time</button></form></details>';
+  }
+  if (o.slot)
+    html +=
+      "<p>" +
+      esc(o.booking) +
+      " • " +
+      date(o.slot) +
+      "</p>" +
+      go("release", "Cancel appointment", true);
+  if (!u.course)
+    html +=
+      "<details><summary>Documents and deliverables</summary>" +
+      go("files", "List files", true) +
+      '<div class="files"></div>' +
+      (open
+        ? '<form data-form="upload"><label>PDF, PNG, JPG or TXT • 3 MB maximum<input type="file" name="file" required accept=".pdf,.png,.jpg,.jpeg,.txt"></label><small>Remove private information that is unnecessary for this order. Use simple filenames.</small><br><button>Upload file</button></form>'
+        : "") +
+      "</details>";
+  return html + '<div class="activity"></div>';
+}
+function dashboard() {
+  const x = admin ? null : offer(selected);
+  main.innerHTML =
+    '<div class="bar"><div class="tag">' +
+    esc(user.name) +
+    "</div>" +
+    go("refresh", "Refresh", true) +
+    go("logout", "Sign out", true) +
+    "</div><h1>" +
+    (admin ? "Service operations" : "My workspace") +
+    "</h1>" +
+    (x
+      ? "<section><h2>" +
+        x.name +
+        " · " +
+        price(x.cents) +
+        "</h2><p>" +
+        x.detail +
+        '</p><form data-form="order">' +
+        (x.course
+          ? "<p>Your lessons are saved to this account after payment.</p>"
+          : '<label>What do you need? Include your deadline.<textarea required minlength="4" maxlength="2000" name="brief"></textarea></label>') +
+        "<button>" +
+        (x.course ? "Create enrolment" : "Submit request") +
+        "</button>" +
+        go("cancel", "Cancel", true) +
+        "</form></section>"
+      : "") +
+    '<div class="bar"><span class="pill">' +
+    rows.length +
+    ' orders</span><span class="pill">' +
+    rows.filter((o) => o.status === "paid").length +
+    ' paid</span><span class="pill">' +
+    rows.filter((o) => o.booking === "requested").length +
+    ' times requested</span></div><label>Show<select id="filter">' +
+    [
+      "",
+      "pending",
+      "failed",
+      "paid",
+      "review",
+      "working",
+      "delivered",
+      "closed",
+      "requested",
+      "confirmed",
+    ]
+      .map(
+        (k) =>
+          '<option value="' +
+          k +
+          '" ' +
+          (k === filter ? "selected" : "") +
+          ">" +
+          (k || "All orders") +
+          "</option>",
+      )
+      .join("") +
+    "</select></label>" +
+    (rows
+      .filter((o) => !filter || [o.stage, o.booking, o.status].includes(filter))
+      .map(
+        (o) =>
+          '<article data-id="' +
+          o.id +
+          '"><div class="tag">' +
+          esc(o.area) +
+          " · " +
+          date(o.created) +
+          "</div><h2>" +
+          esc(offer(o.sku)?.name) +
+          " · " +
+          price(o.cents) +
+          "</h2><small>Reference " +
+          o.id +
+          "</small>" +
+          (admin ? "<p>" + esc(o.name) + " · " + esc(o.email) + "</p>" : "") +
+          "<p>" +
+          esc(o.brief) +
+          '</p><div class="pill">Payment ' +
+          esc(o.status) +
+          " · " +
+          esc(o.stage) +
+          "</div>" +
+          (o.paid_at
+            ? "<p>Payment confirmed " + date(o.paid_at) + "</p>"
+            : "") +
+          (o.feedback ? '<p class="hint">' + esc(o.feedback) + "</p>" : "") +
+          (o.total
+            ? "<p>" +
+              o.progress +
+              " of " +
+              o.total +
+              ' lessons complete</p><progress value="' +
+              o.progress +
+              '" max="' +
+              o.total +
+              '"></progress>'
+            : "") +
+          "<div>" +
+          controls(o) +
+          "</div></article>",
+      )
+      .join("") ||
+      '<section>No matching orders. <a href="/services">View services</a></section>');
+  $("filter").onchange = (e) => {
+    filter = e.target.value;
+    dashboard();
+  };
+}
+async function refresh() {
+  clearInterval(poll);
+  try {
+    const data = await request(api + "/orders");
+    user = data.user;
+    rows = data.rows;
+    dashboard();
+    if (!admin && rows.some((o) => o.stage === "approved" && o.payable)) {
+      let checks = 0;
+      poll = setInterval(async () => {
+        if (++checks > 36) clearInterval(poll);
+        try {
+          const d = await request(api + "/orders");
+          if (
+            d.rows.some(
+              (x) =>
+                x.status === "paid" &&
+                rows.some((o) => o.id === x.id && o.status !== "paid"),
+            )
+          ) {
+            clearInterval(poll);
+            rows = d.rows;
+            if (
+              !main.querySelector("form:focus-within") &&
+              !main.querySelector("details[open]")
+            )
+              dashboard();
+            notify("Payment confirmed. Refresh if needed to open your order.");
+          }
+        } catch {
+          clearInterval(poll);
+        }
+      }, 5000);
+    }
+  } catch (e) {
+    if (e.code === 401 || e.code === 403) login();
+    else throw e;
+  }
+}
+async function learn(o, n) {
+  clearInterval(poll);
+  const l = await request(
+    api + "/orders/" + o.id + "/lesson" + (n === undefined ? "" : "?step=" + n),
+  );
+  let content = l.complete
+    ? '<div class="tag">TOTAG Education • Completion record</div><h1>' +
+      esc(user.name) +
+      "</h1><h2>" +
+      esc(offer(o.sku).name) +
+      "</h2><p>Completed all " +
+      l.total +
+      " checks on " +
+      date(o.completed) +
+      ".</p><small>Internal course record • " +
+      o.id +
+      "</small><br>" +
+      go("print", "Print record")
+    : '<div class="tag">Lesson ' +
+      (l.step + 1) +
+      " of " +
+      l.total +
+      "</div><h1>" +
+      esc(l.title) +
+      "</h1><p>" +
+      esc(l.reading) +
+      '</p><div class="hint"><b>Try it yourself</b><p>' +
+      esc(l.exercise) +
+      "</p></div><details><summary>Compare your work</summary><p>" +
+      esc(l.example) +
+      "</p></details>" +
+      (l.step === o.progress
+        ? '<form data-form="answer"><h3>' +
+          esc(l.question) +
+          "</h3>" +
+          l.choices
+            .map(
+              (v, i) =>
+                '<label><input required type="radio" name="choice" value="' +
+                i +
+                '">' +
+                esc(v) +
+                "</label>",
+            )
+            .join("") +
+          "<button>Check answer</button></form>"
+        : "<p>Passed • Review</p>");
+  main.innerHTML =
+    go("refresh", "← My workspace", true) +
+    '<article data-id="' +
+    o.id +
+    '">' +
+    content +
+    "<hr>" +
+    Array.from({ length: Math.min(l.total, o.progress + 1) }, (_, i) =>
+      go("step" + i, "Lesson " + (i + 1), true),
+    ).join("") +
+    (o.completed ? go("learn", "Record", true) : "") +
+    "</article>";
+  window.scrollTo(0, 0);
+}
+function clearSelection() {
+  selected = null;
+  history.replaceState(null, "", "/services/account");
+}
+async function run(el, a, b = {}, file) {
+  const id = el.closest("article")?.dataset.id,
+    o = rows?.find((x) => x.id === id),
+    base = api + "/orders/" + id;
+  if (a === "switch") {
+    reg = !reg;
+    return login();
+  }
+  if (a === "login")
+    await request(
+      admin ? "/api/auth/login" : root + "/auth",
+      admin
+        ? { username: b.email, password: b.password, workspace: "services" }
+        : { ...b, mode: reg ? "register" : "login" },
+    );
+  else if (a === "logout") {
+    clearInterval(poll);
+    await request(admin ? "/api/auth/logout" : root + "/logout", {});
+    rows = [];
+    user = null;
+    reg = false;
+    return login();
+  } else if (a === "order") {
+    await request(api + "/orders", { sku: selected, brief: b.brief });
+    clearSelection();
+    filter = "";
+  } else if (a === "cancel") clearSelection();
+  else if (a === "pay") {
+    let result = await request(base + "/pay", {});
+    location.assign(result.url);
+    return;
+  } else if (a === "files" || a === "upload") {
+    if (file) {
+      if (file.size > 3145728) throw Error("Maximum file size is 3 MB.");
+      await request(base + "/files", null, file);
+      el.reset();
+    }
+    const files = await request(base + "/files");
+    el.closest("article").querySelector(".files").innerHTML =
+      files
+        .map(
+          (f) =>
+            '<p><a href="' +
+            api +
+            "/files/" +
+            f.id +
+            '">' +
+            esc(f.filename) +
+            "</a> • " +
+            f.actor +
+            " • " +
+            date(f.created) +
+            "</p>",
+        )
+        .join("") || "No files yet.";
+    return;
+  } else if (a === "history") {
+    el.closest("article").querySelector(".activity").textContent = (
+      await request(base + "/history")
+    )
+      .map((e) => date(e.created) + " · " + e.actor + " · " + e.action)
+      .join(" / ");
+    return;
+  } else if (a === "learn" || a.startsWith("step"))
+    return learn(o, a === "learn" ? undefined : Number(a.slice(4)));
+  else if (a === "answer") {
+    const r = await request(base + "/answer", {
+      step: o.progress,
+      choice: Number(b.choice),
+    });
+    notify(r.why);
+    if (r.correct) {
+      rows = (await request(api + "/orders")).rows;
+      await learn(rows.find((v) => v.id === id));
+    }
+    return;
+  } else if (a === "print") return window.print();
+  else if (a !== "refresh") {
+    if (a === "request") b.slot = new Date(b.slot + "Z").toISOString();
+    await request(base + "/action", { action: a, ...b });
+  }
+  await refresh();
+}
+async function act(el, ...args) {
+  const buttons = [...main.querySelectorAll("button")];
+  buttons.forEach((b) => (b.disabled = true));
+  try {
+    await run(el, ...args);
+  } catch (e) {
+    if (e.code === 401) login();
+    notify(e.message);
+  } finally {
+    buttons.forEach((b) => (b.disabled = false));
+  }
+}
+main.onclick = (e) => {
+  const a = e.target.dataset.action;
+  if (a) act(e.target, a);
+};
+main.onsubmit = (e) => {
+  e.preventDefault();
+  let data = Object.fromEntries(new FormData(e.target));
+  act(e.target, e.submitter?.value || e.target.dataset.form, data, data.file);
+};
+request(root + "/catalog")
+  .then((d) => {
+    catalog = d;
+    return admin || path === "account" ? refresh() : landing();
+  })
+  .catch((e) => {
+    main.textContent = e.message;
+  });

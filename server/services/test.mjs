@@ -1,0 +1,283 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHmac, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import express from "express";
+import { mountServices, settleService } from "./orders.mjs";
+import { readLiveSoxaraNotification } from "../soxaraPayments.ts";
+import { course } from "./catalog.mjs";
+
+// Use a disposable Postgres database in CI. Local fallback translates only bind syntax and row locks.
+async function database(t) {
+  const schema = readFileSync("server/services/schema.sql", "utf8");
+  if (process.env.SERVICE_TEST_DB) {
+    const { default: pg } = await import("pg");
+    const ns = "test_" + randomUUID().replaceAll("-", "");
+    const pool = new pg.Pool({
+      options: "-c search_path=" + ns,
+      connectionString: process.env.SERVICE_TEST_DB,
+      max: 1,
+    });
+    await pool.query("CREATE SCHEMA " + ns);
+    t.after(async () => {
+      await pool.query("DROP SCHEMA " + ns + " CASCADE");
+      await pool.end();
+    });
+    await pool.query(schema);
+    return pool;
+  }
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  db.exec(schema);
+  t.after(() => db.close());
+  return {
+    connect() {
+      return this;
+    },
+    release() {},
+    async query(sql, args = []) {
+      const params = [];
+      const st = db.prepare(
+        sql.replace(" FOR UPDATE", "").replace(/\$(\d+)/g, (_, n) => {
+          params.push(args[n - 1]);
+          return "?";
+        }),
+      );
+      try {
+        return { rows: st.all(...params) };
+      } catch (e) {
+        if (e.message.includes("UNIQUE")) e.code = "23505";
+        throw e;
+      }
+    },
+  };
+}
+test("customer, staff, checkout, settlement, coursework, documents and appointments", async (t) => {
+  process.env.SERVICE_PORTAL = "on";
+  const wallets = { "it-services": "wallet", catering: "other-wallet" };
+  const pool = await database(t),
+    app = express();
+  // This fake is only attached to this test process, never to the production router.
+  const guard = (r, res, next) => {
+    res.locals.operationsStaffRole = "service_" + r.get("role");
+    res.locals.operationsStaffId = "fixture";
+    next();
+  };
+  const checkout = async (_, q) => {
+    assert.equal(q.currency, "USD");
+    assert.equal(q.subsidiary, "it-services");
+    if (q.amount === 2500 || q.amount === 4000)
+      return {
+        id: "link" + q.amount,
+        code: "PL-" + q.amount,
+        ownerId: "owner",
+      };
+    assert.equal(q.amount, 3000);
+    return { id: "link1", code: "PL-abc", ownerId: "owner" };
+  };
+  mountServices(app, pool, guard, () => false, {
+    courses: { basics: course("basics"), practical: course("practical") },
+    checkout,
+    config: () => ({ wallets }),
+  });
+  const srv = app.listen(0, "127.0.0.1");
+  t.after(() => srv.close());
+  await new Promise((resolve, reject) => {
+    srv.once("listening", resolve);
+    srv.once("error", reject);
+  });
+  const root = "http://127.0.0.1:" + srv.address().port;
+  for (let path of ["digital", "training", "diaspora", "admin", "account"])
+    assert.equal((await fetch(root + "/services/" + path)).status, 200);
+  let cookie = "";
+  async function req(path, body, code = 200, role) {
+    const file = Buffer.isBuffer(body);
+    const response = await fetch(
+      root + "/api/service-desk" + (role ? "/staff" : "") + path,
+      {
+        headers: {
+          cookie,
+          "X-Service-Request": "1",
+          "X-File-Name": "Brief.pdf",
+          role: role || "",
+          "Content-Type": file
+            ? "application/octet-stream"
+            : "application/json",
+        },
+        method: body ? "POST" : "GET",
+        body: file ? body : JSON.stringify(body),
+      },
+    );
+    const text = await response.text();
+    assert.equal(response.status, code, path + " " + text.slice(0, 140));
+    if (response.headers.get("set-cookie"))
+      cookie = response.headers.get("set-cookie").split(";")[0];
+    return response.headers.get("content-type")?.includes("json")
+      ? JSON.parse(text)
+      : text;
+  }
+  const acc = {
+    name: "Demo User",
+    mode: "register",
+    email: "demo@example.invalid",
+    password: "example-only-12345",
+  };
+  await req("/orders", undefined, 401);
+  await req("/auth", acc);
+  const u =
+    "/orders/" + (await req("/orders", { sku: "practical", cents: 1 })).id;
+  await req("/orders", { sku: "practical" }, 409);
+  await req(u + "/lesson?paid=true", undefined, 403);
+  await req(u + "/action", { action: "approve" }, 409);
+  assert.equal(
+    (await req(u + "/pay", {})).url,
+    "https://checkout.soxara.com/PL-abc",
+  );
+  await req(u + "/lesson", undefined, 403);
+  const sample = {
+    type: "payment.completed",
+    data: {
+      payment: {
+        id: "p1",
+        payment_link_id: "link1",
+        amount: 3000,
+        currency: "USD",
+        status: "completed",
+        environment: "live",
+      },
+      link: { id: "link1", sub_merchant_id: "wallet" },
+    },
+  };
+  const raw = Buffer.from(JSON.stringify(sample)),
+    time = 1700000000;
+  const sig =
+    "t=" +
+    time +
+    ",v1=" +
+    createHmac("sha256", "sample")
+      .update(time + ".")
+      .update(raw)
+      .digest("hex");
+  assert.throws(() => readLiveSoxaraNotification(raw, "", "sample", time));
+  assert.throws(() =>
+    readLiveSoxaraNotification(raw, sig, "sample", time + 400),
+  );
+  const paid = readLiveSoxaraNotification(raw, sig, "sample", time);
+  const settle = (change) =>
+    settleService(pool, { ...paid, payment: { ...paid.payment, ...change } });
+  for (const patch of [
+    { amount: 1 },
+    { currency: "LRD" },
+    { environment: "test" },
+  ])
+    assert.equal(await settle(patch), 409);
+  assert.equal(
+    await settleService(pool, { ...paid, walletId: "another" }),
+    409,
+  );
+  assert.equal(await settle({ payment_link_id: "other" }), null);
+  assert.equal(await settle({ status: "failed" }), 204);
+  await req(u + "/lesson", undefined, 403);
+  assert.equal(await settle({}), 204);
+  assert.equal(await settle({}), 204);
+  assert.equal(await settle({ id: "other" }), 409);
+  await settle({ status: "failed" });
+  await req(u + "/action", { action: "suspend" }, 404, "digital");
+  await req(u + "/action", { action: "suspend" }, 200, "training");
+  await req(u + "/lesson", undefined, 403);
+  await req(u + "/action", { action: "restore" }, 200, "training");
+  await req(u + "/lesson?step=2", undefined, 403);
+  assert.equal(
+    (await req(u + "/answer", { step: 0, choice: 0 })).correct,
+    false,
+  );
+  for (let [step, item] of course("practical").entries()) {
+    const cur = await req(u + "/lesson");
+    assert.equal(cur.step, step);
+    assert.equal(cur.answer, undefined);
+    assert.equal(
+      (await req(u + "/answer", { step, choice: item[6] })).correct,
+      true,
+    );
+    await req(u + "/answer", { step, choice: item[6] }, 409);
+  }
+  assert.equal((await req(u + "/lesson")).complete, true);
+  const d =
+    "/orders/" + (await req("/orders", { sku: "cv", brief: "Sample role" })).id;
+  await req(d + "/files", Buffer.from("badxxx"), 400);
+  await req(d + "/files", Buffer.from("%PDF-1.4"));
+  const f = "/files/" + (await req(d + "/files"))[0].id;
+  assert.equal(await req(f, undefined, 200, "digital"), "%PDF-1.4");
+  await req(f, undefined, 404, "training");
+  await req(d + "/pay", {}, 409);
+  await req(d + "/action", { action: "approve" }, 200, "digital");
+  delete wallets["it-services"];
+  await req(d + "/pay", {}, 503);
+  wallets["it-services"] = "wallet";
+  assert.match((await req(d + "/pay", {})).url, /PL-2500$/);
+  assert.equal(
+    await settle({ payment_link_id: "link2500", amount: 2500 }),
+    409,
+  );
+  assert.equal(
+    await settle({ payment_link_id: "link2500", amount: 2500, id: "p2" }),
+    204,
+  );
+
+  const slot = new Date(
+    Math.ceil(Date.now() / 3600000) * 3600000 + 86400000,
+  ).toISOString();
+  await req(d + "/action", { action: "request", slot });
+  await req(d + "/action", { action: "confirm" }, 200, "digital");
+  await req("/logout", {});
+  await req("/auth", { ...acc, email: "other@example.invalid" });
+  const b =
+    "/orders/" +
+    (await req("/orders", { sku: "compare", brief: "Two quotes" })).id;
+  await req(b + "/action", { action: "approve" }, 200, "diaspora");
+  assert.match((await req(b + "/pay", {})).url, /PL-4000$/);
+  await req(b + "/action", { action: "request", slot }, 409);
+  await req(f, undefined, 404);
+  await req(u + "/lesson", undefined, 404);
+  await req(b + "/action", {
+    action: "request",
+    slot: new Date(+new Date(slot) + 3600000).toISOString(),
+  });
+  const team =
+    "/orders/" +
+    (await req("/orders", { sku: "team", brief: "Team workshop" })).id;
+  await req(team + "/action", {
+    action: "request",
+    slot: new Date(+new Date(slot) + 7200000).toISOString(),
+  });
+  await req(b + "/action", { action: "release" });
+  await req(
+    b + "/action",
+    {
+      action: "request",
+      slot: new Date(+new Date(slot) + 10800000).toISOString(),
+    },
+    409,
+  );
+  await req("/auth", { ...acc, mode: "login" });
+  assert.equal((await req(u + "/lesson")).complete, true);
+});
+
+import { verifiedStation } from "./station.mjs";
+import { liveSoxaraConfig, merchantCredentials } from "../soxaraPayments.ts";
+test("IT station requires one verified match, independently of Kitchen", async () => {
+  const env = { SOXARA_LIVE_ENABLED:"true", SOXARA_LIVE_API_KEY:"sxm_live_fixture",
+    SOXARA_LIVE_WEBHOOK_SECRET:"fixture", APP_ENV:"production" };
+  assert.equal(liveSoxaraConfig(env), null);
+  const config = merchantCredentials(env);
+  const station = { merchant_name:"TOTAG IT Services", id:"test_it" };
+  const reply = (...sub_merchants) => async () => Response.json({sub_merchants});
+  assert.equal((await verifiedStation(config,reply(station))).wallets["it-services"],station.id);
+  for (const rows of [[], [station,station], [{...station,merchant_name:"TOTAG Kitchen"}]]) {
+    assert.equal(await verifiedStation(config,reply(...rows)),null);
+  }
+  for (const wallets of [{catering:station.id},{"it-services":"different"}]) {
+    assert.equal(await verifiedStation({...config,wallets},reply(station)),null);
+  }
+  assert.equal(await verifiedStation(config,async()=>new Response(null,{status:403})),null);
+});
