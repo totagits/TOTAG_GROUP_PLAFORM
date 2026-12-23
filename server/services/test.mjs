@@ -309,3 +309,19 @@ test("wrapped station directory, disabled and ambiguous IDs",async()=>{
   assert.equal(await verify({...row,active:false}),null);
   assert.equal(await verify({...row,sub_merchant_id:"station2"}),null);
 });
+
+import {activate,invite} from "./invite.mjs";
+test("one-time director setup, no duplicate invite or replay",{skip:!process.env.SERVICE_TEST_DB},async t=>{
+ const db=await database(t);
+ await db.query("CREATE TABLE users(id serial primary key,username text,password text,first_name text,last_name text,department text,role text,is_active boolean)");
+ let key, sent=0;
+ const send=async mail=>{sent++;key=mail.htmlContent.match(/#setup=([a-f0-9]{64})/)[1];return true;};
+ const login="staff@example.test", password=randomUUID();
+ await invite(db,login,send);
+ await invite(db,login,send);
+ assert.equal(sent,1);
+ assert.equal(await activate(db,"another",key,password),null);
+ assert.equal(await activate(db,login,key,"short"),null);
+ assert.ok((await activate(db,login,key,password)).id);
+ assert.equal(await activate(db,login,key,password),null);
+});

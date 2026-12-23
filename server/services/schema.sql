@@ -23,3 +23,7 @@ CREATE TABLE IF NOT EXISTS service_events(
 CREATE INDEX IF NOT EXISTS service_history ON service_events(order_id,created);
 CREATE TABLE IF NOT EXISTS service_hours(
  hour_start text PRIMARY KEY, order_id text NOT NULL REFERENCES service_orders(id));
+
+CREATE TABLE IF NOT EXISTS service_director_invite(
+ login text PRIMARY KEY, digest text UNIQUE, expires bigint NOT NULL,
+ staff_id integer UNIQUE, accepted bigint);

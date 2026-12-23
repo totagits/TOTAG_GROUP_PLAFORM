@@ -105,6 +105,11 @@ function landing() {
     ).join("") +
     "</div><section><h3>How it works</h3><p>Sign in, choose your service and follow the instructions in your workspace. We review personal requests before checkout. Self-paced lessons open automatically after Soxara confirms full payment.</p><small>For individual work, confirm scope, timing and cancellation terms before paying. Do not send account passwords, PINs or original identity documents.</small></section>";
 }
+let setupKey = admin && /^#setup=[a-f0-9]{64}$/.test(location.hash) ? location.hash.slice(7) : "";
+function setupDirector(){
+  history.replaceState(null,"",location.pathname);
+  main.innerHTML='<section><div class="tag">Director access</div><h1>Set your password</h1><p>Choose a new password of at least 14 characters. Keep it private.</p><form data-form="activate"><label>New password<input type="password" name="password" minlength="14" maxlength="72" autocomplete="new-password" required></label><label>Repeat password<input type="password" name="repeat" autocomplete="new-password" required></label><button>Activate director access</button></form></section>';
+}
 function login() {
   main.innerHTML =
     '<section><div class="tag">' +
@@ -422,6 +427,13 @@ async function run(el, a, b = {}, file) {
   const id = el.closest("article")?.dataset.id,
     o = rows?.find((x) => x.id === id),
     base = api + "/orders/" + id;
+  if (a === "activate" && setupKey) {
+    if(b.password!==b.repeat) return notify("The passwords do not match.");
+    await request(root+"/activate",{token:setupKey,password:b.password});
+    setupKey="";
+    login();
+    return notify("Access activated. Sign in with your email and new password.");
+  }
   if (a === "switch") {
     reg = !reg;
     return login();
@@ -527,6 +539,7 @@ Promise.resolve().then(() => JSON.parse(new TextDecoder().decode(
 )))
   .then((d) => {
     catalog = d;
+    if(setupKey) return setupDirector();
     return admin || path === "account" ? refresh() : landing();
   })
   .catch((e) => {
