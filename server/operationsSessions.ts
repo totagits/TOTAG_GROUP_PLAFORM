@@ -1,3 +1,4 @@
+import { isServiceDirector } from './services/release.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Express, Request, RequestHandler, Response } from 'express';
@@ -73,7 +74,7 @@ function scopeFor(staff: Staff): Subsidiary | null {
 function compatibleWorkspace(staff: Staff, workspace: z.infer<typeof workspaces>) {
   const role = normalize(staff.role);
   const scope = scopeFor(staff);
-  if (workspace === 'services') return scope === 'services';
+  if (workspace === 'services') return scope === 'services' || isServiceDirector(staff);
   if (workspace === 'cargo') return scope === 'cargo';
   if (workspace === 'farm') return scope === 'farm';
   if (workspace === 'merchant') return scope === 'merchandise' && Object.hasOwn(merchandiseTitles, role);
@@ -83,7 +84,7 @@ function compatibleWorkspace(staff: Staff, workspace: z.infer<typeof workspaces>
 function profile(staff: Staff, workspace: z.infer<typeof workspaces>) {
   const role = normalize(staff.role);
   const { id, username, firstName, lastName, department, isActive } = staff;
-  return { id, username, firstName, lastName, department, isActive, role: workspace === 'merchant' ? merchandiseTitles[role] : role };
+  return { id, username, firstName, lastName, department, isActive, role: workspace === 'services' && isServiceDirector(staff) ? 'service_director' : workspace === 'merchant' ? merchandiseTitles[role] : role };
 }
 
 function tokenHash(req: Request): string | null {
@@ -179,6 +180,11 @@ export function requireOperationsAccess(subsidiary: Subsidiary, roles: string[] 
       if (!staff) {
         res.status(401).json({ success: false, message: 'Sign in with your TOTAG staff account.' });
         return;
+      }
+      if (subsidiary === 'services' && isServiceDirector(staff) && (!roles.length || roles.includes('service_director'))) {
+        res.locals.operationsStaffId = staff.id;
+        res.locals.operationsStaffRole = 'service_director';
+        return next();
       }
       if (scopeFor(staff) !== subsidiary || (roles.length > 0 && !roles.includes(normalize(staff.role)))) {
         res.status(403).json({ success: false, message: 'Your staff assignment does not allow this action.' });

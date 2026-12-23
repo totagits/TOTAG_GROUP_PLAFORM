@@ -1,3 +1,4 @@
+import { provision, isServiceDirector } from "./release.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
@@ -23,7 +24,8 @@ async function database(t) {
       await pool.query("DROP SCHEMA " + ns + " CASCADE");
       await pool.end();
     });
-    await pool.query(schema);
+    await provision(pool);
+    await provision(pool);
     return pool;
   }
   const { DatabaseSync } = await import("node:sqlite");
@@ -280,4 +282,17 @@ test("IT station requires one verified match, independently of Kitchen", async (
     assert.equal(await verifiedStation({...config,wallets},reply(station)),null);
   }
   assert.equal(await verifiedStation(config,async()=>new Response(null,{status:403})),null);
+});
+
+test("failed schema setup rolls back and releases the connection", async () => {
+  const calls = [];
+  await assert.rejects(provision({ connect: async () => ({
+    query: async sql => {
+      calls.push(sql);
+      if (sql.includes("CREATE TABLE")) throw Error("simulated failure");
+    },
+    release: () => calls.push("release"),
+  }) }));
+  assert.deepEqual(calls.slice(-2), ["ROLLBACK","release"]);
+  assert.equal(isServiceDirector({id:1,isActive:true}),false);
 });
