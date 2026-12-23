@@ -1,3 +1,4 @@
+import { studio, engage, silence } from "./studio.js";
 const $ = (id) => document.getElementById(id),
   main = $("main"),
   root = "/services/requests",
@@ -75,7 +76,7 @@ function landing() {
     title +
     "</h1><p>" +
     desc +
-    '</p></section><div class="grid">' +
+    '</p></section>' + (path==="training" ? '<section class="preview"><div class="tag">Free sample · No sign-in needed</div>'+studio(0)+'</section>' : '') + '<div class="grid">' +
     (group
       ? catalog.offers
           .filter((x) => x.area === path)
@@ -107,6 +108,7 @@ function landing() {
         )
     ).join("") +
     "</div><section><h3>How it works</h3><p>Sign in, choose your service and follow the instructions in your workspace. We review personal requests before checkout. Self-paced lessons open automatically after Soxara confirms full payment.</p><small>For individual work, confirm scope, timing and cancellation terms before paying. Do not send account passwords, PINs or original identity documents.</small></section>";
+  if(path==="training") engage(0);
 }
 let setupKey = admin && /^#setup=[a-f0-9]{64}$/.test(location.hash) ? location.hash.slice(7) : "";
 function setupDirector(){
@@ -190,6 +192,7 @@ function controls(o) {
             ? "Resume learning"
             : "Begin lesson",
       );
+    if (u.course && o.completed && !o.suspended) html+=go("step0","Revisit lessons",true);
     if (o.suspended) html += "<p>Access paused. Contact TOTAG.</p>";
     if (!u.course && open && !o.slot && o.stage !== "delivered")
       html +=
@@ -343,6 +346,7 @@ function dashboard() {
   };
 }
 async function refresh() {
+  silence();
   clearInterval(poll);
   try {
     const data = await request(api + "/orders");
@@ -389,8 +393,10 @@ async function learn(o, n) {
   const l = await request(
     api + "/orders/" + o.id + "/lesson" + (n === undefined ? "" : "?step=" + n),
   );
+  silence();
+  const film=(o.sku==="basics"?0:2)+l.step;
   let content = l.complete
-    ? '<div class="tag">TOTAG Education • Completion record</div><h1>' +
+    ? '<div class="tag">TOTAG IT Services • Completion record</div><h1>' +
       esc(user.name) +
       "</h1><h2>" +
       esc(offer(o.sku).name) +
@@ -401,18 +407,18 @@ async function learn(o, n) {
       ".</p><small>Internal course record • " +
       o.id +
       "</small><br>" +
-      go("print", "Print record")
+      '<a class="btn" href="'+api+'/orders/'+o.id+'/record.pdf">Download A4 PDF</a><p>For printing, choose A4 paper or Save as PDF.</p>'
     : '<div class="tag">Lesson ' +
       (l.step + 1) +
       " of " +
       l.total +
       "</div><h1>" +
       esc(l.title) +
-      "</h1><p>" +
+      "</h1>" + studio(film) + '<div class="tag">03 &nbsp; Apply it to a new task</div><p>' +
       esc(l.reading) +
       '</p><div class="hint"><b>Try it yourself</b><p>' +
       esc(l.exercise) +
-      "</p></div><details><summary>Compare your work</summary><p>" +
+      '</p><label>Write your draft<textarea id="draft" placeholder="Use fictional details only."></textarea></label><small id="wordcount">0 words</small> <button class="alt" type="button" data-save>Save draft as text</button></div><details><summary>Compare your work</summary><p>' +
       esc(l.example) +
       "</p></details>" +
       (l.step === o.progress
@@ -443,6 +449,15 @@ async function learn(o, n) {
     ).join("") +
     (o.completed ? go("learn", "Record", true) : "") +
     "</article>";
+  if(!l.complete){
+    engage(film);
+    const draft=$("draft");
+    draft.oninput=()=>{$("wordcount").textContent=(draft.value.match(/\S+/g)||[]).length+" words · Save before leaving this lesson."};
+    main.querySelector("[data-save]").onclick=()=>{
+      const a=document.createElement("a");a.download="TOTAG-lesson-"+(l.step+1)+".txt";
+      a.href=URL.createObjectURL(new Blob([draft.value],{type:"text/plain"}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+    };
+  }
   window.scrollTo(0, 0);
 }
 function clearSelection() {
