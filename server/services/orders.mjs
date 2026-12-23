@@ -1,3 +1,4 @@
+import PDFDocument from "pdfkit";
 import {sandboxReady, sandboxNotice, simulate} from "./sandbox.mjs";
 const granted = async (db,o)=>!!(await one(db,"SELECT order_id FROM service_grants WHERE order_id=$1",o.id));
 import { serviceConfig, bindDirector } from "./release.mjs";
@@ -513,6 +514,30 @@ export function mountServices(
       403,
     );
   };
+  api.get("/orders/:id/record.pdf",wrap(async(r,res)=>{
+    const o=await one(pool,"SELECT * FROM service_orders WHERE id=$1",r.params.id);
+    await access(pool,r,o);
+    guard(o.completed && o.progress===course(o.sku).length,"Complete the course first.",403);
+    const doc=new PDFDocument({size:"A4",layout:"landscape",margin:0,info:{Title:"TOTAG IT Services course completion"}});
+    res.type("application/pdf").attachment("TOTAG-"+o.sku+"-completion.pdf");
+    doc.pipe(res);
+    doc.rect(0,0,842,596).fill("#f6faf8").rect(24,24,794,547).lineWidth(2).stroke("#116658");
+    doc.rect(364,55,114,5).fill("#d7a74a");
+    function center(line,y,size,bold=false,color="#102743"){
+      doc.font(bold?"Helvetica-Bold":"Helvetica").fontSize(size).fillColor(color);
+      while(doc.widthOfString(line)>722 && size>10)doc.fontSize(--size);
+      doc.text(line,52,y,{width:738,align:"center",lineBreak:false});
+    }
+    center("TOTAG IT SERVICES",83,19,true,"#116658");
+    center("Record of completion",144,41,true);
+    center("This confirms that",221,17);
+    center(r.customer.name,260,34,true);
+    center("completed all "+o.progress+" lessons and knowledge checks in",324,17);
+    center(offers.find(v=>v.sku===o.sku).name,370,28,true,"#116658");
+    center(new Date(Number(o.completed)).toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Monrovia"}),431,18);
+    center("Internal course record   /   "+o.id,509,12);
+    doc.end();
+  }));
   api.get(
     "/orders/:id/lesson",
     wrap(async (r) => {

@@ -47,7 +47,7 @@ export default function Header() {
     { name: "TOTAG Petroleum Services", href: "/petroleum", tag: "Energy & Depot Haulage", icon: Fuel },
     { name: "TOTAG General Construction", href: "/construction", tag: "Civil & Infrastructure", icon: HardHat },
     { name: "TOTAG General Merchandise", href: "/general-merchandise", tag: "FMCG Wholesale & Retail", icon: ShoppingBag },
-    { name: "TOTAG IT Services & SaaS", href: "/it-services", tag: "Enterprise Managed IT & FIMS", icon: Laptop },
+    { name: "TOTAG IT Services", href: "/it-services", tag: "Digital services, AI training & diaspora support", icon: Laptop },
     { name: "TOTAG Catering & Event Planning Services (TOCEPS)", href: "/catering", tag: "Executive Banquets, Conferences & UNIDO", icon: Utensils },
     { name: "TOTAG Stationery Supplies", href: "/stationery", tag: "Office & Scholastic Procurement", icon: BookOpen },
     { name: "TOTAG Solar Smart Power", href: "/solar", tag: "Microgrids & Deye Inverters", icon: Sun },
@@ -226,7 +226,7 @@ export default function Header() {
                 <ChefHat className="w-3.5 h-3.5" />
                 <span>Catering Operations Login</span>
               </button>
-            ) : location.startsWith("/it-services") || location.startsWith("/saas") ? (
+            ) : location.startsWith("/it-services") || location.startsWith("/itservice") || location.startsWith("/saas") ? (
               // Dedicated IT & SaaS Console
               <button 
                 onClick={() => handleNavClick("/saas")}

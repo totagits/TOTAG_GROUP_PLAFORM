@@ -128,7 +128,7 @@ const useHybridLocation = () => {
         const el = document.getElementById(sectionId);
         if (el) el.scrollIntoView({ behavior: "smooth" });
       }, 150);
-      return "/";
+      return ["/it-services","/itservice","/itservices"].includes(window.location.pathname) ? "/it-services" : "/";
     }
 
     if (rawHash.startsWith("#/")) {
@@ -196,6 +196,8 @@ function Router() {
         <Route path="/farm/contact" component={FarmContact} />
         <Route path="/farm/login" component={FarmLogin} />
         <Route path="/farm/dashboard" component={FarmDashboard} />
+        <Route path="/itservice" component={ITServicesPortal} />
+        <Route path="/itservices" component={ITServicesPortal} />
         <Route path="/it-services" component={ITServicesPortal} />
         <Route path="/it-services/custom-software" component={CustomSoftwarePage} />
         <Route path="/it-services/cloud-infrastructure" component={CloudInfrastructurePage} />
