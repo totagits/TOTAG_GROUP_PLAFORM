@@ -3,7 +3,11 @@ import { verifiedStation } from "./station.mjs";
 import { merchantCredentials } from "../soxaraPayments.ts";
 import { validatedCourses } from "./private.mjs";
 
-let directorId;
+let directorId, directorUsername;
+export function serviceUsername(login) {
+  return directorId && login.toLowerCase() === process.env.SERVICE_DIRECTOR_LOGIN?.toLowerCase()
+    ? directorUsername : login;
+}
 export function isServiceDirector(staff) {
   return directorId != null && staff?.isActive === true && staff.id === directorId &&
     process.env.SERVICE_PORTAL === "on";
@@ -32,9 +36,10 @@ export async function prepareServices(pool) {
     await provision(pool);
     process.env.SERVICE_PORTAL = "on";
     const { rows } = await pool.query(
-      "SELECT id FROM users WHERE username=$1 AND is_active=true AND created_at < $2 AND role IN ('admin','super_admin','general_manager','director','ceo','service_director')",
-      [release.director, "2026-12-23 00:00:00"]);
+      "SELECT id, username FROM users WHERE (lower(username)=lower($1) OR lower(email)=lower($1)) AND is_active=true AND created_at < $2 AND role IN ('admin','super_admin','general_manager','director','ceo','service_director')",
+      [process.env.SERVICE_DIRECTOR_LOGIN || release.director, "2026-12-23 00:00:00"]);
     directorId = rows.length === 1 ? rows[0].id : undefined;
+    directorUsername = directorId ? rows[0].username : undefined;
     console.info("[services] schema ready, 7 lessons validated, director " + (directorId ? "matched" : "unmatched"));
     const config = merchantCredentials();
     const wallet = config && await verifiedStation(config, async (...args) => {

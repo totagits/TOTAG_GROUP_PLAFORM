@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { verifiedStation } from "./station.mjs";
 import { readCourses } from "./private.mjs";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
@@ -118,6 +119,8 @@ export function mountServices(
   if (process.env.SERVICE_PORTAL !== "on") return;
   const bank = provider.courses ?? readCourses();
   const pub = resolve("server/services/public");
+  const html = readFileSync(resolve(pub, "index.html"), "utf8")
+    .replace("<!--PUBLIC_CATALOG-->", Buffer.from(JSON.stringify({areas,offers})).toString("base64"));
   app.get(
     [
       "/services",
@@ -132,12 +135,12 @@ export function mountServices(
         "Content-Security-Policy",
         "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
       );
-      res.sendFile(resolve(pub, "index.html"));
+      res.set("Cache-Control","no-store").type("html").send(html);
     },
   );
   app.use("/service-assets", express.static(pub, { index: false }));
   const api = express.Router();
-  app.use("/api/service-desk", api);
+  app.use(["/services/requests", "/api/service-desk"], api);
   api.use((req, res, next) => {
     res.set({
       "Cache-Control": "no-store",

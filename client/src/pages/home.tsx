@@ -106,12 +106,6 @@ export default function Home() {
 }
 
 function ServiceLinks() {
-  const [available, setAvailable] = useState(false);
-  useEffect(() => {
-    fetch('/api/service-availability').then(r => r.json())
-      .then(v => setAvailable(v.enabled === true)).catch(() => {});
-  }, []);
-  if (!available) return null;
   return <nav aria-label="Book a service" className="flex flex-wrap justify-center gap-5 bg-emerald-950 p-5 font-semibold text-white">
     <a href="/services/digital">Professional digital services</a>
     <a href="/services/training">AI training</a>

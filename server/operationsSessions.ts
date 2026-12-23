@@ -1,4 +1,4 @@
-import { isServiceDirector } from './services/release.mjs';
+import { isServiceDirector, serviceUsername } from './services/release.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Express, Request, RequestHandler, Response } from 'express';
@@ -121,7 +121,7 @@ async function sessionStaff(req: Request): Promise<Staff | null> {
 async function authenticateOperations(username: string, password: string, workspace: z.infer<typeof workspaces>) {
   if (workspace === 'services') {
     if (process.env.SERVICE_PORTAL !== 'on') return null;
-    const staff = await storage.validateLogin(username, password);
+    const staff = await storage.validateLogin(serviceUsername(username), password);
     return staff && compatibleWorkspace(staff, workspace) ? staff : null;
   }
   if (workspace === 'cargo') {
