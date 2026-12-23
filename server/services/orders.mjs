@@ -1,3 +1,5 @@
+import {sandboxReady, sandboxNotice, simulate} from "./sandbox.mjs";
+const granted = async (db,o)=>!!(await one(db,"SELECT order_id FROM service_grants WHERE order_id=$1",o.id));
 import { serviceConfig, bindDirector } from "./release.mjs";
 import { activate } from "./invite.mjs";
 import { readFileSync } from "node:fs";
@@ -94,16 +96,17 @@ export async function settleService(pool, notification) {
       }
       return 204;
     }
-    if (p.status !== "completed" || !p.id || o.stage !== "approved") return 409;
+    const comp = await granted(db,o);
+    if (p.status !== "completed" || !p.id || (o.stage !== "approved" && !comp)) return 409;
     if (
       await one(db, "SELECT id FROM service_orders WHERE provider_id=$1", p.id)
     )
       return 409;
     await db.query(
-      "UPDATE service_orders SET status='paid',stage='working',provider_id=$1,paid_at=$2 WHERE id=$3",
+      "UPDATE service_orders SET status='paid',stage=CASE WHEN stage='closed' THEN stage ELSE 'working' END,provider_id=$1,paid_at=$2 WHERE id=$3",
       [p.id, Date.now(), o.id],
     );
-    await event(db, o.id, "soxara", "paid");
+    await event(db, o.id, "soxara", comp ? "Paid after grant — review for refund" : "paid");
     return 204;
   });
 }
@@ -123,6 +126,7 @@ export function mountServices(
     if (!config || (process.env.SERVICE_PORTAL!=="on" && process.env.SERVICE_WEBHOOK_ONLY!=="on")) return res.sendStatus(404);
     let notice;
     try {
+      if(await sandboxNotice(pool,req.body,req.get("Soxara-Signature")??"",config.secret))return res.sendStatus(204);
       notice=readLiveSoxaraNotification(req.body,req.get("Soxara-Signature")??"",config.secret,Math.floor(Date.now()/1000));
     } catch {return res.sendStatus(400);}
     try {return res.sendStatus((await settleService(pool,notice))??204);}
@@ -338,7 +342,7 @@ export function mountServices(
       const params = r.scope === "all" ? [] : [r.scope || r.customer.id];
       const rows = (
         await pool.query(
-          "SELECT o.id,o.sku,o.area,o.cents,o.brief,o.created,o.stage,o.status,o.paid_at,o.progress,o.completed,o.slot,o.booking,o.feedback,o.suspended,c.name,c.email FROM service_orders o JOIN service_clients c ON c.id=o.client WHERE " +
+          "SELECT g.created AS granted_at,o.id,o.sku,o.area,o.cents,o.brief,o.created,o.stage,o.status,o.paid_at,o.progress,o.completed,o.slot,o.booking,o.feedback,o.suspended,c.name,c.email FROM service_orders o LEFT JOIN service_grants g ON g.order_id=o.id JOIN service_clients c ON c.id=o.client WHERE " +
             filter +
             " ORDER BY o.created DESC LIMIT 250",
           params,
@@ -346,7 +350,8 @@ export function mountServices(
       ).rows;
       const config = await provider.config();
       for (const o of rows) {
-        o.payable =
+        o.complimentary = !!o.granted_at && o.status!=="paid";
+        o.payable = !o.complimentary &&
           !!route(config, o.area) && (!course(o.sku).length || !!bank);
         o.total = course(o.sku).length;
       }
@@ -356,9 +361,17 @@ export function mountServices(
           area, connected: !!route(config,area),
           lessons: area === "training" ? (bank?.basics?.length || 0) + (bank?.practical?.length || 0) : null
         })) : undefined;
-      return { user: r.customer || { name: r.scope + " operations" }, rows, readiness };
+      const director=r.scope==="all";
+      const sandbox = director && sandboxReady() ? (await pool.query("SELECT expected,result,signed_result,created FROM service_simulations ORDER BY created DESC LIMIT 2")).rows : undefined;
+      return { director, sandbox, user: r.customer || { name: r.scope + " operations" }, rows, readiness };
     }),
   );
+  api.post("/staff/rehearsal",wrap(async r=>{
+    guard(r.scope==="all"&&sandboxReady(),"Unavailable",403);
+    throttle("test:"+r.actor,3);
+    await simulate(pool,r.actor);
+    return {ok:true};
+  }));
   api.get(
     both("/orders/:id/files"),
     wrap(async (r) => {
@@ -492,10 +505,10 @@ export function mountServices(
       return { url: soxaraCheckoutUrl(link.code) };
     }),
   );
-  const access = (r, o) => {
+  const access = async (db,r, o) => {
     permit(r, o);
     guard(
-      o.status === "paid" && !o.suspended && course(o.sku).length,
+      (o.status === "paid" || await granted(db,o)) && !o.suspended && course(o.sku).length,
       "Verified payment and active enrolment required.",
       403,
     );
@@ -508,7 +521,7 @@ export function mountServices(
         "SELECT * FROM service_orders WHERE id=$1",
         r.params.id,
       );
-      access(r, o);
+      await access(pool,r, o);
       const n = Number(r.query.step ?? o.progress);
       guard(
         Number.isInteger(n) && n >= 0 && n <= o.progress,
@@ -532,7 +545,7 @@ export function mountServices(
           "SELECT * FROM service_orders WHERE id=$1 FOR UPDATE",
           r.params.id,
         );
-        access(r, o);
+        await access(db,r, o);
         guard(
           bank,
           "Lessons temporarily unavailable. Please contact TOTAG.",
@@ -580,6 +593,15 @@ export function mountServices(
             ...args,
           ]);
         const online = course(o.sku).length > 0;
+        if(action==="grant"){
+          guard(r.scope==="all","Director required.",403);
+          guard(online && bank?.[o.sku]?.length && o.stage==="approved" && o.status!=="paid" && !o.suspended,"Only unpaid self-paced orders can receive a grant.",409);
+          const reason=str(r.body.reason,5,220);
+          await db.query("INSERT INTO service_grants(order_id,actor,reason,created) VALUES($1,$2,$3,$4)",[o.id,r.actor,reason,Date.now()]);
+          await update("stage='working'");
+          await event(db,o.id,r.actor,"Complimentary access granted · "+reason);
+          return {ok:true};
+        }
         if (
           action === "request" &&
           !staff &&
@@ -639,7 +661,7 @@ export function mountServices(
           staff &&
           ["suspend", "restore"].includes(action) &&
           online &&
-          o.status === "paid"
+          (o.status === "paid" || (r.scope==="all" && await granted(db,o)))
         )
           await update("suspended=$2", action === "suspend" ? 1 : 0);
         else guard(false, "Action unavailable. Refresh your workspace.", 409);

@@ -27,3 +27,10 @@ CREATE TABLE IF NOT EXISTS service_hours(
 CREATE TABLE IF NOT EXISTS service_director_invite(
  login text PRIMARY KEY, digest text UNIQUE, expires bigint NOT NULL,
  staff_id integer UNIQUE, accepted bigint);
+
+CREATE TABLE IF NOT EXISTS service_grants(
+ order_id text PRIMARY KEY REFERENCES service_orders(id), actor text NOT NULL,
+ reason text NOT NULL, created bigint NOT NULL);
+CREATE TABLE IF NOT EXISTS service_simulations(
+ id text PRIMARY KEY, actor text NOT NULL, expected text NOT NULL, created bigint NOT NULL,
+ link text UNIQUE, result text, signed_result text);
