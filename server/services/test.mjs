@@ -12,12 +12,13 @@ async function database(t) {
   const schema = readFileSync("server/services/schema.sql", "utf8");
   if (process.env.SERVICE_TEST_DB) {
     const { default: pg } = await import("pg");
+    const ns = "test_" + randomUUID().replaceAll("-", "");
     const pool = new pg.Pool({
+      options: "-c search_path=" + ns,
       connectionString: process.env.SERVICE_TEST_DB,
       max: 1,
     });
-    const ns = "test_" + randomUUID().replaceAll("-", "");
-    await pool.query("CREATE SCHEMA " + ns + "; SET search_path TO " + ns);
+    await pool.query("CREATE SCHEMA " + ns);
     t.after(async () => {
       await pool.query("DROP SCHEMA " + ns + " CASCADE");
       await pool.end();
