@@ -20,6 +20,8 @@ let catalog,
   poll,
   reg = false,
   selected = new URLSearchParams(location.search).get("order"),
+  readiness = [],
+  serviceArea = "",
   filter = "";
 const offer = (sku) => catalog.offers.find((x) => x.sku === sku);
 const notify = (msg) => {
@@ -220,6 +222,14 @@ function dashboard() {
     "</div><h1>" +
     (admin ? "Service operations" : "My workspace") +
     "</h1>" +
+    (admin && readiness.length ? '<section><h2>IT Services · Soxara checkout</h2><div class="bar">' +
+      readiness.map(s => '<span class="pill">' + esc(catalog.areas[s.area][0]) + ' · ' +
+        (s.connected ? 'Connected' : 'Paused') +
+        (s.lessons === null ? '' : s.lessons ? ' · ' + s.lessons + ' lessons' : ' · Self-paced sales paused') +
+        '</span>').join('') + '</div><small>Refresh checks the payment route. Each order still needs payment confirmation.</small></section>' +
+      '<label>Service<select id="service-area"><option value="">All services</option>' +
+      readiness.map(s=>'<option value="'+esc(s.area)+'" '+(s.area===serviceArea?'selected':'')+'>'+esc(catalog.areas[s.area][0])+'</option>').join('') +
+      '</select></label>' : '') +
     (x
       ? "<section><h2>" +
         x.name +
@@ -239,17 +249,19 @@ function dashboard() {
       : "") +
     '<div class="bar"><span class="pill">' +
     rows.length +
-    ' orders</span><span class="pill">' +
+    (rows.length === 1 ? ' order' : ' orders') +
+    '</span><span class="pill">' +
     rows.filter((o) => o.status === "paid").length +
     ' paid</span><span class="pill">' +
     rows.filter((o) => o.booking === "requested").length +
-    ' times requested</span></div><label>Show<select id="filter">' +
+    ' appointment requests</span></div><label>Show<select id="filter">' +
     [
       "",
       "pending",
       "failed",
       "paid",
       "review",
+      "approved",
       "working",
       "delivered",
       "closed",
@@ -269,6 +281,7 @@ function dashboard() {
       .join("") +
     "</select></label>" +
     (rows
+      .filter(o => !serviceArea || o.area === serviceArea)
       .filter((o) => !filter || [o.stage, o.booking, o.status].includes(filter))
       .map(
         (o) =>
@@ -314,6 +327,10 @@ function dashboard() {
       )
       .join("") ||
       '<section>No matching orders. <a href="/services">View services</a></section>');
+  if ($("service-area")) $("service-area").onchange = e => {
+    serviceArea = e.target.value;
+    dashboard();
+  };
   $("filter").onchange = (e) => {
     filter = e.target.value;
     dashboard();
@@ -323,6 +340,7 @@ async function refresh() {
   clearInterval(poll);
   try {
     const data = await request(api + "/orders");
+    readiness = data.readiness || [];
     user = data.user;
     rows = data.rows;
     dashboard();
@@ -449,6 +467,8 @@ async function run(el, a, b = {}, file) {
     clearInterval(poll);
     await request(admin ? "/api/auth/logout" : root + "/logout", {});
     rows = [];
+    serviceArea = filter = "";
+    readiness = [];
     user = null;
     reg = false;
     return login();

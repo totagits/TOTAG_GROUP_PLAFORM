@@ -350,7 +350,13 @@ export function mountServices(
           !!route(config, o.area) && (!course(o.sku).length || !!bank);
         o.total = course(o.sku).length;
       }
-      return { user: r.customer || { name: r.scope + " operations" }, rows };
+      const readiness = r.scope ? Object.keys(areas)
+        .filter(area => r.scope === "all" || r.scope === area)
+        .map(area => ({
+          area, connected: !!route(config,area),
+          lessons: area === "training" ? (bank?.basics?.length || 0) + (bank?.practical?.length || 0) : null
+        })) : undefined;
+      return { user: r.customer || { name: r.scope + " operations" }, rows, readiness };
     }),
   );
   api.get(
