@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import {issue, publicView} from './pass.mjs'
 import { record } from './ledger.mjs'
 
 // Volatile training data only. No storage, staff sessions, or provider imports.
@@ -22,6 +23,7 @@ export function training(input,now=Date.now()) {
       events.push(record(events,{kind:'Entry',type,plate,segment},'Gate',now-hours*3600000))
     }
     events.push(record(events,{kind:'Payment',id:events[1].id,amount:200},'Finance',now))
+    events.forEach(e=>issue(e,"p"))
     rooms.set(code,{codes,events,until:now+8*3600000,bytes:0})
   }
   const room=[...rooms.values()].find(r=>Object.values(r.codes).includes(code))
@@ -38,9 +40,25 @@ export function training(input,now=Date.now()) {
     const size=Buffer.byteLength(JSON.stringify(next))
     if(size+room.bytes>512000)throw Error('Room full. Start another room or omit photos.')
     room.bytes+=size
-    events.push(next)
+    events.push(issue(next,"p"))
   }
   return {role,code,events,until,now,capacity:24,codes:access==='Trainer'?room.codes:undefined}
+}
+export function practicePass(key,action,amount,now=Date.now()){
+ for(const room of rooms.values()){
+  if(room.until<=now)continue
+  const events=room.events
+  const view=publicView(events,key,now)
+  if(!view)continue
+  if(action==='pay'&&view.due>0&&amount===view.due&&!view.exit&&events.length<500){
+    const payment=record(events,{kind:'Payment',amount,id:view.id},'Finance',now)
+    payment.method='Customer simulation'
+    events.push(payment)
+    return publicView(events,key,now)
+  }
+  return view
+ }
+ return null
 }
 export function mountParking(app) {
   app.get('/cargo/parking',(_req,res)=>res.set('Cache-Control','no-store').sendFile('parking-test.html',{root:'dist/public'}))
@@ -51,4 +69,5 @@ export function mountParking(app) {
     catch(error){res.status(400).json({error:error.message})}
   })
 }
+
 
