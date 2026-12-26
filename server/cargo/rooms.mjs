@@ -1,13 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import {issue, publicView} from './pass.mjs'
-import { record } from './ledger.mjs'
+import { record,apply } from './ledger.mjs'
 
 // Volatile training data only. No storage, staff sessions, or provider imports.
 export const roles = {
   Gate: ['Entry','Survey'],
   Finance: ['Payment'],
   Security: ['Count','Exit','Hold'],
-  Owner: ['Credit','Clear']
+  Owner: ['Credit','Clear','Rate issued','Rate edited','Rate deleted']
 }
 const rooms = new Map()
 const makeCode = () => randomBytes(18).toString('hex')
@@ -33,7 +33,7 @@ export function training(input,now=Date.now()) {
   if(!Object.hasOwn(roles,role)||typeof role!=='string')throw Error('Unknown workspace')
   const {events,until}=room
   if(input.action){
-    if(input.version!==events.length)throw Error('Tickets changed. Refresh before retrying.')
+    if(input.version!==events.length)throw Error('Parking records changed. Refresh before retrying.')
     if(!roles[role].includes(input.action.kind))throw Error('Use the correct workspace for this action.')
     if(events.length>=500)throw Error('Start another training room.')
     const next=record(events,input.action,role,now)
@@ -42,7 +42,7 @@ export function training(input,now=Date.now()) {
     room.bytes+=size
     events.push(issue(next,"p"))
   }
-  return {role,code,events,until,now,capacity:24,codes:access==='Trainer'?room.codes:undefined}
+  return {role,rates:apply(events).rates,code,events,until,now,capacity:24,codes:access==='Trainer'?room.codes:undefined}
 }
 export function practicePass(key,action,amount,now=Date.now()){
  for(const room of rooms.values()){
