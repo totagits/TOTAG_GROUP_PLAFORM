@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 const routes={}
 mountParking({get(){},post(path,handler){routes[path]=handler}})
 const nodes={modal:{showModal(){this.open=true},close(){this.open=false}}}
-const scope=vm.createContext({
+const scope=vm.createContext({navigator:{userAgent:'test'},
  sessionStorage:{getItem:()=>'',setItem(){}},crypto,AbortSignal,
  setInterval(){},setTimeout(){},clearTimeout(){},window:{scrollTo(){}},
  document:{getElementById:k=>nodes[k]??={},addEventListener(){}},
@@ -43,3 +43,4 @@ check('Outstanding')
 run("go('Audit log')")
 check('Blocked exit')
 run("for(const r of ['Owner','Gate','Finance','Security']){role=r;for(const p of pages())go(p)}")
+
