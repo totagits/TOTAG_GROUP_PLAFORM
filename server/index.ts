@@ -3,7 +3,9 @@ import { mountServices } from './services/orders.mjs';
 import { mountStaffParking } from './cargo/staff.mjs';
 import { requireOperationsAccess, rejectOrigin } from './operationsSessions';
 import { pool as parkingPool } from './db';
-import { mountParking } from './cargo/rooms.mjs';
+import {mountDigital} from './cargo/pass.mjs';
+import * as parkingProvider from './soxaraPayments';
+import { mountParking, practicePass } from './cargo/rooms.mjs';
 try {
   await import("dotenv/config");
 } catch (e) {}
@@ -148,6 +150,7 @@ app.use(express.urlencoded({ extended: false, limit: '10mb' }));
 
 // Keep private training codes outside the response logger.
 mountParking(app);
+mountDigital(app,parkingPool,parkingProvider,practicePass);
 mountStaffParking(app, parkingPool, requireOperationsAccess('cargo'));
 
 app.use((req, res, next) => {
@@ -220,3 +223,4 @@ app.use((req, res, next) => {
     log(`serving on port ${port}`);
   });
 })();
+

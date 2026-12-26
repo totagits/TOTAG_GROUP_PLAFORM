@@ -7,7 +7,24 @@
 @media(max-width:1080px){.strip{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}.rail{width:195px}.shell{margin-left:195px}.card{padding:16px}}
 @media(max-width:800px){.rail{display:none}.rail.open{display:flex;width:235px}.rail.open+#shade{display:block;background:#102e3077;position:fixed;inset:0;z-index:3}.shell{margin:0}.mobile{display:inline-flex}.hero,.grid.equal{grid-template-columns:1fr}.hero{margin:40px 0 20px}.welcome{padding:18px 5%}.desktop{display:none}.title{gap:14px}.strip{gap:9px}.card{padding:13px}.kpi .between{gap:5px;font-size:13px}.kpi .tile{width:26px;height:26px}.kpi small{font-size:11px}.bay{font-size:10px}.yard{padding:9px}.bays{gap:4px}.row{gap:7px}main{padding-top:18px}dialog{padding:18px}.tools select{flex:1}header{padding:10px 3%}header select{max-width:112px}.table table,.table tbody{display:block}.table thead{display:none}.table tr{display:grid;grid-template-columns:1fr 1fr;align-items:center;border-top:1px solid var(--line);padding:10px 0}.table td{padding:4px;border:0;white-space:normal;overflow-wrap:anywhere}.table td:nth-child(even){text-align:right}.table td:before{content:attr(data-name);display:block;font-size:11px;color:var(--sub)}}
 @media print{#root,#toast,dialog .hide,#error{display:none!important}dialog[open]{display:block;position:static;max-height:none;box-shadow:none;overflow:visible;width:100%;margin:0}body{background:white}dialog::backdrop{background:white}}
-</style>
+
+.qr svg{width:142px;max-width:100%;background:white;fill:#000}
+.share{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.share a{padding:9px 12px;font-weight:650;border:1px solid var(--line);border-radius:9px;color:var(--green)}
+.customer{max-width:540px;margin:24px auto;padding:12px}
+.customer article{margin-top:20px;overflow-wrap:anywhere}
+.customer .qr{text-align:center;margin-top:16px}
+.customer .qr svg{margin:auto;width:192px}
+@media print{
+ .customerView #root{display:block!important}
+ .hide,.customer .hide{display:none!important}
+ .customer,.customer .card,dialog[open]{border:0;padding:0;margin:0;box-shadow:none;max-width:100%;font-size:10pt}
+ .customer section{break-inside:avoid}
+ .qr svg,.customer .qr svg{width:36mm;height:36mm}
+ .qr{margin:auto}
+ .customer h1,h2,.value{font-size:15pt}
+}
+</style><meta name="referrer" content="no-referrer">
 <body><div id="root"></div><dialog id="modal"></dialog><div id="toast" role="status"></div>
 <script>
 const QR=(()=>{let m={},cache={};function require(n){if(!cache[n]){let module=cache[n]={exports:{}};m[n](module)}return cache[n].exports}
@@ -1290,10 +1307,10 @@ function apply(events){
   return {tickets,counts,survey,active}
 }
 function qr(id){
- const q=new QR(1,1);q.addData(id);q.make()
+ const q=new QR(6,1);q.addData(id);q.make()
  let path=''
  q.modules.forEach((r,y)=>r.forEach((v,x)=>{if(v)path+='M'+x+' '+y+'h1v1h-1z'}))
- return '<svg viewBox="-4 -4 29 29" shape-rendering="crispEdges"><path d="'+path+'"/></svg>'
+ return '<svg viewBox="-4 -4 49 49" shape-rendering="crispEdges"><path d="'+path+'"/></svg>'
 }
 
 
@@ -1455,8 +1472,69 @@ function arrival(bay='',survey=false){
  if(survey)return pop('Demand survey',form('Survey',fields+input('Expected days','days','type="number" min="1" max="365"')+'<label>Willing to pay?<select name="answer"><option>Yes</option><option>No</option><option>Unsure</option></select></label>','Save response'))
  pop('New arrival',form('Entry',input('Plate number','plate','maxlength="18" placeholder="TEST 123"')+fields+`<label>Bay<select name="bay">${free.map(b=>`<option ${b===bay?'selected':''}>${b}</option>`).join('')}</select></label><label>Vehicle photo · optional<input type="file" accept="image/*" name="photo" capture="environment"></label><p class="hint">${staff?'Check the vehicle and bay before issuing a ticket.':'Fictional plates and sample images only.'}</p>`,'Issue ticket'))
 }
+const ticketUrl=key=>'https://totaggroup.com/cargo/parking#'+key
+const longTime=at=>date(at).slice(0,4)+' · '+stamp(at)+' GMT'
+function shareLinks(key,label,summary,test){
+ const url=ticketUrl(key)
+ const subject='TOTAG Bo Waterside '+label+(test?' · TEST':'')
+ const msg=encodeURIComponent(subject+' '+summary+' '+url)
+ const sep=/iPhone|iPad/i.test(navigator.userAgent)?'&':'?'
+ return `<div class="hide share"><a href="${url}" target="_blank" rel="noopener noreferrer">Open online</a><a href="sms:${sep}body=${msg}">SMS</a><a href="mailto:?subject=${encodeURIComponent(subject)}&body=${msg}">Email</a></div><small class="hide">SMS and email open a draft. Confirm the recipient and send from your device. Anyone with this link can view this ticket.</small>`
+}
+let publicKey='',customer=null
+function receiptPage(v,mode){
+ const show=mode==='receipts'&&v.receipts.length>0
+ const url=ticketUrl(publicKey)
+ const charge=money(v.rate*v.days)
+ const payments=v.receipts.map(p=>`<section class="line"><h3>Payment receipt · ${money(p.amount)} USD</h3><p>${p.number}</p><p>${longTime(p.at)}</p>${shareLinks(publicKey,'receipt',p.number+' · USD '+money(p.amount),v.practice)}</section>`).join('')
+ root.innerHTML=`<div class="customer"><div class="between">${brand}${badge(v.practice?'Practice':'Customer',v.practice?'warn':'ok')}</div>
+ <article class="card">
+ <div class="eyebrow">Bo Waterside Parking</div>
+ <h1>${show?'Payment receipts':'Parking ticket'}</h1>
+ <p>${v.id} · ${v.type} · ${esc(v.plate)}</p>
+ ${v.practice?'<p class="hint">TEST ONLY · No money collected. Records expire with the practice room.</p>':''}
+ <div class="share hide">${btn('Ticket','showTicket') }${v.receipts.length?btn('Receipts','showReceipts'):''}${btn('Print / PDF','print')}</div>
+ ${show?payments:`<div class="qr">${qr(url)}</div><p>Scan to view the current balance and receipts.</p>
+ ${line('Arrival',longTime(v.at))}${v.exit?line('Departure',longTime(v.exit)):''}
+ ${line(v.days+' started day(s) × '+money(v.rate),charge)}${line('Credits',money(v.credit))}${line(v.practice?'Simulated paid':'Paid',money(v.paid))}
+ <div class="between line"><b>Due · USD</b><strong class="value">${money(v.due)}</strong></div>
+ ${shareLinks(publicKey,'ticket',v.id,v.practice)}`}
+ <div class="hint">${v.exit?'Vehicle released.':v.due?'Balance due. Refresh before payment.':'Balance cleared. Security must authorize departure.'}</div>
+ <div class="hide row">${v.due&&!v.exit&&(v.practice||v.online)?btn((v.practice?'Simulate payment ':'Pay with Soxara ')+money(v.due),'customerPay','money','primary'):''}${btn('Refresh balance','customerRefresh','refresh')}</div>
+ ${!v.practice&&v.due&&!v.online?'<p>Online payment is unavailable. Please see Finance.</p>':''}
+ <p class="foot">Keep this link private. A receipt alone does not authorize vehicle release.</p></article></div>`
+}
+async function loadPass(pay=false){
+ if(busy)return
+ busy=true
+ try{
+ const v=await post('/cargo/parking/pass',{key:publicKey,action:pay?'pay':'view',amount:customer?.due})
+ if(v.checkout){
+   const checkout=new URL(v.checkout)
+   if(checkout.origin!=='https://checkout.soxara.com')throw Error('Invalid checkout destination.')
+   sessionStorage.setItem('bwReturn',publicKey)
+   location.assign(checkout.href);return
+ }
+ customer=v
+ receiptPage(v,v.receipts.length&&!v.due?'receipts':'ticket')
+ }catch(e){
+ root.innerHTML=`<div class="customer"><article class="card"><h2>Bo Waterside Parking</h2><p class="hint">${esc(e.message)}</p>${btn('Refresh balance','customerRefresh','refresh')}</article></div>`
+ }finally{busy=false}
+}
+function boot(){
+ const loc=window.location
+ if(loc?.hash||loc?.pathname==='/cargo/parking/return'){
+  publicKey=loc.hash.slice(1)||sessionStorage.getItem('bwReturn')||''
+  if(!/^[ps][\w-]{32}$/.test(publicKey)){root.textContent='Invalid ticket. Ask the gate attendant.';return}
+  document.body.classList.add('customerView')
+  root.textContent='Checking your ticket…'
+  loadPass()
+ }else init()
+}
+
 function ticket(id){
  const t=state().tickets[id];if(!t)return
+ const departure=events.find(e=>e.kind==='Exit'&&e.id===id)
  focusId=id
  const {days,due:d}=balance(t,now()),hist=events.filter(e=>e.id===id)
  let actions=''
@@ -1465,23 +1543,26 @@ function ticket(id){
  if(role==='Security')actions=btn('Release vehicle','release','exit','primary')+(!t.hold?btn('Place hold','hold','shield','warn'):'')
  if(role==='Owner')actions=(d?btn('Apply credit','credit','money'):'')+(t.hold?btn('Clear hold','clear','check','primary'):'')
  }
- pop('Ticket details',`<div class="between line"><div><div class="eyebrow">TOTAG · Bo Waterside</div><h2>${d?'Parking ticket':'Parking receipt'} ${staff?'':'· TEST'}</h2><p>${id}</p></div><div class="qr">${qr(id)}</div></div>
+ pop('Ticket details',`<div class="between line"><div><div class="eyebrow">TOTAG · Bo Waterside</div><h2>${d?'Parking ticket':'Parking receipt'} ${staff?'':'· TEST'}</h2><p>${id}</p></div><div class="qr">${qr(t.pass?ticketUrl(t.pass):id)}</div></div>
  <div class="between"><span class="chip">${t.plate}</span>${tag(t)}</div><p>${t.type} · ${t.segment} · Bay ${t.bay}</p>
- ${t.hold?'<p class="hint red">Hold · '+esc(t.hold)+'</p>':''}
- ${line('Arrival',stamp(t.at)+' GMT')}${t.exit?line('Departure',stamp(t.exit)+' GMT'):''}
+ ${t.hold?'<p class="hint red hide">Hold · '+esc(t.hold)+'</p>':''}
+ ${t.pass?'<small>Scan to view your ticket, pay or retrieve receipts.</small>':''}
+ ${line('Arrival',longTime(t.at))}${t.exit?line('Departure',longTime(t.exit)):''}
  ${line(days+' day(s) × '+money(t.rate),money(days*t.rate))}${line('Credits',money(t.credit))}${line(staff?'Paid':'Simulated paid',money(t.paid))}
- ${hist.filter(e=>e.kind==='Payment').map(e=>line(esc(e.reference),stamp(e.at))).join('')}
+ ${hist.filter(e=>e.kind==='Payment').map(e=>line('R-'+t.id+'-'+e.at,money(e.amount))).join('')}
  <div class="between line"><h3>Due · USD</h3><strong class="value">${money(d)}</strong></div>
  ${staff?'':'<small>Practice receipt · No funds received</small>'}<div class="hide">
  <div class="row line">${actions}${btn('Print / PDF','print')}</div>
- ${t.photo?`<img alt="Arrival photo" src="${esc(t.photo)}">`:t.hasPhoto?btn('View photo','photo'):''}
+ ${t.pass?shareLinks(t.pass,t.paid?'receipt':'ticket',t.id+(t.paid?' · USD '+money(t.paid):''),!staff):''}
+ ${departure?.photo?`<p>Departure</p><img alt="Departure photo" src="${esc(departure.photo)}">`:departure?.hasPhoto?btn('Exit photo','exitPhoto'):''}
+ ${t.photo?`<p>Arrival</p><img alt="Arrival photo" src="${esc(t.photo)}">`:t.hasPhoto?btn('Entry photo','photo'):''}
  <details><summary>Ticket timeline</summary>${hist.map(e=>line(e.kind+' · '+e.role,stamp(e.at)+' '+esc(e.reason))).join('')}</details></div>`)
 }
 
 
 function exportFile(audit){
  const csv=['Ticket,Plate,Class,Bay,In UTC,Out UTC,Rate USD,Paid USD,Credit USD,Balance USD,Status',...Object.values(state().tickets).map(t=>[t.id,t.plate,t.type,t.bay,new Date(t.at).toISOString(),t.exit?new Date(t.exit).toISOString():'',t.rate/100,t.paid/100,t.credit/100,due(t)/100,status(t)].join(','))].join('\r\n')
- const data=audit?JSON.stringify(events.map(({photo,...e})=>e),null,2):csv
+ const data=audit?JSON.stringify(events.map(({photo,pass,...e})=>e),null,2):csv
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([data],{type:audit?'application/json':'text/csv'}))
  a.download='Bo-Waterside-'+(staff?'':'TEST-')+date(now())+(audit?'-audit.json':'.csv')
@@ -1491,6 +1572,9 @@ document.addEventListener('click',async e=>{
  const control=e.target.closest('[data-act]')
  if(!control)return
  const [a,k]=control.dataset.act.split(':')
+ if(a==='customerRefresh')return loadPass()
+ if(a==='customerPay')return loadPass(true)
+ if(a==='showTicket'||a==='showReceipts')return receiptPage(customer,a==='showTicket'?'ticket':'receipts')
  if(a==='close')return modal.close()
  if(a==='menu')return $('rail').classList.toggle('open')
  if(busy)return notify('Updating records. Try again in a moment.',true)
@@ -1513,9 +1597,9 @@ document.addEventListener('click',async e=>{
  if(a==='print')return window.print()
  const t=state().tickets[focusId]
  if(!t)return
- if(a==='photo'){try{const r=await post('/cargo/parking/ledger',{photoId:t.id});if(r.photo&&modal.open&&focusId===t.id)control.outerHTML=`<img alt="Arrival photo" src="${esc(r.photo)}">`}catch{notify('Photo unavailable',true)}return}
+ if(a==='photo'||a==='exitPhoto'){try{const r=await post('/cargo/parking/ledger',{photoId:t.id,departure:a==='exitPhoto'});if(r.photo&&modal.open&&focusId===t.id)control.outerHTML=`<img alt="Vehicle photo" src="${esc(r.photo)}">`}catch{notify('Photo unavailable',true)}return}
  const hint=`<div class="hint">${t.plate} · ${t.bay} · ${t.id}<h2>${money(due(t))} due</h2></div>`
- if(a==='release')return pop('Confirm departure',form('Exit',hint+'<p class="hint">Match the ticket, vehicle and authorized driver before release.</p>',due(t)||t.hold?'Check release restrictions':'Confirm release'))
+ if(a==='release')return pop('Confirm departure',form('Exit',hint+(due(t)||t.hold?'':'<label>Departure photo · optional<input type="file" accept="image/*" name="photo" capture="environment"></label>')+'<p class="hint">Match the ticket, vehicle and authorized driver before release.</p>',due(t)||t.hold?'Check release restrictions':'Confirm release'))
  if(a==='pay')return pop('Confirm payment',form('Payment',hint+(staff?input('Company transaction reference','reference','minlength="6" maxlength="40"')+'<label><input type="checkbox" name="confirmed" required> I verified this amount in the TOTAG account.</label>':'<p class="hint">Simulation only. No money moves.</p>')+`<input type="hidden" name="amount" value="${due(t)}">`,staff?'Record verified payment':'Confirm simulation'))
  if(['credit','hold','clear'].includes(a)){
  const kind={credit:'Credit',hold:'Hold',clear:'Clear'}[a]
@@ -1544,7 +1628,7 @@ document.addEventListener('submit',async e=>{
  if(kind==='Payment'){a.amount=Number(a.amount);a.confirmed=a.confirmed==='on'}
  if(kind==='Count')a.count=Number(a.count)
  if(kind==='Survey')a.days=Number(a.days)
- if(kind==='Entry'){
+ if(kind==='Entry'||kind==='Exit'){
  const file=a.photo;a.photo=''
  if(file?.size){
  if(file.size>12000000)throw Error('Choose an image under 12 MB.')
@@ -1562,7 +1646,8 @@ async function init(){
  if(token)await sync()
  try{staffEnabled=(await (await fetch('/cargo/parking/status',{cache:'no-store'})).json()).enabled;if(!last&&!busy)home()}catch{}
 }
-init()
+boot()
 setInterval(()=>{if(last&&!document.hidden&&!modal.open&&!busy&&!query&&!$('rail')?.classList.contains('open'))sync(null,false,true)},20000)
 </script></body></html>
+
 
