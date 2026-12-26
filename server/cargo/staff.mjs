@@ -1,3 +1,4 @@
+import {issue,checkoutEnabled} from './pass.mjs'
 import {record} from './ledger.mjs'
 import {roles} from './rooms.mjs'
 const access = new Map(Object.keys(roles).map(r=>['parking_'+r.toLowerCase(),r]))
@@ -12,7 +13,7 @@ export function staffEvent(events,input,role,capacity,now=Date.now()){
     e.reference=ref
     e.method='Manual verification'
   }
-  return e
+  return issue(e,"s")
 }
 export function mountStaffParking(app,pool,guard){
   const capacity=Number(process.env.CARGO_PARKING_BAYS)
@@ -30,7 +31,7 @@ export function mountStaffParking(app,pool,guard){
       await db.query('SELECT pg_advisory_xact_lock(7551021)')
       const {action,version,requestId,since=0,photoId}=req.body
       if(photoId){
-        const {rows}=await db.query("SELECT photo FROM cargo_parking.events WHERE event->>'kind'='Entry' AND event->>'id'=$1",[photoId])
+        const {rows}=await db.query("SELECT photo FROM cargo_parking.events WHERE event->>'kind'=$2 AND event->>'id'=$1",[photoId,req.body.departure?'Exit':'Entry'])
         await db.query('COMMIT')
         return res.json({photo:rows[0]?.photo||''})
       }
@@ -43,6 +44,10 @@ export function mountStaffParking(app,pool,guard){
           if(version!==events.length){
             await db.query('ROLLBACK')
             return res.status(409).json({error:'Ledger changed. Refresh and check this ticket.'})
+          }
+          if(checkoutEnabled()&&['Payment','Credit'].includes(action.kind)){
+            const pending=await db.query('SELECT 1 FROM cargo_parking.checkouts WHERE ticket=$1 AND payment IS NULL',[action.id])
+            if(pending.rowCount){await db.query('ROLLBACK');return res.status(409).json({error:'Open checkout. Reconcile with Finance before adjusting or taking payment.'})}
           }
           let entry
           try{entry=staffEvent(events,action,role,capacity)}
@@ -62,3 +67,4 @@ export function mountStaffParking(app,pool,guard){
     }finally{db.release()}
   })
 }
+
