@@ -57,7 +57,12 @@ export function record(events,input,role,at=Date.now(),capacity=24){
     check(typeof reason==='string'&&reason.trim().length>=4&&reason.length<=100,'Enter a reason, 4–100 characters.')
     return {...e,id,reason:reason.trim()}
   }
-  if(kind==='Exit')return {...e,id,kind:due||tickets[id].hold?'Blocked exit':'Exit',due,held:!!tickets[id].hold}
+  if(kind==='Exit'){
+    if(due||tickets[id].hold)return {...e,id,kind:'Blocked exit',due,held:!!tickets[id].hold}
+    const photo=input.photo||''
+    check(!photo||(typeof photo==='string'&&photo.length<120000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo)),'Exit photo too large or invalid')
+    return {...e,id,kind:'Exit',due,held:false,photo}
+  }
   check(Number.isSafeInteger(amount)&&amount>0&&amount<=due,'Balance changed. Review the ticket.')
   if(kind==='Credit'){
     check(role==='Owner'&&typeof reason==='string'&&reason.trim().length>=4&&reason.length<=100,'Owner and reason required')
@@ -66,4 +71,5 @@ export function record(events,input,role,at=Date.now(),capacity=24){
   check(kind==='Payment'&&amount===due,'The amount must match the current balance.')
   return {...e,id,amount,reference:'TEST-'+(events.length+1)}
 }
+
 
