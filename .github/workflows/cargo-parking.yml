@@ -1,0 +1,30 @@
+name: Cargo parking verification
+on:
+  push:
+    branches: [codex/cargo-postgres-verification]
+  pull_request:
+    paths: ['server/cargo/**','client/public/parking-test.html','.github/workflows/cargo-parking.yml']
+permissions:
+  contents: read
+jobs:
+  parking:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: testparking
+          POSTGRES_PASSWORD: disposable
+          POSTGRES_DB: testparking
+        ports:
+          - 5448:5432
+        options: --health-cmd "pg_isready -U testparking" --health-interval 3s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --test server/cargo/test.mjs server/cargo/staff.test.mjs server/cargo/screens.mjs
+      - run: npm install --ignore-scripts --no-audit --no-fund --prefix server/cargo pg@8.17.2
+      - run: CARGO_REHEARSAL=disposable node server/cargo/rehearsal.mjs
