@@ -14,6 +14,8 @@ import kitchenInventoryRoutes from "./kitchenInventoryRoutes";
 import kitchenStaffRoutes from "./kitchenStaffRoutes";
 import { createSoxaraTestLink, readSoxaraTestNotification } from "../scripts/soxara-kitchen-sandbox";
 
+import {acceptPayment,checkoutEnabled,locked} from './cargo/pass.mjs';
+import * as cargoProvider from './soxaraPayments';
 import { createLiveSoxaraLink, liveSoxaraConfig, lookupLiveSoxaraPayment, matchesSoxaraOrderAmount, matchesSoxaraSettlement, readLiveSoxaraNotification, soxaraCheckoutUrl, SoxaraCheckoutError } from "./soxaraPayments";
 
 const router = Router();
@@ -841,7 +843,10 @@ export const liveSoxaraWebhook = asyncRoute(async (req, res) => {
   const order = match.rows[0];
   // Other SoXara dashboard links can deliver events to the same endpoint.
   if (!order) {
-
+    if(checkoutEnabled()&&config.wallets.cargo){
+      try{await locked(pool,(db: typeof pool)=>acceptPayment(db,notification,cargoProvider,config))}
+      catch{return res.sendStatus(503)}
+    }
     return res.sendStatus(204);
   }
   return res.sendStatus(await applyLiveSoxaraPayment(order, notification));
@@ -889,3 +894,4 @@ async function applyLiveSoxaraPayment(
   `, values);
   return duplicate.rowCount ? 204 : 409;
 }
+
