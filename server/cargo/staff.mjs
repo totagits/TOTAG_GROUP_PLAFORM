@@ -1,5 +1,5 @@
 import {issue,checkoutEnabled} from './pass.mjs'
-import {record} from './ledger.mjs'
+import {record,apply} from './ledger.mjs'
 import {roles} from './rooms.mjs'
 const access = new Map(Object.keys(roles).map(r=>['parking_'+r.toLowerCase(),r]))
 export function staffEvent(events,input,role,capacity,now=Date.now()){
@@ -43,7 +43,7 @@ export function mountStaffParking(app,pool,guard){
         if(!retry){
           if(version!==events.length){
             await db.query('ROLLBACK')
-            return res.status(409).json({error:'Ledger changed. Refresh and check this ticket.'})
+            return res.status(409).json({error:'Ledger changed. Refresh and review your changes.'})
           }
           if(checkoutEnabled()&&['Payment','Credit'].includes(action.kind)){
             const pending=await db.query('SELECT 1 FROM cargo_parking.checkouts WHERE ticket=$1 AND payment IS NULL',[action.id])
@@ -60,7 +60,7 @@ export function mountStaffParking(app,pool,guard){
       }
       await db.query('COMMIT')
       const offset=Number.isInteger(since)&&since>=0&&since<=events.length?since:0
-      res.json({role,capacity,now:Date.now(),events:events.slice(offset),offset})
+      res.json({role,rates:apply(events).rates,capacity,now:Date.now(),events:events.slice(offset),offset})
     }catch(err){
       await db.query('ROLLBACK').catch(()=>{})
       res.status(503).json({error:'Unable to confirm the transaction. Refresh before retrying.'})
