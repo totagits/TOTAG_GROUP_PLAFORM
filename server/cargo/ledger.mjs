@@ -1,4 +1,4 @@
-export const rates={'Motorcycle':50,'Sedan':200,'SUV':300,'Pickup':400,'Minibus':500,'Light truck':600,'Heavy truck':1000,'Trailer':1500}
+const initialRates={'Motorcycle':50,'Sedan':200,'SUV':300,'Pickup':400,'Minibus':500,'Light truck':600,'Heavy truck':1000,'Trailer':1500}
 export const day=86400000
 export function balance(t,now){
   const days=Math.max(1,Math.ceil(((t.exit||now)-t.at)/day))
@@ -6,7 +6,10 @@ export function balance(t,now){
 }
 export function apply(events){
   const tickets={},counts=[],survey=[]
+  const rates={...initialRates}
   for(const a of events){
+    if(a.kind==='Rate deleted'||(a.kind==='Rate edited'&&a.previous!==a.type)) delete rates[a.previous]
+    if(a.kind==='Rate issued'||a.kind==='Rate edited') rates[a.type]=a.rate
     if(a.kind==='Entry') tickets[a.id]={...a,paid:0,credit:0}
     if(a.kind==='Payment') tickets[a.id].paid+=a.amount
     if(a.kind==='Credit') tickets[a.id].credit+=a.amount
@@ -17,15 +20,28 @@ export function apply(events){
     if(a.kind==='Survey') survey.push(a)
   }
   const active=Object.values(tickets).filter(t=>!t.exit)
-  return {tickets,counts,survey,active}
+  return {tickets,counts,survey,active,rates}
 }
 export function record(events,input,role,at=Date.now(),capacity=24){
   function check(ok,msg){if(!ok)throw Error(msg)}
   const {kind,type,amount,segment,reason}=input
-  const {tickets,active}=apply(events)
+  const {tickets,active,rates}=apply(events)
   const id=input.id
   const e={kind,at,role}
   check(['Owner','Gate','Finance','Security'].includes(role),'Sign in again')
+  if(['Rate issued','Rate edited','Rate deleted'].includes(kind)){
+    check(role==='Owner','Only the Owner can manage rates.')
+    const previous=kind==='Rate issued'?null:input.previous
+    if(kind!=='Rate issued')check(typeof previous==='string'&&Object.hasOwn(rates,previous),'Refresh the rates list.')
+    const before=previous===null?null:rates[previous]
+    if(kind==='Rate deleted')return {...e,previous,before,rate:null}
+    const name=typeof type==='string'?type.trim().replace(/ +/g,' '):''
+    check(/^[A-Za-z0-9][A-Za-z0-9 ()&+./-]{0,39}$/.test(name)&&!Object.hasOwn(Object.prototype,name),'Enter a vehicle class of up to 40 characters, starting with a letter or number.')
+    check(!Object.keys(rates).some(k=>k!==previous&&k.toLowerCase()===name.toLowerCase()),'That vehicle class already exists. Use Edit.')
+    check(Number.isSafeInteger(input.rate)&&input.rate>=1&&input.rate<=99999999,'Enter a daily USD rate between 0.01 and 999999.99.')
+    check(previous!==name||before!==input.rate,'Change the vehicle class or daily rate first.')
+    return {...e,previous,before,type:name,rate:input.rate}
+  }
   if(kind==='Entry'||kind==='Survey'){
     check(typeof type==='string'&&Object.hasOwn(rates,type),'Select a vehicle class')
     check(['Private crossing','Commercial','Other'].includes(segment),'Select a purpose')
