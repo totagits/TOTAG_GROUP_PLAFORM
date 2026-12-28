@@ -288,6 +288,15 @@ export function mountServices(
       res.clearCookie(cookie, options);
     }),
   );
+  api.get("/sample/printshop",wrap(async()=>{
+    const demo=await one(pool,"SELECT episode,transcript FROM service_video WHERE id='printshop-v1-0' AND published=1 AND revision=1");
+    return {demo};
+  }));
+  api.get("/sample/printshop/video",wrap(async(r,res)=>{
+    const demo=await one(pool,"SELECT media FROM service_video WHERE id='printshop-v1-0' AND published=1 AND revision=1");
+    guard(demo,"Sample unavailable.",404);
+    res.type("video/mp4").send(demo.media);
+  }));
   api.use("/staff", staffGuard);
   api.use(async (r, res, next) => {
     try {
