@@ -43,14 +43,14 @@ export const offers = [
     "training",
     "AI fundamentals",
     15,
-    "Two self-paced lessons on giving instructions and checking answers. Includes practice and two quizzes.",
+    "Two videos, guided practice and two knowledge checks. Write a clear prompt and check a draft before sharing it.",
   ],
   [
     "practical",
     "training",
     "AI for everyday work",
     30,
-    "Five self-paced lessons, practical exercises and a completion record. Study by text on a phone or laptop. No scheduled class required.",
+    "Five video walkthroughs with practice tasks covering quotations, supplier emails, CVs, costs and reports. Learn at your own pace.",
   ],
   [
     "team",

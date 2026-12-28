@@ -141,6 +141,7 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
   const u =
     "/orders/" + (await req("/orders", { sku: "practical", cents: 1 })).id;
   await req("/orders", { sku: "practical" }, 409);
+  await req(u + "/record.pdf",undefined,403);
   await req(u + "/lesson?paid=true", undefined, 403);
   await req(u + "/action", { action: "approve" }, 409);
   assert.equal(
@@ -216,6 +217,9 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
     await req(u + "/answer", { step, choice: item[6] }, 409);
   }
   assert.equal((await req(u + "/lesson")).complete, true);
+  const record=await req(u+"/record.pdf");
+  assert.ok(record.startsWith("%PDF"));
+  assert.equal((record.match(/\/Type \/Page\b/g)||[]).length,1);
   const free="/orders/"+(await req("/orders",{sku:"basics"})).id;
   const grant={action:"grant",reason:"Test enrollment"};
   await req(free+"/action",grant,403);
@@ -224,6 +228,7 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
   await req(free+"/action",grant,200,"director");
   await req(free+"/action",grant,409,"director");
   await req(free+"/pay",{},409);
+  await req(free+"/record.pdf",undefined,403);
   const sampleGrant=(await req("/orders")).rows.find(row=>row.sku==="basics");
   assert.equal(sampleGrant.complimentary,true);
   assert.equal(sampleGrant.payable,false);

@@ -209,7 +209,7 @@ export default function TrainingCapacityBuildingPage() {
       </div>
 
       {/* Main Content */}
-      <main className="container mx-auto px-4 py-12">
+      <main className="container mx-auto px-4 py-12"><a className="block rounded-xl p-5 bg-teal-900 text-white font-bold mb-6" href="/services/training">AI Training · Try a free interactive lesson →</a>
         {activeTab === "overview" && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
