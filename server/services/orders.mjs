@@ -520,7 +520,12 @@ export function mountServices(
     guard(o.completed && o.progress===course(o.sku).length,"Complete the course first.",403);
     const doc=new PDFDocument({size:"A4",layout:"landscape",margin:0,info:{Title:"TOTAG IT Services course completion"}});
     res.type("application/pdf").attachment("TOTAG-"+o.sku+"-completion.pdf");
-    doc.pipe(res);
+    const chunks=[];
+    doc.on("data",chunk=>chunks.push(chunk));
+    const complete=new Promise((resolve,reject)=>{
+      doc.once("end",resolve);
+      doc.once("error",reject);
+    });
     doc.rect(0,0,842,596).fill("#f6faf8").rect(24,24,794,547).lineWidth(2).stroke("#116658");
     doc.rect(364,55,114,5).fill("#d7a74a");
     function center(line,y,size,bold=false,color="#102743"){
@@ -537,6 +542,8 @@ export function mountServices(
     center(new Date(Number(o.completed)).toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Monrovia"}),431,18);
     center("Internal course record   /   "+o.id,509,12);
     doc.end();
+    await complete;
+    res.send(Buffer.concat(chunks));
   }));
   api.get(
     "/orders/:id/lesson",
