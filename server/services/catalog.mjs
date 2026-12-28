@@ -7,7 +7,7 @@ export const areas = {
   ],
   training: [
     "AI training",
-    "Learn AI at your own pace.",
+    "TOTAG Academy",
     "Practise with everyday tasks in Liberia. Start when payment is confirmed, pass the short knowledge checks and return to your saved progress on any device.",
   ],
   diaspora: [
@@ -37,6 +37,10 @@ export const offers = [
     "Monthly document support",
     100,
     "Four short documents in 30 days. Up to two pages and one revision each. No automatic renewal.",
+  ],
+  [
+    "library","training","TOTAG Academy video pass",10,
+    "Seven short examples (24 seconds each, including the free sample) plus any new videos published during your 30 days from payment confirmation. Renew manually after expiry. No automatic charges. Buy individual courses separately for quizzes and completion records.",
   ],
   [
     "basics",

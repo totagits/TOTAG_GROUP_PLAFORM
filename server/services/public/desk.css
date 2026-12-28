@@ -280,3 +280,17 @@ hr {
 article:has(.studio) h1{font-size:clamp(26px,4vw,43px);line-height:1.12}
 @media(max-width:850px){.studio{grid-template-columns:1fr}.work{padding:13px}.preview{padding:14px}.studio .option{font-size:14px}}
 @page{size:A4 landscape;margin:16mm}
+
+.academy{background:linear-gradient(120deg,#11293f,#125451);color:white}
+.academy h1,.academy h2,.academy .tag,.academy p{color:white}
+.academy button{background:#a6f4d5;color:#102639}
+.cinema{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:18px;align-items:start}
+.cinema section{min-width:0;overflow-wrap:anywhere}
+.cinema video,.cinema canvas{display:block;width:100%;aspect-ratio:16/9;background:#102639;border-radius:14px;margin:18px 0}
+.cinema button{margin:5px 0}
+.cinema :focus-visible{outline:4px solid #cf6b12;outline-offset:3px}
+@media(min-width:1600px){main:has(.cinema){max-width:90vw}.cinema{font-size:1.3rem}.cinema button{font-size:1.2rem}}
+.cinema details,.cinema form{margin:18px 0}
+.cinema .copy{white-space:pre-wrap}
+#titles button{width:100%;text-align:left}
+@media(max-width:780px){.cinema{grid-template-columns:minmax(0,1fr)}}

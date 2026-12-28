@@ -34,3 +34,10 @@ CREATE TABLE IF NOT EXISTS service_grants(
 CREATE TABLE IF NOT EXISTS service_simulations(
  id text PRIMARY KEY, actor text NOT NULL, expected text NOT NULL, created bigint NOT NULL,
  link text UNIQUE, result text, signed_result text);
+
+CREATE TABLE IF NOT EXISTS service_video (
+ id text PRIMARY KEY, sku text NOT NULL, category text NOT NULL, series text NOT NULL,
+ module_name text NOT NULL, episode text NOT NULL, position integer NOT NULL,
+ transcript text NOT NULL, published integer NOT NULL DEFAULT 0,
+ mime text, media bytea, updated bigint NOT NULL, editor text NOT NULL,
+ revision integer NOT NULL DEFAULT 1);

@@ -1,3 +1,4 @@
+import {library} from "./library.mjs";
 import PDFDocument from "pdfkit";
 import {sandboxReady, sandboxNotice, simulate} from "./sandbox.mjs";
 const granted = async (db,o)=>!!(await one(db,"SELECT order_id FROM service_grants WHERE order_id=$1",o.id));
@@ -155,7 +156,14 @@ export function mountServices(
       res.set("Cache-Control","no-store").type("html").send(html);
     },
   );
-  app.use("/service-assets", express.static(pub, { index: false }));
+  app.get("/services/academy.webmanifest",(_req,res)=>res.type("application/manifest+json").send(JSON.stringify({
+    name:"TOTAG Academy",short_name:"Academy",start_url:"/services/training",scope:"/services/",display:"standalone",theme_color:"#102639",background_color:"#ffffff",
+    icons:[{src:"/service-assets/academy.svg",sizes:"any",type:"image/svg+xml"}]
+  })));
+  app.use("/service-assets",(r,res,next)=>{
+    if(!["/film-0.mp4","/desk.js","/studio.js","/academy.js","/academy.svg","/desk.css","/index.html"].includes(r.path))return res.sendStatus(404);
+    next();
+  },express.static(pub,{index:false}));
   const api = express.Router();
   app.use(["/services/requests", "/api/service-desk"], api);
   api.use((req, res, next) => {
@@ -314,6 +322,17 @@ export function mountServices(
       throttle(r.actor, 30);
       const offer = offers.find((x) => x.sku === r.body.sku);
       guard(offer, "Select a service.");
+      if(offer.sku==="library")return transaction(pool,async db=>{
+        await one(db,"SELECT id FROM service_clients WHERE id=$1 FOR UPDATE",r.customer.id);
+        const prior=await one(db,"SELECT id,status FROM service_orders WHERE client=$1 AND sku='library' AND (status!='paid' OR paid_at>$2) ORDER BY created DESC LIMIT 1",r.customer.id,Date.now()-30*86400000);
+        if(prior){
+          guard(prior.status!=="paid","Your pass is active. Renew after expiry.",409);
+          return {id:prior.id};
+        }
+        const id=randomUUID();
+        await db.query("INSERT INTO service_orders(id,client,area,sku,cents,brief,created,stage) VALUES($1,$2,'training','library',$3,'30-day video access. Manual renewal only.',$4,'approved')",[id,r.customer.id,offer.cents,Date.now()]);
+        return {id};
+      });
       const id = randomUUID();
       await pool.query(
         "INSERT INTO service_orders(id,client,area,sku,cents,brief,created,stage) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
@@ -514,6 +533,7 @@ export function mountServices(
       403,
     );
   };
+  library({api,pool,wrap,guard,one,str,access,permit,transaction,throttle,pub});
   api.get("/orders/:id/record.pdf",wrap(async(r,res)=>{
     const o=await one(pool,"SELECT * FROM service_orders WHERE id=$1",r.params.id);
     await access(pool,r,o);
@@ -624,10 +644,10 @@ export function mountServices(
             o.id,
             ...args,
           ]);
-        const online = course(o.sku).length > 0;
+        const online = course(o.sku).length > 0 || o.sku==="library";
         if(action==="grant"){
           guard(r.scope==="all","Director required.",403);
-          guard(online && bank?.[o.sku]?.length && o.stage==="approved" && o.status!=="paid" && !o.suspended,"Only unpaid self-paced orders can receive a grant.",409);
+          guard(o.sku!=="library" && online && bank?.[o.sku]?.length && o.stage==="approved" && o.status!=="paid" && !o.suspended,"Only unpaid self-paced orders can receive a grant.",409);
           const reason=str(r.body.reason,5,220);
           await db.query("INSERT INTO service_grants(order_id,actor,reason,created) VALUES($1,$2,$3,$4)",[o.id,r.actor,reason,Date.now()]);
           await update("stage='working'");

@@ -6,10 +6,10 @@ export function silence(){
   if(speaking) window.speechSynthesis?.cancel();
   speaking=false;
 }
-export function studio(i){
+export function studio(i,url="/service-assets/film-0.mp4"){
   const ex=examples[i];
   return '<div class="studio"><div class="watch"><div class="tag">01 &nbsp; Watch · 24 seconds</div><h2>'+escape(ex[0])+'</h2>'+
-  '<video playsinline muted controls preload="metadata" aria-label="'+escape(ex[0])+'" src="/service-assets/film-'+i+'.mp4#t=0.1"></video>'+
+  '<video playsinline muted controls preload="metadata" aria-label="'+escape(ex[0])+'" src="'+escape(url)+'#t=0.1"></video>'+
   '<div class="chapters">'+['Source','First draft','Check','Revision'].map((label,n)=>'<button type="button" class="alt" data-cue="'+n+'">'+label+'</button>').join('')+'</div>'+
   '<details><summary>Read the walkthrough</summary>'+['Source','First draft','Check','Revision'].map((k,j)=>'<p><strong>'+k+'</strong><br>'+escape(ex[j*2+1]+' '+ex[j*2+2])+'</p>').join('')+'</details>'+
   ('speechSynthesis' in window?'<button type="button" class="alt" data-voice>Read aloud</button>':'')+'</div>'+
