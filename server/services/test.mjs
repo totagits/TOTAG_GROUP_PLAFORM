@@ -258,6 +258,8 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
   const demoVideo=await fetch(root+"/services/requests/sample/printshop/video");
   assert.equal(demoVideo.headers.get("content-type"),"video/mp4");
   assert.ok((await demoVideo.arrayBuffer()).byteLength>100000);
+  const seek=await fetch(root+"/services/requests/sample/printshop/video",{headers:{Range:"bytes=0-1"}});
+  assert.equal(seek.status,206);assert.equal((await seek.arrayBuffer()).byteLength,2);
   const series=(await req(pass+"/library")).filter(x=>x.id?.startsWith("printshop-"));
   assert.deepEqual(series.map(v=>v.position),[1,2,3,4,5,6]);
   await req("/library/printshop-v1-0/1/state",{publish:false},200,"director");

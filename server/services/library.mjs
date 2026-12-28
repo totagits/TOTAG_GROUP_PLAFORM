@@ -5,7 +5,7 @@ import {readFileSync} from "node:fs";
 const fields="id,sku,category,series,module_name,episode,position,transcript,published,revision,coalesce(length(media),0) as bytes";
 const sort=" ORDER BY category,series,module_name,position,episode,id";
 const max=16*1024*1024;
-function stream(r,res,mime,buf){
+export function stream(r,res,mime,buf){
   res.set({"Accept-Ranges":"bytes","Cross-Origin-Resource-Policy":"same-origin","Cache-Control":"private, no-store","Content-Type":mime});
   const range=r.range(buf.length);
   if(range===-1||range===-2||range && (range.type!=="bytes"||range.length!==1)){

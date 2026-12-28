@@ -1,4 +1,4 @@
-import {library} from "./library.mjs";
+import {library,stream} from "./library.mjs";
 import PDFDocument from "pdfkit";
 import {sandboxReady, sandboxNotice, simulate} from "./sandbox.mjs";
 const granted = async (db,o)=>!!(await one(db,"SELECT order_id FROM service_grants WHERE order_id=$1",o.id));
@@ -295,7 +295,7 @@ export function mountServices(
   api.get("/sample/printshop/video",wrap(async(r,res)=>{
     const demo=await one(pool,"SELECT media FROM service_video WHERE id='printshop-v1-0' AND published=1 AND revision=1");
     guard(demo,"Sample unavailable.",404);
-    res.type("video/mp4").send(demo.media);
+    stream(r,res,"video/mp4",demo.media);
   }));
   api.use("/staff", staffGuard);
   api.use(async (r, res, next) => {
