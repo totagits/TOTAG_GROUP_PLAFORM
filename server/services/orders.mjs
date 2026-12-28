@@ -161,7 +161,7 @@ export function mountServices(
     icons:[{src:"/service-assets/academy.svg",sizes:"any",type:"image/svg+xml"}]
   })));
   app.use("/service-assets",(r,res,next)=>{
-    if(!["/film-0.mp4","/desk.js","/studio.js","/academy.js","/academy.svg","/desk.css","/index.html"].includes(r.path))return res.sendStatus(404);
+    if(!["/film-0.mp4","/desk.js","/studio.js","/academy.js","/printshop.js","/academy.svg","/desk.css","/index.html"].includes(r.path))return res.sendStatus(404);
     next();
   },express.static(pub,{index:false}));
   const api = express.Router();

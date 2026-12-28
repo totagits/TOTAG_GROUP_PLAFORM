@@ -1,3 +1,4 @@
+import {practice} from "./printshop.js";
 const names=["A better WhatsApp request","Check a public notice","Quote without guessing","Ask for the missing price","Write an honest CV","Compare delivered prices","Explain the balance"];
 export async function openLibrary({main,request,esc,notify,admin,base,course}){
  const url=base+"/library";
@@ -8,6 +9,7 @@ export async function openLibrary({main,request,esc,notify,admin,base,course}){
    clips=built.concat(clips);
  }
  main.innerHTML='<div class="bar"><button class="alt" data-action="refresh">← Back to workspace</button></div><section class="academy"><div class="tag">TOTAG Academy</div><h1>'+(admin?"Video studio":"Video library")+'</h1><p id="usage">'+(admin?'Save a draft, attach a short video, preview it and publish. All published videos are included in the 30-day pass. '+(clips.reduce((n,v)=>n+Number(v.bytes),0)/1048576).toFixed(1)+' of 256 MB used.':'Choose a module and select an episode to watch. Use the player controls for full screen.')+'</p>'+(admin?'<button id="newclip">+ Create episode</button>':'')+'</section><div class="cinema"><section id="screen"></section><section id="shelf"><h2>Browse episodes</h2><label>Search the library<input id="findclip" type="search" placeholder="Course, module or topic"></label><div id="titles"></div></section></div>';
+ if(!admin)clips.sort((a,b)=>Number(Boolean(b.id?.startsWith("printshop-v1-")))-Number(Boolean(a.id?.startsWith("printshop-v1-"))));
  const $=id=>document.getElementById(id), screen=$("screen");
  function list(){
    const term=$("findclip").value.toLowerCase();
@@ -31,6 +33,10 @@ export async function openLibrary({main,request,esc,notify,admin,base,course}){
      screen.insertAdjacentHTML("beforeend",'<div class="bar"><button class="alt" id="prevclip">← Previous</button><button id="nextclip">Next episode →</button></div>');
      $("prevclip").disabled=at===0;$("nextclip").disabled=at===clips.length-1;
      $("prevclip").onclick=()=>view(clips[at-1]);$("nextclip").onclick=()=>view(clips[at+1]);
+   }
+   if(/^printshop-v1-[0-5]$/.test(v.id)&&v.revision===1){
+     if(!admin)practice(screen,Number(v.id.slice(-1)));
+     else if(v.id==="printshop-v1-0")screen.insertAdjacentHTML("beforeend","<p>This episode also appears as the public preview. Unpublishing it removes that preview. A replacement stays private.</p>");
    }
    if(video)video.onerror=()=>notify("Playback unavailable. Refresh your access or try another browser.");
    if(admin){
