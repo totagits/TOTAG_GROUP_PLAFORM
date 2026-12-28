@@ -294,3 +294,17 @@ article:has(.studio) h1{font-size:clamp(26px,4vw,43px);line-height:1.12}
 .cinema .copy{white-space:pre-wrap}
 #titles button{width:100%;text-align:left}
 @media(max-width:780px){.cinema{grid-template-columns:minmax(0,1fr)}}
+
+.casegrid {display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.casegrid>*{min-width:0}
+.casegrid video{width:100%;aspect-ratio:16/9;border-radius:14px;background:#0D2234}
+.casegrid .copy,.printlab output{white-space:pre-line}
+.printlab{background:#edf7f4;color:#123647;padding:18px;border-radius:16px;margin:12px 0}
+.printlab h3{margin:8px 0}
+.printlab button.alt{width:100%;background:white;border:1px solid #aacdc4;text-align:left;margin:4px 0;color:#183348;line-height:1.35}
+.printlab button[aria-pressed=true]{background:#104e49;color:white}
+.printlab .why{font-weight:650;color:#134c47}
+.printlab .figures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.printlab output{display:block;padding:16px;background:#102639;color:white;margin:14px 0;border-radius:10px}
+.printlab details,.casegrid details{margin:14px 0}
+@media(max-width:840px){.casegrid{grid-template-columns:1fr}.printlab{padding:12px}.printlab .figures{grid-template-columns:1fr}}

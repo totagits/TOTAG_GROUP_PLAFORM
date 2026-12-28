@@ -1,3 +1,4 @@
+import {seedPrintShop} from "./printshop.mjs";
 import { invite } from "./invite.mjs";
 let ready=false;
 export function serviceConfig() {
@@ -34,6 +35,7 @@ export async function provision(pool) {
     await db.query("SET LOCAL lock_timeout = '3s'");
     await db.query("SET LOCAL statement_timeout = '8s'");
     await db.query(readFileSync("server/services/schema.sql", "utf8"));
+    await seedPrintShop(db);
     await db.query("COMMIT");
   } catch (e) {
     await db.query("ROLLBACK");

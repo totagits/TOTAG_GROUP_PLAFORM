@@ -1,5 +1,6 @@
 import { studio, engage, silence } from "./studio.js?v=7";
-import {openLibrary} from "./academy.js?v=7";
+import {openLibrary} from "./academy.js?v=8";
+import {sample} from "./printshop.js";
 const $ = (id) => document.getElementById(id),
   main = $("main"),
   root = "/services/requests",
@@ -80,7 +81,7 @@ function landing() {
     title +
     "</h1><p>" +
     desc +
-    '</p></section>' + (path==="training" ? '<section class="preview"><div class="tag">Free sample · No sign-in needed</div>'+studio(0)+'</section>' : '') + '<div class="grid">' +
+    '</p></section>' + (path==="training" ? '<section id="printshop" hidden></section><section class="preview"><div class="tag">Free sample · No sign-in needed</div>'+studio(0)+'</section>' : '') + '<div class="grid" id="offers">' +
     (group
       ? catalog.offers
           .filter((x) => x.area === path)
@@ -112,7 +113,7 @@ function landing() {
         )
     ).join("") +
     "</div>"+(path==="diaspora"?'<section><div class="tag">Preview</div><h2>TOTAG REMIT</h2><p>Private simulation for authorised testers. A password and authenticator code are required. No money is transferred.</p><a class="btn" href="https://remit-staging.totag.network/" rel="noopener noreferrer" target="_blank">Sign in to the private preview ↗</a></section>':"")+"<section><h3>How it works</h3><p>Sign in, choose your service and follow the instructions in your workspace. We review personal requests before checkout. Self-paced lessons open automatically after Soxara confirms full payment.</p><small>For individual work, confirm scope, timing and cancellation terms before paying. Do not send account passwords, PINs or original identity documents.</small></section>";
-  if(path==="training") engage(0);
+  if(path==="training"){engage(0);sample($("printshop"),request,esc);}
 }
 let setupKey = admin && /^#setup=[a-f0-9]{64}$/.test(location.hash) ? location.hash.slice(7) : "";
 function setupDirector(){

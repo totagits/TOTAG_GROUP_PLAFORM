@@ -1,4 +1,4 @@
-import {library} from "./library.mjs";
+import {library,stream} from "./library.mjs";
 import PDFDocument from "pdfkit";
 import {sandboxReady, sandboxNotice, simulate} from "./sandbox.mjs";
 const granted = async (db,o)=>!!(await one(db,"SELECT order_id FROM service_grants WHERE order_id=$1",o.id));
@@ -161,7 +161,7 @@ export function mountServices(
     icons:[{src:"/service-assets/academy.svg",sizes:"any",type:"image/svg+xml"}]
   })));
   app.use("/service-assets",(r,res,next)=>{
-    if(!["/film-0.mp4","/desk.js","/studio.js","/academy.js","/academy.svg","/desk.css","/index.html"].includes(r.path))return res.sendStatus(404);
+    if(!["/film-0.mp4","/desk.js","/studio.js","/academy.js","/printshop.js","/academy.svg","/desk.css","/index.html"].includes(r.path))return res.sendStatus(404);
     next();
   },express.static(pub,{index:false}));
   const api = express.Router();
@@ -288,6 +288,15 @@ export function mountServices(
       res.clearCookie(cookie, options);
     }),
   );
+  api.get("/sample/printshop",wrap(async()=>{
+    const demo=await one(pool,"SELECT episode,transcript FROM service_video WHERE id='printshop-v1-0' AND published=1 AND revision=1");
+    return {demo};
+  }));
+  api.get("/sample/printshop/video",wrap(async(r,res)=>{
+    const demo=await one(pool,"SELECT media FROM service_video WHERE id='printshop-v1-0' AND published=1 AND revision=1");
+    guard(demo,"Sample unavailable.",404);
+    stream(r,res,"video/mp4",demo.media);
+  }));
   api.use("/staff", staffGuard);
   api.use(async (r, res, next) => {
     try {

@@ -1,3 +1,4 @@
+import {seedPrintShop} from "./printshop.mjs";
 import { provision, isServiceDirector } from "./release.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -32,7 +33,7 @@ async function database(t) {
   const db = new DatabaseSync(":memory:");
   db.exec(schema);
   t.after(() => db.close());
-  return {
+  const local = {
     connect() {
       return this;
     },
@@ -54,6 +55,8 @@ async function database(t) {
       }
     },
   };
+  await seedPrintShop(local);
+  return local;
 }
 test("customer, staff, checkout, settlement, coursework, documents and appointments", async (t) => {
   process.env.SERVICE_PORTAL = "on";
@@ -238,7 +241,7 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
   await req(v+"/1/media",readFileSync("server/services/public/film-0.mp4"),200,"director");
   await req(free+v,undefined,404);
   await req(v+"/2/state",{publish:true},200,"director");
-  assert.equal((await req(free+"/library")).length,1);
+  assert.equal((await req(free+"/library")).length,3);
   await req(u+v,undefined,404);
   const pass="/orders/"+(await req("/orders",{sku:"library",cents:1})).id;
   assert.equal("/orders/"+(await req("/orders",{sku:"library"})).id,pass);
@@ -247,8 +250,20 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
   const payment={...paid,payment:{...paid.payment,id:"pass1",amount:1000,payment_link_id:"link1000"},link:{...paid.link,id:"link1000"}};
   assert.equal(await settleService(pool,payment),204);
   assert.equal(await settleService(pool,payment),204);
-  assert.equal((await req(pass+"/library")).length,8);
+  assert.equal((await req(pass+"/library")).length,14);
   await req(pass+"/lesson",undefined,403);
+  await req(free+"/library/printshop-v1-5",undefined,404);
+  await req(u+"/library/printshop-v1-0",undefined,404);
+  assert.ok((await req("/sample/printshop")).demo.transcript.includes("Monrovia"));
+  const demoVideo=await fetch(root+"/services/requests/sample/printshop/video");
+  assert.equal(demoVideo.headers.get("content-type"),"video/mp4");
+  assert.ok((await demoVideo.arrayBuffer()).byteLength>100000);
+  const seek=await fetch(root+"/services/requests/sample/printshop/video",{headers:{Range:"bytes=0-1"}});
+  assert.equal(seek.status,206);assert.equal((await seek.arrayBuffer()).byteLength,2);
+  const series=(await req(pass+"/library")).filter(x=>x.id?.startsWith("printshop-"));
+  assert.deepEqual(series.map(v=>v.position),[1,2,3,4,5,6]);
+  await req("/library/printshop-v1-0/1/state",{publish:false},200,"director");
+  await req("/sample/printshop/video",undefined,404);
   await req("/orders",{sku:"library"},409);
   await pool.query("UPDATE service_orders SET paid_at=$1 WHERE sku='library'",[Date.now()-31*86400000]);
   await req(pass+"/library",undefined,403);

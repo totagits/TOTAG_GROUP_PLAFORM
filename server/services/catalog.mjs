@@ -40,21 +40,21 @@ export const offers = [
   ],
   [
     "library","training","TOTAG Academy video pass",10,
-    "Seven short examples (24 seconds each, including the free sample) plus any new videos published during your 30 days from payment confirmation. Renew manually after expiry. No automatic charges. Buy individual courses separately for quizzes and completion records.",
+    "Get 30 days from payment confirmation. Includes Monrovia Print Shop, seven short AI examples and new videos published during your pass. Renew manually after expiry. No automatic charges. Buy individual courses separately for quizzes and completion records.",
   ],
   [
     "basics",
     "training",
     "AI fundamentals",
     15,
-    "Two videos, guided practice and two knowledge checks. Write a clear prompt and check a draft before sharing it.",
+    "Two core videos, two narrated print shop episodes, guided practice and two knowledge checks. Write a clear prompt and check a draft before sharing it.",
   ],
   [
     "practical",
     "training",
     "AI for everyday work",
     30,
-    "Five video walkthroughs with practice tasks covering quotations, supplier emails, CVs, costs and reports. Learn at your own pace.",
+    "Five video walkthroughs and four narrated print shop episodes with practice tasks covering quotations, supplier emails, CVs, costs and reports. Learn at your own pace.",
   ],
   [
     "team",
