@@ -1,4 +1,5 @@
-import { studio, engage, silence } from "./studio.js";
+import { studio, engage, silence } from "./studio.js?v=7";
+import {openLibrary} from "./academy.js?v=7";
 const $ = (id) => document.getElementById(id),
   main = $("main"),
   root = "/services/requests",
@@ -91,7 +92,7 @@ function landing() {
               '</p><a class="btn" href="/services/account?order=' +
               x.sku +
               '">' +
-              (x.course ? "Enrol" : "Request service") +
+              (x.sku==="library"?"Get a video pass":x.course ? "Enrol" : "Request service") +
               "</a></article>",
           )
       : Object.entries(catalog.areas).map(
@@ -107,7 +108,7 @@ function landing() {
             '">Explore services →</a></article>',
         )
     ).join("") +
-    "</div><section><h3>How it works</h3><p>Sign in, choose your service and follow the instructions in your workspace. We review personal requests before checkout. Self-paced lessons open automatically after Soxara confirms full payment.</p><small>For individual work, confirm scope, timing and cancellation terms before paying. Do not send account passwords, PINs or original identity documents.</small></section>";
+    "</div>"+(path==="diaspora"?'<section><div class="tag">Preview</div><h2>TOTAG REMIT</h2><p>Explore the US to Liberia transfer experience with sample details. This preview does not send money.</p><a class="btn" href="https://remit-staging.totag.network/" rel="noopener noreferrer" target="_blank">Open TOTAG REMIT preview ↗</a></section>':"")+"<section><h3>How it works</h3><p>Sign in, choose your service and follow the instructions in your workspace. We review personal requests before checkout. Self-paced lessons open automatically after Soxara confirms full payment.</p><small>For individual work, confirm scope, timing and cancellation terms before paying. Do not send account passwords, PINs or original identity documents.</small></section>";
   if(path==="training") engage(0);
 }
 let setupKey = admin && /^#setup=[a-f0-9]{64}$/.test(location.hash) ? location.hash.slice(7) : "";
@@ -152,6 +153,15 @@ function controls(o) {
     paid = o.status === "paid",
     open = !["declined", "closed"].includes(o.stage);
   let html = "";
+  if(o.sku==="library"){
+    const expires=Number(o.paid_at)+30*86400000;
+    if(!paid)return admin?"":(o.payable?go("pay","Pay "+price(o.cents)+" with Soxara"):"<p>Payment unavailable.</p>");
+    const current=expires>Date.now();
+    html="<p>"+(current?"Expires ":"Expired ")+date(expires)+" · "+(o.suspended?"Suspended":"Manual renewal")+"</p>";
+    if(admin)return html+(current?go(o.suspended?"restore":"suspend",o.suspended?"Restore access":"Suspend access",true):"")+go("history","View activity",true);
+    if(current)return html+(o.suspended?"":go("academy","Watch videos"));
+    return html+(rows.some(v=>v.sku==="library"&&v.id!==o.id&&(v.status!=="paid"||Number(v.paid_at)>Date.now()-30*86400000))?"":'<a class="btn" href="/services/account?order=library">Renew for US$10</a>');
+  }
   if (admin) {
     if (o.stage === "review")
       html +=
@@ -192,6 +202,7 @@ function controls(o) {
             ? "Resume learning"
             : "Begin lesson",
       );
+    if(u.course && (paid||o.complimentary) && !o.suspended)html+=go("academy","Course videos",true);
     if (u.course && o.completed && !o.suspended) html+=go("step0","Revisit lessons",true);
     if (o.suspended) html += "<p>Access paused. Contact TOTAG.</p>";
     if (!u.course && open && !o.slot && o.stage !== "delivered")
@@ -228,6 +239,7 @@ function dashboard() {
     "</div><h1>" +
     (admin ? "Service operations" : "My workspace") +
     "</h1>" +
+    (director?'<section class="academy"><div class="tag">TOTAG Academy</div><h2>Manage your video library</h2>'+go("academy","Open video studio")+'</section>':"")+
     (admin && readiness.length ? '<section><h2>IT Services · Soxara checkout</h2><div class="bar">' +
       readiness.map(s => '<span class="pill">' + esc(catalog.areas[s.area][0]) + ' · ' +
         (s.connected ? 'Connected' : 'Paused') +
@@ -245,11 +257,11 @@ function dashboard() {
         "</h2><p>" +
         x.detail +
         '</p><form data-form="order">' +
-        (x.course
+        (x.sku==="library"?"<p>30 days from payment confirmation. Manual renewal only. Video access excludes assessments and completion records.</p>":x.course
           ? "<p>Your lessons are saved to this account after payment.</p>"
           : '<label>What do you need? Include your deadline.<textarea required minlength="4" maxlength="2000" name="brief"></textarea></label>') +
         "<button>" +
-        (x.course ? "Create enrolment" : "Submit request") +
+        (x.sku==="library"?"Create video pass":x.course ? "Create enrolment" : "Submit request") +
         "</button>" +
         go("cancel", "Cancel", true) +
         "</form></section>"
@@ -414,7 +426,7 @@ async function learn(o, n) {
       l.total +
       "</div><h1>" +
       esc(l.title) +
-      "</h1>" + studio(film) + '<div class="tag">03 &nbsp; Apply it to a new task</div><p>' +
+      "</h1>" + studio(film,api+"/orders/"+o.id+"/watch/"+l.step) + '<div class="tag">03 &nbsp; Apply it to a new task</div><p>' +
       esc(l.reading) +
       '</p><div class="hint"><b>Try it yourself</b><p>' +
       esc(l.exercise) +
@@ -468,6 +480,10 @@ async function run(el, a, b = {}, file) {
   const id = el.closest("article")?.dataset.id,
     o = rows?.find((x) => x.id === id),
     base = api + "/orders/" + id;
+  if(a==="academy"){
+    clearInterval(poll);silence();
+    return openLibrary({main,request,esc,notify,admin,base:admin?api:base,back:refresh,course:o});
+  }
   if (a === "rehearse") {await request(api+"/rehearsal",{}); await refresh(); return notify("Tests submitted. Refresh to check signed callbacks.");}
   if (a === "activate" && setupKey) {
     if(b.password!==b.repeat) return notify("The passwords do not match.");
