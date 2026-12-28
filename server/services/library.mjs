@@ -15,21 +15,26 @@ function stream(r,res,mime,buf){
   const {start,end}=range[0];
   res.status(206).set("Content-Range","bytes "+start+"-"+end+"/"+buf.length).send(buf.subarray(start,end+1));
 }
-export function library({api,pool,wrap,guard,one,str,access,transaction,throttle,pub}){
+export function library({api,pool,wrap,guard,one,str,access,permit,transaction,throttle,pub}){
  const admin=r=>guard(r.scope==="all","Director access required.",403);
  const enrolled=async r=>{
     const o=await one(pool,"SELECT * FROM service_orders WHERE id=$1",r.params.id);
-    await access(pool,r,o);
+    if(o?.sku==="library"){
+      permit(r,o);
+      guard(o.status==="paid"&&!o.suspended&&Number(o.paid_at)+30*86400000>Date.now(),"Active video pass required.",403);
+    }else await access(pool,r,o);
     return o;
  };
  api.get("/orders/:id/watch/:step",wrap(async(r,res)=>{
    const o=await enrolled(r), n=Number(r.params.step);
-   guard(Number.isInteger(n)&&n>=0&&n<=o.progress&&n<(o.sku==="basics"?2:5),"Unavailable episode.",403);
-   stream(r,res,"video/mp4",readFileSync(pub+"/film-"+((o.sku==="basics"?0:2)+n)+".mp4"));
+   guard(Number.isInteger(n)&&n>=0&&(o.sku==="library"?n<7:n<=o.progress&&n<(o.sku==="basics"?2:5)),"Unavailable episode.",403);
+   stream(r,res,"video/mp4",readFileSync(pub+"/film-"+((o.sku==="practical"?2:0)+n)+".mp4"));
  }));
  api.get("/orders/:id/library",wrap(async r=>{
    const o=await enrolled(r);
-   return (await pool.query("SELECT "+fields+" FROM service_video WHERE sku=$1 AND published=1"+sort,[o.sku])).rows;
+   const rows=(await pool.query("SELECT "+fields+" FROM service_video WHERE (sku=$1 OR $1='library') AND published=1"+sort,[o.sku])).rows;
+   if(o.sku==="library")rows.unshift(...["A better WhatsApp request","Check a public notice","Quote without guessing","Ask for the missing price","Write an honest CV","Compare delivered prices","Explain the balance"].map((episode,i)=>({step:i,category:"AI training",series:i<2?"AI fundamentals":"AI for everyday work",module_name:"Guided examples",position:i<2?i+1:i-1,episode})));
+   return rows;
  }));
  api.get("/staff/library",wrap(async r=>{
    admin(r);
@@ -40,7 +45,7 @@ export function library({api,pool,wrap,guard,one,str,access,transaction,throttle
    if(r.scope){admin(r);row=await one(pool,"SELECT media,mime FROM service_video WHERE id=$1",r.params.video)}
    else{
      const o=await enrolled(r);
-     row=await one(pool,"SELECT media,mime FROM service_video WHERE id=$1 AND published=1 AND sku=$2",r.params.video,o.sku);
+     row=await one(pool,"SELECT media,mime FROM service_video WHERE id=$1 AND published=1 AND (sku=$2 OR $2='library')",r.params.video,o.sku);
    }
    guard(row?.media,"Video unavailable.",404);
    stream(r,res,row.mime,row.media);
@@ -48,7 +53,7 @@ export function library({api,pool,wrap,guard,one,str,access,transaction,throttle
  api.post("/staff/library",wrap(async r=>{
    admin(r);throttle("edit:"+r.actor,120);
    const b=r.body, position=Number(b.position);
-   guard(["basics","practical"].includes(b.sku)&&Number.isInteger(position)&&position>=1&&position<=9999,"Select a course and an episode number.");
+   guard(["basics","practical","library"].includes(b.sku)&&Number.isInteger(position)&&position>=1&&position<=9999,"Select a course and an episode number.");
    const values=[b.sku,str(b.category,1,70),str(b.series,1,90),str(b.module_name,1,90),str(b.episode,1,100),position,str(b.transcript,1,3500),Date.now(),r.actor];
    if(b.id){
      const row=await one(pool,"UPDATE service_video SET sku=$1,category=$2,series=$3,module_name=$4,episode=$5,position=$6,transcript=$7,updated=$8,editor=$9,revision=revision+1 WHERE id=$10 AND revision=$11 AND published=0 RETURNING id",...values,b.id,b.revision);

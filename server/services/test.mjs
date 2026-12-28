@@ -69,7 +69,7 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
   const checkout = async (_, q) => {
     assert.equal(q.currency, "USD");
     assert.equal(q.subsidiary, "it-services");
-    if (q.amount === 2500 || q.amount === 4000)
+    if (q.amount === 1000 || q.amount === 2500 || q.amount === 4000)
       return {
         id: "link" + q.amount,
         code: "PL-" + q.amount,
@@ -94,7 +94,7 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
     assert.equal((await fetch(root + "/services/" + path)).status, 200);
   const html = await (await fetch(root + "/services/training")).text();
   const catalog = JSON.parse(Buffer.from(html.match(/data-offers="([^"]+)"/)[1],"base64").toString());
-  assert.equal(catalog.offers.length,9);
+  assert.equal(catalog.offers.length,10);
   assert.deepEqual(catalog, await (await fetch(root+"/services/requests/catalog")).json());
   assert.equal((await fetch(root+"/services/requests/orders")).status,401);
   let cookie = "";
@@ -240,6 +240,20 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
   await req(v+"/2/state",{publish:true},200,"director");
   assert.equal((await req(free+"/library")).length,1);
   await req(u+v,undefined,404);
+  const pass="/orders/"+(await req("/orders",{sku:"library",cents:1})).id;
+  assert.equal("/orders/"+(await req("/orders",{sku:"library"})).id,pass);
+  await req(pass+"/library",undefined,403);
+  await req(pass+"/pay",{});
+  const payment={...paid,payment:{...paid.payment,id:"pass1",amount:1000,payment_link_id:"link1000"},link:{...paid.link,id:"link1000"}};
+  assert.equal(await settleService(pool,payment),204);
+  assert.equal(await settleService(pool,payment),204);
+  assert.equal((await req(pass+"/library")).length,8);
+  await req(pass+"/lesson",undefined,403);
+  await req("/orders",{sku:"library"},409);
+  await pool.query("UPDATE service_orders SET paid_at=$1 WHERE sku='library'",[Date.now()-31*86400000]);
+  await req(pass+"/library",undefined,403);
+  await req(pass+"/watch/0",undefined,403);
+  assert.notEqual("/orders/"+(await req("/orders",{sku:"library"})).id,pass);
   const partial=await fetch(root+"/services/requests"+free+v,{headers:{cookie,Range:"bytes=0-63"}});
   assert.equal(partial.status,206);assert.equal((await partial.arrayBuffer()).byteLength,64);
   await req(v+"/2/state",{publish:false},409,"director");
