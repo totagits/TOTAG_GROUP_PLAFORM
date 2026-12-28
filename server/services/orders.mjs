@@ -1,3 +1,4 @@
+import {library} from "./library.mjs";
 import PDFDocument from "pdfkit";
 import {sandboxReady, sandboxNotice, simulate} from "./sandbox.mjs";
 const granted = async (db,o)=>!!(await one(db,"SELECT order_id FROM service_grants WHERE order_id=$1",o.id));
@@ -155,7 +156,10 @@ export function mountServices(
       res.set("Cache-Control","no-store").type("html").send(html);
     },
   );
-  app.use("/service-assets", express.static(pub, { index: false }));
+  app.use("/service-assets",(r,res,next)=>{
+    if(!["/film-0.mp4","/desk.js","/studio.js","/academy.js","/desk.css","/index.html"].includes(r.path))return res.sendStatus(404);
+    next();
+  },express.static(pub,{index:false}));
   const api = express.Router();
   app.use(["/services/requests", "/api/service-desk"], api);
   api.use((req, res, next) => {
@@ -514,6 +518,7 @@ export function mountServices(
       403,
     );
   };
+  library({api,pool,wrap,guard,one,str,access,transaction,throttle,pub});
   api.get("/orders/:id/record.pdf",wrap(async(r,res)=>{
     const o=await one(pool,"SELECT * FROM service_orders WHERE id=$1",r.params.id);
     await access(pool,r,o);

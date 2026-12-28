@@ -38,6 +38,7 @@ async function database(t) {
     },
     release() {},
     async query(sql, args = []) {
+      if(sql.startsWith("LOCK TABLE service_video"))return {rows:[]};
       const params = [];
       const st = db.prepare(
         sql.replace(" FOR UPDATE", "").replace(/\$(\d+)/g, (_, n) => {
@@ -225,7 +226,23 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
   await req(free+"/action",grant,403);
   await req(free+"/action",grant,403,"training");
   await req(u+"/action",grant,409,"director");
+  await req(free+"/library",undefined,403);
   await req(free+"/action",grant,200,"director");
+  assert.equal((await fetch(root+"/service-assets/film-1.mp4")).status,404);
+  assert.equal((await fetch(root+"/service-assets/film-0.mp4")).status,200);
+  await req(free+"/watch/1",undefined,403);
+  const meta={sku:"basics",category:"Business",series:"Writing",module_name:"A",episode:"Draft",position:1,transcript:"Draft an invitation"};
+  await req("/library",meta,403,"training");
+  const v="/library/"+(await req("/library",meta,200,"director")).id;
+  await req(v+"/1/state",{publish:true},409,"director");
+  await req(v+"/1/media",readFileSync("server/services/public/film-0.mp4"),200,"director");
+  await req(free+v,undefined,404);
+  await req(v+"/2/state",{publish:true},200,"director");
+  assert.equal((await req(free+"/library")).length,1);
+  await req(u+v,undefined,404);
+  const partial=await fetch(root+"/services/requests"+free+v,{headers:{cookie,Range:"bytes=0-63"}});
+  assert.equal(partial.status,206);assert.equal((await partial.arrayBuffer()).byteLength,64);
+  await req(v+"/2/state",{publish:false},409,"director");
   await req(free+"/action",grant,409,"director");
   await req(free+"/pay",{},409);
   await req(free+"/record.pdf",undefined,403);
@@ -236,6 +253,7 @@ test("customer, staff, checkout, settlement, coursework, documents and appointme
   assert.ok((await req(free+"/history",undefined,200,"director")).some(e=>e.action.includes(grant.reason)));
   await req(free+"/action",{action:"suspend"},200,"director");
   await req(free+"/lesson",undefined,403);
+  await req(free+v,undefined,403);
   await req(free+"/action",{action:"restore"},200,"director");
   for(const [step,item] of course("basics").entries()){
     assert.equal((await req(free+"/lesson")).step,step);
