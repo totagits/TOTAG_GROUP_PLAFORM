@@ -288,6 +288,8 @@ article:has(.studio) h1{font-size:clamp(26px,4vw,43px);line-height:1.12}
 .cinema section{min-width:0;overflow-wrap:anywhere}
 .cinema video,.cinema canvas{display:block;width:100%;aspect-ratio:16/9;background:#102639;border-radius:14px;margin:18px 0}
 .cinema button{margin:5px 0}
+.cinema :focus-visible{outline:4px solid #cf6b12;outline-offset:3px}
+@media(min-width:1600px){main:has(.cinema){max-width:90vw}.cinema{font-size:1.3rem}.cinema button{font-size:1.2rem}}
 .cinema details,.cinema form{margin:18px 0}
 .cinema .copy{white-space:pre-wrap}
 #titles button{width:100%;text-align:left}

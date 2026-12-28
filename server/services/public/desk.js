@@ -68,6 +68,9 @@ function landing() {
     "What do you need today?",
     "Get help with a document, learn practical AI skills or follow up on a project in Liberia. Use one service account for your orders, appointments and learning.",
   ];
+  if(path==="training"){
+    const link=document.createElement("link");link.rel="manifest";link.href="/services/academy.webmanifest";document.head.append(link);
+  }
   document.title = label + " | TOTAG";
   document.body.className = group ? path : "";
   main.innerHTML =
@@ -108,7 +111,7 @@ function landing() {
             '">Explore services →</a></article>',
         )
     ).join("") +
-    "</div>"+(path==="diaspora"?'<section><div class="tag">Preview</div><h2>TOTAG REMIT</h2><p>Explore the US to Liberia transfer experience with sample details. This preview does not send money.</p><a class="btn" href="https://remit-staging.totag.network/" rel="noopener noreferrer" target="_blank">Open TOTAG REMIT preview ↗</a></section>':"")+"<section><h3>How it works</h3><p>Sign in, choose your service and follow the instructions in your workspace. We review personal requests before checkout. Self-paced lessons open automatically after Soxara confirms full payment.</p><small>For individual work, confirm scope, timing and cancellation terms before paying. Do not send account passwords, PINs or original identity documents.</small></section>";
+    "</div>"+(path==="diaspora"?'<section><div class="tag">Preview</div><h2>TOTAG REMIT</h2><p>Private simulation for authorised testers. A password and authenticator code are required. No money is transferred.</p><a class="btn" href="https://remit-staging.totag.network/" rel="noopener noreferrer" target="_blank">Sign in to the private preview ↗</a></section>':"")+"<section><h3>How it works</h3><p>Sign in, choose your service and follow the instructions in your workspace. We review personal requests before checkout. Self-paced lessons open automatically after Soxara confirms full payment.</p><small>For individual work, confirm scope, timing and cancellation terms before paying. Do not send account passwords, PINs or original identity documents.</small></section>";
   if(path==="training") engage(0);
 }
 let setupKey = admin && /^#setup=[a-f0-9]{64}$/.test(location.hash) ? location.hash.slice(7) : "";

@@ -40,7 +40,7 @@ export const offers = [
   ],
   [
     "library","training","TOTAG Academy video pass",10,
-    "Watch the video library for 30 days from payment confirmation. Renew manually after expiry. No automatic charges. Buy individual courses separately for quizzes and completion records.",
+    "Seven short examples (24 seconds each, including the free sample) plus any new videos published during your 30 days from payment confirmation. Renew manually after expiry. No automatic charges. Buy individual courses separately for quizzes and completion records.",
   ],
   [
     "basics",

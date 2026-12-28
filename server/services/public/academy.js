@@ -7,7 +7,7 @@ export async function openLibrary({main,request,esc,notify,admin,base,course}){
    const built=names.slice(start,start+Math.min(course.total,Number(course.progress)+1)).map((episode,step)=>({episode,step,position:step+1,category:"AI training",series:start?"AI for everyday work":"AI fundamentals",module_name:"Unlocked lessons"}));
    clips=built.concat(clips);
  }
- main.innerHTML='<div class="bar"><button class="alt" data-action="refresh">← Back to workspace</button></div><section class="academy"><div class="tag">TOTAG Academy</div><h1>'+(admin?"Video studio":"Video library")+'</h1><p>'+(admin?'Save a draft, attach a short video, preview it and publish. All published videos are included in the 30-day pass. '+(clips.reduce((n,v)=>n+Number(v.bytes),0)/1048576).toFixed(1)+' of 256 MB used.':'Choose a module and select an episode to watch. Use the player controls for full screen.')+'</p>'+(admin?'<button id="newclip">+ Create episode</button>':'')+'</section><div class="cinema"><section id="screen"></section><section id="shelf"><h2>Browse episodes</h2><label>Search the library<input id="findclip" type="search" placeholder="Course, module or topic"></label><div id="titles"></div></section></div>';
+ main.innerHTML='<div class="bar"><button class="alt" data-action="refresh">← Back to workspace</button></div><section class="academy"><div class="tag">TOTAG Academy</div><h1>'+(admin?"Video studio":"Video library")+'</h1><p id="usage">'+(admin?'Save a draft, attach a short video, preview it and publish. All published videos are included in the 30-day pass. '+(clips.reduce((n,v)=>n+Number(v.bytes),0)/1048576).toFixed(1)+' of 256 MB used.':'Choose a module and select an episode to watch. Use the player controls for full screen.')+'</p>'+(admin?'<button id="newclip">+ Create episode</button>':'')+'</section><div class="cinema"><section id="screen"></section><section id="shelf"><h2>Browse episodes</h2><label>Search the library<input id="findclip" type="search" placeholder="Course, module or topic"></label><div id="titles"></div></section></div>';
  const $=id=>document.getElementById(id), screen=$("screen");
  function list(){
    const term=$("findclip").value.toLowerCase();
@@ -26,6 +26,12 @@ export async function openLibrary({main,request,esc,notify,admin,base,course}){
     (v.step!=null||Number(v.bytes)?'<video controls playsinline preload="metadata" controlslist="nodownload" src="'+esc(src)+'"></video>':"<p>Attach a video to preview this draft.</p>")+
     (v.transcript?'<details><summary>Transcript</summary><p class="copy">'+esc(v.transcript)+'</p></details>':'');
    const video=screen.querySelector("video");
+   if(video&&!admin){
+     const at=clips.indexOf(v);
+     screen.insertAdjacentHTML("beforeend",'<div class="bar"><button class="alt" id="prevclip">← Previous</button><button id="nextclip">Next episode →</button></div>');
+     $("prevclip").disabled=at===0;$("nextclip").disabled=at===clips.length-1;
+     $("prevclip").onclick=()=>view(clips[at-1]);$("nextclip").onclick=()=>view(clips[at+1]);
+   }
    if(video)video.onerror=()=>notify("Playback unavailable. Refresh your access or try another browser.");
    if(admin){
      if(!v.published){
@@ -53,6 +59,7 @@ export async function openLibrary({main,request,esc,notify,admin,base,course}){
      const saved=await request(endpoint,data,file);
      clips=await request(url);
      if(!$("titles"))return;
+     $("usage").textContent="All published videos are included in the 30-day pass. "+(clips.reduce((n,v)=>n+Number(v.bytes),0)/1048576).toFixed(1)+" of 256 MB used.";
      $("findclip").value="";list();view(clips.find(v=>v.id===saved.id));notify("Library updated.");
    }catch(err){notify(err.message)}finally{busy=false}
  }
@@ -99,4 +106,5 @@ function generate(text,out,button){
    ctx.fillStyle="#60e1b4";ctx.fillRect(0,524,960*(i+1)/lines.length,16);i++;setTimeout(draw,6000);
  }
  rec.start();draw();
+ const tick=setInterval(()=>{if(rec.state==="inactive"){clearInterval(tick);return}ctx.fillStyle="#60e1b4";ctx.fillRect(0,0,1,1)},250);
 }

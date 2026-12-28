@@ -156,8 +156,12 @@ export function mountServices(
       res.set("Cache-Control","no-store").type("html").send(html);
     },
   );
+  app.get("/services/academy.webmanifest",(_req,res)=>res.type("application/manifest+json").send(JSON.stringify({
+    name:"TOTAG Academy",short_name:"Academy",start_url:"/services/training",scope:"/services/",display:"standalone",theme_color:"#102639",background_color:"#ffffff",
+    icons:[{src:"/service-assets/academy.svg",sizes:"any",type:"image/svg+xml"}]
+  })));
   app.use("/service-assets",(r,res,next)=>{
-    if(!["/film-0.mp4","/desk.js","/studio.js","/academy.js","/desk.css","/index.html"].includes(r.path))return res.sendStatus(404);
+    if(!["/film-0.mp4","/desk.js","/studio.js","/academy.js","/academy.svg","/desk.css","/index.html"].includes(r.path))return res.sendStatus(404);
     next();
   },express.static(pub,{index:false}));
   const api = express.Router();

@@ -3,7 +3,7 @@ import { FileText, GraduationCap, MapPin, ArrowUpRight, ArrowRight, Monitor, Sch
 
 const services = [
   {icon:FileText,title:"Professional Digital Services", price:25, detail:"Get a tailored CV and cover letter, a business profile or monthly document support.", href:"/services/digital",action:"Order a document",tone:"bg-teal-100 text-teal-900"},
-  {icon:GraduationCap,title:"AI Training", price:15,detail:"Watch a worked example, practise on your phone and check your answers. Try the free sample before enrolling.",href:"/services/training",action:"Try a sample lesson",tone:"bg-violet-100 text-violet-900"},
+  {icon:GraduationCap,title:"AI Training", price:10,detail:"Try TOTAG Academy free. Choose a 30-day video pass or a self-paced course with practice and quizzes.",href:"/services/training",action:"Try a sample lesson",tone:"bg-violet-100 text-violet-900"},
   {icon:MapPin,title:"Diaspora Services", price:40,detail:"Compare supplier quotes, request a site visit in Liberia or follow a project from abroad.",href:"/services/diaspora",action:"Request local support",tone:"bg-amber-100 text-amber-900"}
 ];
 const projects = [
